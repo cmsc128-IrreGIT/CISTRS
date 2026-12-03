@@ -3,10 +3,7 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
 import { assertImageFile } from "../lib/imageUpload.js";
 import { prisma } from "../lib/prisma.js";
-import {
-    attachAircraftPhoto,
-    photoUrlOf,
-} from "./aircraft_photo.service.js";
+import { attachAircraftPhoto, photoUrlOf } from "./aircraft_photo.service.js";
 import { discardUploadedImage } from "../lib/imageUpload.js";
 
 // =============================================================================

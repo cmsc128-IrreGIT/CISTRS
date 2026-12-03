@@ -42,7 +42,7 @@ export function usePersonnelRecords(
 
     const rows = records ?? [];
 
-    async function save(values: PersonnelInput, id?: string) {
+    async function save(values: PersonnelInput, id?: string, photo?: File) {
         if (!full_access) throw new Error("Staff directory is read-only.");
         if (
             rows.some(
@@ -61,10 +61,10 @@ export function usePersonnelRecords(
                     value !== (current?.[key as keyof PersonnelInput] ?? null),
             ),
         ) as Partial<PersonnelInput>;
-        if (id && !Object.keys(changes).length) return id;
+        if (id && !Object.keys(changes).length && !photo) return id;
         const saved = id
-            ? await update_personnel(id, changes)
-            : await create_personnel(values);
+            ? await update_personnel(id, changes, photo)
+            : await create_personnel(values, photo);
         set_records((previous) =>
             [
                 ...(previous ?? []).filter((row) => row.id !== saved.id),

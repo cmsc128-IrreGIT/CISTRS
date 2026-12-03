@@ -24,6 +24,7 @@ const employees = [
         emp_number: "EMP-01",
         f_name: "Demo",
         l_name: "Pilot",
+        photo: "/api/profile/photos/file/pilot.png?token=test-token",
         position_UUID: "83000000-0000-4000-8000-000000000007",
         department: "Pilot",
         employment_status: { status_name: "Active" },
@@ -63,7 +64,10 @@ function mount(
     role = "Administrator",
     features = ["Personnel"],
 ) {
-    const fetch_employees = vi.fn(async () => Response.json(employees));
+    const fetch_employees = vi.fn(
+        async (_input: RequestInfo | URL, _init?: RequestInit) =>
+            Response.json(employees),
+    );
     vi.stubGlobal("fetch", fetch_employees);
     const session = {
         user: {
@@ -166,6 +170,53 @@ it("filters live staff and shows pilot-only Flight Hours to a read-only viewer",
     expect(
         screen.getByText("No monthly flight hours available"),
     ).toBeInTheDocument();
+});
+
+it("displays and uploads an employee profile photo for personnel managers", async () => {
+    const fetch_employees = mount("/personnel/pilot-1", "photo-manager");
+    const saved_employee = {
+        ...employees[0],
+        photo: "/api/profile/photos/file/new-pilot.png?token=new-token",
+    };
+    fetch_employees.mockImplementation(async (input, init) => {
+        if (
+            String(input).includes("/personnel/employees/pilot-1/photo") &&
+            init?.method === "PUT"
+        ) {
+            return Response.json(saved_employee);
+        }
+        return Response.json(employees);
+    });
+
+    expect(
+        await screen.findByRole("img", { name: "Personnel photo" }),
+    ).toHaveAttribute(
+        "src",
+        expect.stringContaining("/api/profile/photos/file/pilot.png"),
+    );
+
+    const photo = new File(["photo"], "pilot.png", { type: "image/png" });
+    await userEvent
+        .setup()
+        .upload(screen.getByLabelText("Choose personnel photo"), photo);
+
+    await waitFor(() =>
+        expect(fetch_employees).toHaveBeenCalledWith(
+            expect.stringContaining("/personnel/employees/pilot-1/photo"),
+            expect.objectContaining({
+                method: "PUT",
+                body: expect.any(FormData),
+            }),
+        ),
+    );
+    const upload_call = fetch_employees.mock.calls.find(
+        ([input, init]) =>
+            String(input).includes("/personnel/employees/pilot-1/photo") &&
+            init?.method === "PUT",
+    );
+    expect((upload_call?.[1]?.body as FormData | undefined)?.get("photo")).toBe(
+        photo,
+    );
 });
 
 it("shows staff availability in the read-only directory without an Action column", async () => {

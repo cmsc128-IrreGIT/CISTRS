@@ -221,7 +221,8 @@ export async function deletePartPhoto(part_UUID: string) {
         select: { photo_path: true },
     });
     if (!existing) throw new HttpError(404, "Part not found");
-    if (!existing.photo_path) throw new HttpError(404, "No photo for this part");
+    if (!existing.photo_path)
+        throw new HttpError(404, "No photo for this part");
 
     await prisma.part.update({
         where: { part_UUID },
@@ -371,8 +372,7 @@ export async function updatePart(
         throw error;
     }
 
-    if (previous_photo_filename)
-        deleteImage("parts", previous_photo_filename);
+    if (previous_photo_filename) deleteImage("parts", previous_photo_filename);
 
     return {
         part: await getPart(part_UUID),
