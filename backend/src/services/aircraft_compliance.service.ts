@@ -93,6 +93,35 @@ async function assertAircraftExists(aircraft_UUID: string) {
 // -----------------------------------------------------------------------------
 // Retrieve compliance records
 
+// Expose only aircraft compliance activity, not the full Audit Trail.
+// Join against existing records to exclude orphaned events from deleted test data.
+type RecentComplianceActivity = {
+    audit_UUID: string;
+    aircraft_UUID: string;
+    registration: string;
+    requirement: (typeof complianceRequirements)[number];
+    action: "CREATE" | "UPDATE";
+    actor_name: string;
+    actor_username: string;
+    changed_at: Date;
+};
+
+export async function listRecentAircraftComplianceActivity() {
+    return prisma.$queryRaw<RecentComplianceActivity[]>`
+        SELECT e."audit_UUID", c."aircraft_UUID", a."registration",
+               c."requirement"::text AS "requirement", e."action", e."actor_name", e."actor_username",
+               e."created_at" AS "changed_at"
+        FROM "audit_event" e
+        JOIN "aircraft_compliance_record" c
+            ON e."record_id" = c."compliance_UUID"::text
+        JOIN "aircraft" a ON a."aircraft_UUID" = c."aircraft_UUID"
+        WHERE e."record_type" = 'AircraftComplianceRecord'
+          AND e."action" IN ('CREATE', 'UPDATE')
+        ORDER BY e."created_at" DESC, e."audit_UUID" DESC
+        LIMIT 20
+    `;
+}
+
 export async function listAircraftCompliance(aircraft_UUID: string) {
     await assertAircraftExists(aircraft_UUID);
 

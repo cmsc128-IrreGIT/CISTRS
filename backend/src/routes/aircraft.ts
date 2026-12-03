@@ -20,6 +20,7 @@ import {
 } from "../services/aircraft.service.js";
 import {
     listAircraftCompliance,
+    listRecentAircraftComplianceActivity,
     createAircraftCompliance,
     updateAircraftCompliance,
     createComplianceSchema,
@@ -140,6 +141,11 @@ aircraftRouter.patch("/:aircraft_UUID/status", async (req, res) => {
 // AIR-04: Aircraft compliance
 
 // GET /api/aircraft/:aircraft_UUID/compliance
+// GET /api/aircraft/compliance/activity (Aircraft access only)
+aircraftRouter.get("/compliance/activity", async (_req, res) => {
+    res.json(await listRecentAircraftComplianceActivity());
+});
+
 aircraftRouter.get("/:aircraft_UUID/compliance", async (req, res) => {
     const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
 
