@@ -11,12 +11,15 @@ import {
     account_action_style,
     account_field_style,
     account_statuses,
-    preview_duties,
 } from "../config/user_management_config";
 import useUserManagement from "../hooks/use_user_management";
 import {
     create_account,
+    change_account_position,
+    list_account_access,
     list_eligible_employees,
+    replace_position_features,
+    update_account,
 } from "../services/user_account_service";
 import type { UserAccount } from "../types/user_account";
 import { account_name } from "../types/user_account";
@@ -24,6 +27,15 @@ import { account_name } from "../types/user_account";
 const form_body = "space-y-4 px-4 py-4 sm:px-5";
 const form_footer =
     "flex flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-5";
+
+function same_feature_ids(current: string[], next: string[]) {
+    const current_ids = new Set(current);
+    const next_ids = new Set(next);
+    return (
+        current_ids.size === next_ids.size &&
+        [...current_ids].every((id) => next_ids.has(id))
+    );
+}
 
 export default function UserFormPage() {
     const { user_id } = useParams();
@@ -316,115 +328,284 @@ function EditAccessDialog({
     on_close: () => void;
 }) {
     const workspace = useUserManagement();
-    const preview = workspace.previews?.get(account.account_UUID);
-    const status = preview?.status ?? account.account_status;
-    const statuses =
-        account_statuses.includes(status) || !status
-            ? account_statuses
-            : [status, ...account_statuses];
-
-    const [draft, set_draft, { clear }] = usePersistedForm(
-        `users:access:${account.account_UUID}`,
-        { status: status || "Active", duties: preview?.duties ?? [] },
-        { storage: "local" },
+    const [access, set_access] =
+        useState<Awaited<ReturnType<typeof list_account_access>>>();
+    const [load_error, set_load_error] = useState("");
+    const [username, set_username] = useState(account.username);
+    const [status, set_status] = useState(account.account_status);
+    const [position_uuid, set_position_uuid] = useState(
+        account.employee.position?.position_UUID ?? "",
     );
+    const current_position_uuid =
+        account.employee.position?.position_UUID ?? "";
+    const [feature_uuids, set_feature_uuids] = useState<string[]>([]);
+    const [error, set_error] = useState("");
+    const [pending, set_pending] = useState(false);
+    const selected_position = access?.positions.find(
+        (position) => position.position_UUID === position_uuid,
+    );
+    const selected_feature_uuids =
+        selected_position?.features.map((item) => item.feature_UUID) ?? [];
+    const username_changed = username.trim().toLowerCase() !== account.username;
+    const status_changed = status !== account.account_status;
+    const position_changed = position_uuid !== current_position_uuid;
+    const feature_access_changed =
+        Boolean(selected_position) &&
+        !same_feature_ids(selected_feature_uuids, feature_uuids);
+    const has_changes =
+        username_changed ||
+        status_changed ||
+        position_changed ||
+        feature_access_changed;
 
-    function submit(event: SubmitEvent<HTMLFormElement>) {
+    useEffect(() => {
+        const controller = new AbortController();
+        void list_account_access(controller.signal)
+            .then((rows) => {
+                if (controller.signal.aborted) return;
+                set_access(rows);
+                const position_uuid = account.employee.position?.position_UUID;
+                const position = rows.positions.find(
+                    (item) => item.position_UUID === position_uuid,
+                );
+                set_feature_uuids(
+                    position?.features.map((item) => item.feature_UUID) ?? [],
+                );
+            })
+            .catch((cause: unknown) => {
+                if (!controller.signal.aborted)
+                    set_load_error(
+                        cause instanceof Error
+                            ? cause.message
+                            : "Unable to load access settings.",
+                    );
+            });
+        return () => controller.abort();
+    }, [account.employee.position?.position_UUID]);
+
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
-        const next_status = statuses.find(
+        const next_status = account_statuses.find(
             (value) => value === data.get("status"),
+        ) as "Active" | "Inactive" | "Locked" | undefined;
+        if (!access || !next_status || !selected_position) return;
+        if (!feature_uuids.length) {
+            set_error("A position must keep at least one feature.");
+            return;
+        }
+        const account_updates: {
+            username?: string;
+            account_status?: "Active" | "Inactive" | "Locked";
+        } = {};
+        if (username_changed)
+            account_updates.username = username.trim().toLowerCase();
+        if (next_status !== account.account_status)
+            account_updates.account_status = next_status;
+
+        const next_position_changed = position_uuid !== current_position_uuid;
+        const next_feature_access_changed = !same_feature_ids(
+            selected_feature_uuids,
+            feature_uuids,
         );
-        if (!next_status) return;
-        workspace.save_preview(account.account_UUID, {
-            status: next_status,
-            duties: preview_duties.filter((duty) =>
-                data.getAll("duties").includes(duty),
-            ),
-        });
-        clear();
-        toast.success("Access preview saved", { position: "bottom-right" });
-        on_close();
+        if (
+            !Object.keys(account_updates).length &&
+            !next_position_changed &&
+            !next_feature_access_changed
+        ) {
+            on_close();
+            return;
+        }
+
+        set_pending(true);
+        set_error("");
+        try {
+            if (Object.keys(account_updates).length)
+                await update_account(account.account_UUID, account_updates);
+            if (next_position_changed)
+                await change_account_position(
+                    account.account_UUID,
+                    position_uuid,
+                );
+            if (next_feature_access_changed)
+                await replace_position_features(position_uuid, feature_uuids);
+            toast.success("Account access updated", {
+                position: "bottom-right",
+            });
+            workspace.reload();
+            on_close();
+        } catch (cause) {
+            set_error(
+                cause instanceof Error
+                    ? cause.message
+                    : "Unable to update account access.",
+            );
+        } finally {
+            set_pending(false);
+        }
     }
 
     function discard() {
-        clear();
         on_close();
     }
 
     return (
-        <FormDialog title="Edit account access" compact on_close={discard}>
+        <FormDialog
+            title="Edit account access"
+            compact
+            is_busy={pending}
+            on_close={discard}
+        >
             <form onSubmit={submit}>
                 <div className={form_body}>
                     <p className="text-sm font-semibold">
                         {account_name(account)} · {account.employee.emp_number}
                     </p>
                     <p className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700">
-                        Preview changes for this browser session. Live
-                        permissions follow the employee’s position.
+                        Feature permissions are assigned by position. Changing
+                        them affects everyone assigned to the selected position.
                     </p>
-                    <FormField label="Account status" required>
-                        {(props) => (
-                            <select
-                                {...props}
-                                name="status"
-                                value={draft.status}
-                                onChange={(event) => {
-                                    const status = event.currentTarget.value;
-                                    set_draft((current) => ({
-                                        ...current,
-                                        status,
-                                    }));
-                                }}
-                                className={account_field_style}
-                            >
-                                {statuses.map((value) => (
-                                    <option key={value}>{value}</option>
+                    {load_error ? (
+                        <p role="alert" className="text-sm text-red-700">
+                            {load_error}
+                        </p>
+                    ) : !access ? (
+                        <ScreenLoading
+                            compact
+                            label="Loading access settings…"
+                        />
+                    ) : (
+                        <>
+                            <FormField label="Username" required>
+                                {(props) => (
+                                    <input
+                                        {...props}
+                                        value={username}
+                                        onChange={(event) =>
+                                            set_username(
+                                                event.currentTarget.value,
+                                            )
+                                        }
+                                        minLength={3}
+                                        maxLength={50}
+                                        autoCapitalize="none"
+                                        autoComplete="off"
+                                        className={account_field_style}
+                                    />
+                                )}
+                            </FormField>
+                            <FormField label="Account status" required>
+                                {(props) => (
+                                    <select
+                                        {...props}
+                                        name="status"
+                                        value={status}
+                                        onChange={(event) =>
+                                            set_status(
+                                                event.currentTarget.value,
+                                            )
+                                        }
+                                        className={account_field_style}
+                                    >
+                                        {account_statuses.map((value) => (
+                                            <option key={value}>{value}</option>
+                                        ))}
+                                    </select>
+                                )}
+                            </FormField>
+                            <FormField label="Employee position" required>
+                                {(props) => (
+                                    <select
+                                        {...props}
+                                        value={position_uuid}
+                                        onChange={(event) => {
+                                            const next_uuid =
+                                                event.currentTarget.value;
+                                            set_position_uuid(next_uuid);
+                                            const position =
+                                                access.positions.find(
+                                                    (item) =>
+                                                        item.position_UUID ===
+                                                        next_uuid,
+                                                );
+                                            set_feature_uuids(
+                                                position?.features.map(
+                                                    (item) => item.feature_UUID,
+                                                ) ?? [],
+                                            );
+                                        }}
+                                        className={account_field_style}
+                                    >
+                                        {access.positions.map((position) => (
+                                            <option
+                                                key={position.position_UUID}
+                                                value={position.position_UUID}
+                                            >
+                                                {position.position_name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
+                            </FormField>
+                            <fieldset className="space-y-2 text-sm">
+                                <legend className="mb-2 font-semibold text-[#0b2238]">
+                                    Feature permissions
+                                </legend>
+                                {access.features.map((feature) => (
+                                    <label
+                                        key={feature.feature_UUID}
+                                        className="flex min-h-10 items-center gap-3 rounded-md bg-slate-100 px-3"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            value={feature.feature_UUID}
+                                            checked={feature_uuids.includes(
+                                                feature.feature_UUID,
+                                            )}
+                                            onChange={(event) => {
+                                                const { checked } =
+                                                    event.currentTarget;
+                                                set_feature_uuids((current) =>
+                                                    checked
+                                                        ? [
+                                                              ...current,
+                                                              feature.feature_UUID,
+                                                          ]
+                                                        : current.filter(
+                                                              (value) =>
+                                                                  value !==
+                                                                  feature.feature_UUID,
+                                                          ),
+                                                );
+                                            }}
+                                        />
+                                        {feature.feature_name}
+                                    </label>
                                 ))}
-                            </select>
-                        )}
-                    </FormField>
-                    <fieldset className="space-y-2 text-sm">
-                        <legend className="mb-2 font-semibold text-[#0b2238]">
-                            Assigned duties preview
-                        </legend>
-                        {preview_duties.map((duty) => (
-                            <label
-                                key={duty}
-                                className="flex min-h-10 items-center gap-3 rounded-md bg-slate-100 px-3"
-                            >
-                                <input
-                                    type="checkbox"
-                                    name="duties"
-                                    value={duty}
-                                    checked={draft.duties.includes(duty)}
-                                    onChange={(event) => {
-                                        const { checked } = event.currentTarget;
-                                        set_draft((current) => ({
-                                            ...current,
-                                            duties: checked
-                                                ? [...current.duties, duty]
-                                                : current.duties.filter(
-                                                      (value) => value !== duty,
-                                                  ),
-                                        }));
-                                    }}
-                                />
-                                {duty}
-                            </label>
-                        ))}
-                    </fieldset>
+                            </fieldset>
+                        </>
+                    )}
+                    {error && (
+                        <p role="alert" className="text-sm text-red-700">
+                            {error}
+                        </p>
+                    )}
                 </div>
                 <div className={form_footer}>
                     <Button
                         variant="secondary"
                         className="mr-auto"
+                        disabled={pending}
                         onClick={discard}
                     >
                         Cancel
                     </Button>
-                    <Button type="submit" className={account_action_style}>
-                        Save preview
+                    <Button
+                        type="submit"
+                        disabled={pending || !access || !has_changes}
+                        className={account_action_style}
+                    >
+                        {pending ? "Saving…" : "Save changes"}
                     </Button>
                 </div>
             </form>

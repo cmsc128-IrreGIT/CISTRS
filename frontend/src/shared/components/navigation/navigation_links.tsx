@@ -28,6 +28,7 @@ export default function NavigationLinks({
         "/maintenance": "Maintenance",
         "/logbook": "Logbook",
         "/users": "User Accounts",
+        "/audit": "Audit Trail",
     };
     // Personnel also has a read-only directory for authenticated staff.
     const items = navigation_items
@@ -46,12 +47,13 @@ export default function NavigationLinks({
         <>
             {items.map(({ to, label, icon: Icon }) => (
                 <Fragment key={to}>
-                    {grouped && ["/personnel", "/users"].includes(to) && (
-                        <div
-                            aria-hidden="true"
-                            className={`my-2 h-px shrink-0 bg-white/10 ${collapsed ? "mx-auto w-7" : "mx-3"}`}
-                        />
-                    )}
+                    {grouped &&
+                        ["/personnel", "/users", "/audit"].includes(to) && (
+                            <div
+                                aria-hidden="true"
+                                className={`my-2 h-px shrink-0 bg-white/10 ${collapsed ? "mx-auto w-7" : "mx-3"}`}
+                            />
+                        )}
                     <NavLink
                         to={to}
                         onClick={on_navigate}

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { parseOrThrow } from "../lib/validate.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 import {
     createAircraft,
     createAircraftSchema,
@@ -30,47 +31,103 @@ export const adminRouter = Router();
 // -> the aircraft status object (same shape as GET /api/aircraft)
 adminRouter.post("/aircraft", async (req, res) => {
     const input = parseOrThrow(createAircraftSchema, req.body);
-    res.status(201).json(await createAircraft(input));
+    const aircraft = await createAircraft(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "Aircraft",
+        record_id: aircraft.aircraft_UUID,
+        action: "CREATE",
+        summary: `Created aircraft ${aircraft.registration}`,
+    });
+    res.status(201).json(aircraft);
 });
 
 // POST /api/admin/flight-statuses   body: { status_name, description? }
 adminRouter.post("/flight-statuses", async (req, res) => {
     const input = parseOrThrow(createFlightStatusSchema, req.body);
-    res.status(201).json(await createFlightStatus(input));
+    const status = await createFlightStatus(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "FlightStatus",
+        record_id: status.flight_status_UUID,
+        action: "CREATE",
+        summary: `Created flight status ${status.status_name}`,
+    });
+    res.status(201).json(status);
 });
 
 // POST /api/admin/flight-types   body: { type_name, description? }
 adminRouter.post("/flight-types", async (req, res) => {
     const input = parseOrThrow(createFlightTypeSchema, req.body);
-    res.status(201).json(await createFlightType(input));
+    const type = await createFlightType(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "FlightType",
+        record_id: type.flight_type_UUID,
+        action: "CREATE",
+        summary: `Created flight type ${type.type_name}`,
+    });
+    res.status(201).json(type);
 });
 
 // POST /api/admin/delay-categories   body: { category_name, description? }
 adminRouter.post("/delay-categories", async (req, res) => {
     const input = parseOrThrow(createDelayCategorySchema, req.body);
-    res.status(201).json(await createDelayCategory(input));
+    const category = await createDelayCategory(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "DelayCategory",
+        record_id: category.delay_category_UUID,
+        action: "CREATE",
+        summary: `Created delay category ${category.category_name}`,
+    });
+    res.status(201).json(category);
 });
 
 // POST /api/admin/personnel-categories   body: { category_name, description? }
 adminRouter.post("/personnel-categories", async (req, res) => {
     const input = parseOrThrow(createPersonnelCategorySchema, req.body);
-    res.status(201).json(await createPersonnelCategory(input));
+    const category = await createPersonnelCategory(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "PersonnelCategory",
+        record_id: category.personnel_category_UUID,
+        action: "CREATE",
+        summary: `Created personnel category ${category.category_name}`,
+    });
+    res.status(201).json(category);
 });
 
 // POST /api/admin/locations   body: { location_name, storage_area }
 adminRouter.post("/locations", async (req, res) => {
     const input = parseOrThrow(createLocationSchema, req.body);
-    res.status(201).json(await createLocation(input));
+    const location = await createLocation(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "InventoryLocation",
+        record_id: location.location_UUID,
+        action: "CREATE",
+        summary: `Created inventory location ${location.location_name}`,
+    });
+    res.status(201).json(location);
 });
 
 // POST /api/admin/manufacturers   body: { organization_name, organization_location }
 adminRouter.post("/manufacturers", async (req, res) => {
     const input = parseOrThrow(createOrganizationSchema, req.body);
-    res.status(201).json(await createManufacturer(input));
+    const manufacturer = await createManufacturer(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "Manufacturer",
+        record_id: manufacturer.organization_UUID,
+        action: "CREATE",
+        summary: `Added manufacturer ${manufacturer.organization_name}`,
+    });
+    res.status(201).json(manufacturer);
 });
 
 // POST /api/admin/suppliers   body: { organization_name, organization_location }
 adminRouter.post("/suppliers", async (req, res) => {
     const input = parseOrThrow(createOrganizationSchema, req.body);
-    res.status(201).json(await createSupplier(input));
+    const supplier = await createSupplier(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "Supplier",
+        record_id: supplier.organization_UUID,
+        action: "CREATE",
+        summary: `Added supplier ${supplier.organization_name}`,
+    });
+    res.status(201).json(supplier);
 });

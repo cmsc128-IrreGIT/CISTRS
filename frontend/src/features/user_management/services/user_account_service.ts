@@ -36,3 +36,71 @@ export function create_account(values: CreateAccount) {
         body: JSON.stringify(values),
     });
 }
+
+export type PositionAccess = {
+    position_UUID: string;
+    position_name: string;
+    features: { feature_UUID: string }[];
+};
+
+export type SystemFeature = {
+    feature_UUID: string;
+    feature_name: string;
+    description: string;
+};
+
+export function list_account_access(signal: AbortSignal) {
+    return api<{ positions: PositionAccess[]; features: SystemFeature[] }>(
+        "/users/access",
+        { signal },
+    );
+}
+
+export function update_account(
+    account_id: string,
+    values: {
+        username?: string;
+        account_status?: "Active" | "Inactive" | "Locked";
+    },
+) {
+    return api<UserAccount>(`/users/${encodeURIComponent(account_id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+    });
+}
+
+export function deactivate_account(account_id: string) {
+    return api<UserAccount>(
+        `/users/${encodeURIComponent(account_id)}/deactivate`,
+        { method: "PATCH" },
+    );
+}
+
+export function change_account_position(
+    account_id: string,
+    position_UUID: string,
+) {
+    return api<UserAccount>(
+        `/users/${encodeURIComponent(account_id)}/position`,
+        {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ position_UUID }),
+        },
+    );
+}
+
+export function replace_position_features(
+    position_UUID: string,
+    feature_UUIDs: string[],
+) {
+    return api<unknown>(
+        `/users/positions/${encodeURIComponent(position_UUID)}/features`,
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ feature_UUIDs }),
+        },
+    );
+}

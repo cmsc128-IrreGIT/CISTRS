@@ -1,6 +1,15 @@
 import { employee_name } from "../../../shared/utils/employee_name";
 
-export type AccountPosition = { position_UUID: string; position_name: string };
+export type AccountFeature = {
+    feature_UUID: string;
+    feature_name: string;
+};
+
+export type AccountPosition = {
+    position_UUID: string;
+    position_name: string;
+    features: { feature: AccountFeature }[];
+};
 
 export type UserAccount = {
     account_UUID: string;

@@ -35,8 +35,8 @@ import {
     INVENTORY_DETAIL_TABS,
 } from "../constants/inventory_detail_constants";
 import useInventory from "../hooks/use_inventory";
-import useDecommissionedInventory from "../hooks/use_inventory_decommission";
 import { get_stock_status } from "../utils/stock_status";
+import { decommission_inventory_item } from "../services/inventory_services";
 
 export default function InventoryDetailsPage() {
     const inventory = useInventory();
@@ -60,8 +60,6 @@ function InventoryDetails({
     const { search } = useLocation();
     const read_only =
         get_inventory_access(useContext(AuthContext)?.user ?? null) === "read";
-    const { decommission_item, is_decommissioned } =
-        useDecommissionedInventory();
     const [decommission_id, set_decommission_id] = useState<string | null>(
         null,
     );
@@ -107,7 +105,7 @@ function InventoryDetails({
     const active_tab =
         tabs.find((tab) => tab.id === selected_tab) ?? default_tab;
     const stock_status = get_stock_status(item);
-    const decommissioned = is_decommissioned(item.part_UUID);
+    const decommissioned = item.decommissioned_at != null;
 
     return (
         <section aria-labelledby="page_title" className="min-w-0 space-y-4">
@@ -226,21 +224,23 @@ function InventoryDetails({
                     )}
                     {active_tab.id === "stock-history" && (
                         <>
-                            {!read_only && !decommissioned && (
-                                <div className="mb-3 flex justify-end">
-                                    <Button
-                                        variant="secondary"
-                                        onClick={() =>
-                                            set_workflow({
-                                                part_id: item.part_UUID,
-                                                mode: "correction",
-                                            })
-                                        }
-                                    >
-                                        Correct stock
-                                    </Button>
-                                </div>
-                            )}
+                            {!read_only &&
+                                (!decommissioned ||
+                                    item.total_quantity > 0) && (
+                                    <div className="mb-3 flex justify-end">
+                                        <Button
+                                            variant="secondary"
+                                            onClick={() =>
+                                                set_workflow({
+                                                    part_id: item.part_UUID,
+                                                    mode: "correction",
+                                                })
+                                            }
+                                        >
+                                            Correct stock
+                                        </Button>
+                                    </div>
+                                )}
                             <InventoryItemStockHistory
                                 key={item.part_UUID}
                                 part_id={item.part_UUID}
@@ -257,7 +257,7 @@ function InventoryDetails({
                         <InventoryItemUsage
                             key={item.part_UUID}
                             item={item}
-                            read_only={read_only || decommissioned}
+                            read_only={read_only}
                             on_saved={() => void refresh()}
                         />
                     )}
@@ -289,9 +289,12 @@ function InventoryDetails({
                     <InventoryLifecycleDialog
                         item={item}
                         on_close={() => set_decommission_id(null)}
-                        on_saved={() => {
-                            decommission_item(item.part_UUID);
-                            set_decommission_id(null);
+                        on_saved={async (reason) => {
+                            await decommission_inventory_item(
+                                item.part_UUID,
+                                reason,
+                            );
+                            await refresh();
                             navigate("/inventory/decommissioned");
                         }}
                     />

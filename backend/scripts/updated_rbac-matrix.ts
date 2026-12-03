@@ -107,6 +107,12 @@ const ROUTES: RouteCase[] = [
         permittedStatus: 200,
     },
     {
+        method: "GET",
+        path: "/api/audit",
+        feature: "Audit Trail",
+        permittedStatus: 200,
+    },
+    {
         method: "POST",
         path: "/api/users",
         feature: "User Accounts",

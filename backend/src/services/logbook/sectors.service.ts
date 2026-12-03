@@ -655,5 +655,8 @@ export async function updateSector(
             });
         }
     });
-    return getSector(sector_UUID);
+    return {
+        sector: await getSector(sector_UUID),
+        fuel_transactions_updated: aircraftChanged,
+    };
 }

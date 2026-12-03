@@ -7,6 +7,7 @@ import {
     aircraftTag,
     assertLocationExists,
     assertPartExists,
+    lockPart,
     quantityField,
     remarksField,
     splitRemarks,
@@ -95,6 +96,14 @@ export async function assignPartToAircraft(
     }
 
     await prisma.$transaction(async (tx) => {
+        const part = await lockPart(tx, part_UUID);
+        if (part.decommissioned_at) {
+            throw new HttpError(
+                409,
+                "Cannot assign a decommissioned part to an aircraft",
+            );
+        }
+
         // Atomic check-and-take: fails if there is not enough stock.
         const taken = await tx.inventoryStatus.updateMany({
             where: {

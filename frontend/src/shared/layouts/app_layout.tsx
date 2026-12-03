@@ -15,6 +15,7 @@ export default function AppLayout() {
     const print_report = Boolean(useMatch("/logbook/report"));
     const is_personnel = Boolean(useMatch("/personnel/*"));
     const is_user_accounts = Boolean(useMatch("/users/*"));
+    const is_audit_trail = Boolean(useMatch("/audit/*"));
     const is_notifications = Boolean(useMatch("/notifications/*"));
     const is_profile = Boolean(useMatch("/profile"));
     const is_help = Boolean(useMatch("/help"));
@@ -26,6 +27,7 @@ export default function AppLayout() {
         is_logbook ||
         is_personnel ||
         is_user_accounts ||
+        is_audit_trail ||
         is_profile ||
         is_notifications ||
         is_help;

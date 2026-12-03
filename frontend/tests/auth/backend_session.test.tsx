@@ -158,6 +158,11 @@ it.each([
         "Your assigned position is inactive. Contact an administrator.",
         "Your assigned position is inactive.",
     ],
+    [
+        403,
+        "Employee record is inactive. Contact an administrator.",
+        "Employee record is inactive.",
+    ],
     [500, "Internal database detail", "Sign-in is temporarily unavailable."],
 ])(
     "shows actionable sign-in feedback for HTTP %s",
@@ -259,6 +264,32 @@ it("restores a session from the server and revokes it on logout", async () => {
     );
     expect(get_token()).toBeNull();
     expect(fetcher.mock.calls.at(-1)?.[0]).toMatch(/\/auth\/logout$/);
+});
+it("clears an expired session when logout is rejected as unauthorized", async () => {
+    set_token("expired-token");
+    const fetcher = vi
+        .fn()
+        .mockImplementation(async (url: string) =>
+            url.endsWith("/me")
+                ? Response.json(user)
+                : Response.json(
+                      { message: "Invalid or expired token" },
+                      { status: 401 },
+                  ),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    render(
+        <AuthProvider>
+            <Workspace />
+        </AuthProvider>,
+    );
+
+    expect(await screen.findByText("adrian.reyes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await waitFor(() =>
+        expect(screen.getByText("Signed out")).toBeInTheDocument(),
+    );
+    expect(get_token()).toBeNull();
 });
 it("attaches the token to inventory requests and preserves the CRUD payload", async () => {
     set_token("inventory-token");
