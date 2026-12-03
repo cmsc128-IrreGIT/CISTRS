@@ -295,7 +295,7 @@ export async function updateUserAccount(
         });
     }
 
-    return prisma.userAccount.findUnique({
+    return prisma.userAccount.findUniqueOrThrow({
         where: { account_UUID },
         select: accountSummary,
     });
@@ -329,7 +329,7 @@ export async function changeEmployeePosition(
         data: { position_UUID: position.position_UUID },
     });
 
-    return prisma.userAccount.findUnique({
+    return prisma.userAccount.findUniqueOrThrow({
         where: { account_UUID },
         select: accountSummary,
     });
@@ -408,7 +408,7 @@ export async function replacePositionFeatures(
         }),
     ]);
 
-    return prisma.position.findUnique({
+    return prisma.position.findUniqueOrThrow({
         where: { position_UUID },
         select: {
             position_UUID: true,

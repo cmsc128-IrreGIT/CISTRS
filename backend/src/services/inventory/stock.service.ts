@@ -57,7 +57,7 @@ export async function setStock(
     await assertPartExists(part_UUID);
     await assertLocationExists(location_UUID);
 
-    await prisma.$transaction(async (tx) => {
+    const changed = await prisma.$transaction(async (tx) => {
         const row = await tx.inventoryStatus.findUnique({
             where: { part_UUID_location_UUID: { part_UUID, location_UUID } },
         });
@@ -91,7 +91,6 @@ export async function setStock(
             }
         }
 
-        // No change -> nothing to record (the ledger never holds a zero entry).
         if (delta !== 0) {
             await tx.inventoryTransaction.create({
                 data: {
@@ -105,7 +104,8 @@ export async function setStock(
                 },
             });
         }
+        return delta !== 0;
     });
 
-    return getStock(part_UUID);
+    return { stock: await getStock(part_UUID), changed };
 }

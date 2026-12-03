@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 import {
     exportLogbook,
     exportSchema,
@@ -49,7 +50,22 @@ logbookRouter.get("/lookups", async (_req, res) => {
 // entry_by is the logged-in employee.
 logbookRouter.post("/sectors", async (req, res) => {
     const input = parseOrThrow(createSectorSchema, req.body);
-    res.status(201).json(await createSector(input, req.user!.emp_UUID));
+    const sector = await createSector(input, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "FlightSector",
+        record_id: sector.sector_UUID,
+        action: "CREATE",
+        summary: `Created flight sector ${sector.route}`,
+    });
+    for (const fuel of sector.fuel_transactions) {
+        await recordAuditEvent(req.user!, {
+            record_type: "FuelTransaction",
+            record_id: fuel.fuel_transaction_UUID,
+            action: "CREATE",
+            summary: `Recorded fuel transaction for sector ${sector.sector_UUID}`,
+        });
+    }
+    res.status(201).json(sector);
 });
 
 // BE-17  GET /api/logbook/sectors?aircraft_UUID=&from=&to=&order=asc|desc&limit=&offset=
@@ -71,7 +87,25 @@ logbookRouter.get("/sectors/:sector_UUID", async (req, res) => {
 logbookRouter.patch("/sectors/:sector_UUID", async (req, res) => {
     const sector_UUID = parseUuid(req.params.sector_UUID, "logbook entry ID");
     const input = parseOrThrow(updateSectorSchema, req.body);
-    res.json(await updateSector(sector_UUID, input));
+    const result = await updateSector(sector_UUID, input);
+    const sector = result.sector;
+    await recordAuditEvent(req.user!, {
+        record_type: "FlightSector",
+        record_id: sector_UUID,
+        action: "UPDATE",
+        summary: `Updated flight sector ${sector.route}`,
+    });
+    if (result.fuel_transactions_updated) {
+        for (const fuel of sector.fuel_transactions) {
+            await recordAuditEvent(req.user!, {
+                record_type: "FuelTransaction",
+                record_id: fuel.fuel_transaction_UUID,
+                action: "UPDATE",
+                summary: `Updated aircraft assignment for fuel transaction ${fuel.fuel_transaction_UUID}`,
+            });
+        }
+    }
+    res.json(sector);
 });
 
 // =============================================================================
@@ -86,9 +120,18 @@ logbookRouter.post(
             "logbook entry ID",
         );
         const input = parseOrThrow(fuelInputSchema, req.body);
-        res.status(201).json(
-            await addFuelTransaction(sector_UUID, input, req.user!.emp_UUID),
+        const fuel = await addFuelTransaction(
+            sector_UUID,
+            input,
+            req.user!.emp_UUID,
         );
+        await recordAuditEvent(req.user!, {
+            record_type: "FuelTransaction",
+            record_id: fuel.fuel_transaction_UUID,
+            action: "CREATE",
+            summary: `Recorded fuel transaction for sector ${sector_UUID}`,
+        });
+        res.status(201).json(fuel);
     },
 );
 
@@ -102,7 +145,14 @@ logbookRouter.get("/fuel-transactions/:fuel_UUID", async (req, res) => {
 logbookRouter.patch("/fuel-transactions/:fuel_UUID", async (req, res) => {
     const fuel_UUID = parseUuid(req.params.fuel_UUID, "fuel transaction ID");
     const input = parseOrThrow(updateFuelSchema, req.body);
-    res.json(await updateFuelTransaction(fuel_UUID, input));
+    const fuel = await updateFuelTransaction(fuel_UUID, input);
+    await recordAuditEvent(req.user!, {
+        record_type: "FuelTransaction",
+        record_id: fuel_UUID,
+        action: "UPDATE",
+        summary: `Updated fuel transaction ${fuel_UUID}`,
+    });
+    res.json(fuel);
 });
 
 // =============================================================================

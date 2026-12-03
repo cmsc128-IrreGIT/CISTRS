@@ -5,6 +5,7 @@ import {
     type Response,
 } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 import {
     assignPartToAircraft,
     assignToAircraftSchema,
@@ -58,6 +59,12 @@ inventoryRouter.get("/locations", async (_req, res) => {
 inventoryRouter.post("/parts", async (req, res) => {
     const input = parseOrThrow(createPartSchema, req.body);
     const part = await createPart(input, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "Part",
+        record_id: part.part_UUID,
+        action: "CREATE",
+        summary: `Created inventory part ${part.part_number}`,
+    });
     res.status(201).json(part);
 });
 
@@ -86,7 +93,14 @@ inventoryRouter.get("/parts/:part_UUID", async (req, res) => {
 inventoryRouter.patch("/parts/:part_UUID", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");
     const input = parseOrThrow(updatePartSchema, req.body);
-    res.json(await updatePart(part_UUID, input));
+    const part = await updatePart(part_UUID, input);
+    await recordAuditEvent(req.user!, {
+        record_type: "Part",
+        record_id: part_UUID,
+        action: "UPDATE",
+        summary: `Updated inventory part ${part.part_number}`,
+    });
+    res.json(part);
 });
 
 // -----------------------------------------------------------------------------
@@ -112,9 +126,21 @@ inventoryRouter.put(
             "location ID",
         );
         const input = parseOrThrow(setStockSchema, req.body);
-        res.json(
-            await setStock(part_UUID, location_UUID, input, req.user!.emp_UUID),
+        const result = await setStock(
+            part_UUID,
+            location_UUID,
+            input,
+            req.user!.emp_UUID,
         );
+        if (result.changed) {
+            await recordAuditEvent(req.user!, {
+                record_type: "InventoryStock",
+                record_id: `${part_UUID}:${location_UUID}`,
+                action: "UPDATE",
+                summary: `Set stock for part ${part_UUID} at location ${location_UUID} to ${input.quantity}`,
+            });
+        }
+        res.json(result.stock);
     },
 );
 
@@ -127,9 +153,18 @@ inventoryRouter.put(
 inventoryRouter.post("/parts/:part_UUID/aircraft", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");
     const input = parseOrThrow(assignToAircraftSchema, req.body);
-    res.status(201).json(
-        await assignPartToAircraft(part_UUID, input, req.user!.emp_UUID),
+    const assignment = await assignPartToAircraft(
+        part_UUID,
+        input,
+        req.user!.emp_UUID,
     );
+    await recordAuditEvent(req.user!, {
+        record_type: "AircraftPartAssignment",
+        record_id: `${part_UUID}:${input.aircraft_UUID}`,
+        action: "ASSIGN",
+        summary: `Assigned ${input.quantity} unit(s) of part ${part_UUID} to aircraft ${input.aircraft_UUID}`,
+    });
+    res.status(201).json(assignment);
 });
 
 // POST /api/inventory/parts/:part_UUID/aircraft/:aircraft_UUID/return
@@ -143,14 +178,19 @@ inventoryRouter.post(
             "aircraft ID",
         );
         const input = parseOrThrow(returnFromAircraftSchema, req.body);
-        res.json(
-            await returnPartFromAircraft(
-                part_UUID,
-                aircraft_UUID,
-                input,
-                req.user!.emp_UUID,
-            ),
+        const returned = await returnPartFromAircraft(
+            part_UUID,
+            aircraft_UUID,
+            input,
+            req.user!.emp_UUID,
         );
+        await recordAuditEvent(req.user!, {
+            record_type: "AircraftPartAssignment",
+            record_id: `${part_UUID}:${aircraft_UUID}`,
+            action: "RETURN",
+            summary: `Returned ${input.quantity} unit(s) of part ${part_UUID} from aircraft ${aircraft_UUID}`,
+        });
+        res.json(returned);
     },
 );
 

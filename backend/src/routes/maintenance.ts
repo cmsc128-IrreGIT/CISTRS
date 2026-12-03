@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 import {
     createAdRecord,
     createAdSchema,
@@ -32,7 +33,14 @@ export const maintenanceRouter = Router();
 //         next_due_hours?, remarks?, pdf_link? }   (dates are YYYY-MM-DD)
 maintenanceRouter.post("/ad-records", async (req, res) => {
     const input = parseOrThrow(createAdSchema, req.body);
-    res.status(201).json(await createAdRecord(input));
+    const record = await createAdRecord(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "AdRecord",
+        record_id: record.ad_UUID,
+        action: "CREATE",
+        summary: `Created AD record ${record.faa_ad_number}`,
+    });
+    res.status(201).json(record);
 });
 
 // BE-10  GET /api/maintenance/ad-records?aircraft_UUID=&limit=&offset=
@@ -54,7 +62,14 @@ maintenanceRouter.get("/ad-records/:ad_UUID", async (req, res) => {
 maintenanceRouter.patch("/ad-records/:ad_UUID", async (req, res) => {
     const ad_UUID = parseUuid(req.params.ad_UUID, "AD record ID");
     const input = parseOrThrow(updateAdSchema, req.body);
-    res.json(await updateAdRecord(ad_UUID, input));
+    const record = await updateAdRecord(ad_UUID, input);
+    await recordAuditEvent(req.user!, {
+        record_type: "AdRecord",
+        record_id: ad_UUID,
+        action: "UPDATE",
+        summary: `Updated AD record ${record.faa_ad_number}`,
+    });
+    res.json(record);
 });
 
 // =============================================================================
@@ -65,7 +80,14 @@ maintenanceRouter.patch("/ad-records/:ad_UUID", async (req, res) => {
 //         due_date?, last_accomplished_date?, remarks? }
 maintenanceRouter.post("/cpcp-tasks", async (req, res) => {
     const input = parseOrThrow(createCpcpSchema, req.body);
-    res.status(201).json(await createCpcpTask(input));
+    const task = await createCpcpTask(input);
+    await recordAuditEvent(req.user!, {
+        record_type: "CpcpTask",
+        record_id: task.cpcp_UUID,
+        action: "CREATE",
+        summary: `Created CPCP task ${task.task_reference}`,
+    });
+    res.status(201).json(task);
 });
 
 // BE-10  GET /api/maintenance/cpcp-tasks?aircraft_UUID=&limit=&offset=
@@ -85,7 +107,14 @@ maintenanceRouter.get("/cpcp-tasks/:cpcp_UUID", async (req, res) => {
 maintenanceRouter.patch("/cpcp-tasks/:cpcp_UUID", async (req, res) => {
     const cpcp_UUID = parseUuid(req.params.cpcp_UUID, "CPCP task ID");
     const input = parseOrThrow(updateCpcpSchema, req.body);
-    res.json(await updateCpcpTask(cpcp_UUID, input));
+    const task = await updateCpcpTask(cpcp_UUID, input);
+    await recordAuditEvent(req.user!, {
+        record_type: "CpcpTask",
+        record_id: cpcp_UUID,
+        action: "UPDATE",
+        summary: `Updated CPCP task ${task.task_reference}`,
+    });
+    res.json(task);
 });
 
 // =============================================================================

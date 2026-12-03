@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
 import { upload } from "../lib/upload.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 import {
     createEmployee,
     createEmployeeSchema,
@@ -61,7 +62,14 @@ export const personnelRouter = Router();
 // Pilots are employees whose personnel_category is "Pilot".
 personnelRouter.post("/employees", async (req, res) => {
     const input = parseOrThrow(createEmployeeSchema, req.body);
-    res.status(201).json(await createEmployee(input, req.user!.emp_UUID));
+    const employee = await createEmployee(input, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "Employee",
+        record_id: employee.emp_UUID,
+        action: "CREATE",
+        summary: `Created employee record ${employee.emp_number}`,
+    });
+    res.status(201).json(employee);
 });
 
 // -----------------------------------------------------------------------------
@@ -92,7 +100,22 @@ personnelRouter.get("/employees/:emp_UUID", async (req, res) => {
 personnelRouter.patch("/employees/:emp_UUID", async (req, res) => {
     const emp_UUID = parseUuid(req.params.emp_UUID, "employee ID");
     const input = parseOrThrow(updateEmployeeSchema, req.body);
-    res.json(await updateEmployee(emp_UUID, input, req.user!.emp_UUID));
+    const employee = await updateEmployee(emp_UUID, input, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "Employee",
+        record_id: emp_UUID,
+        action:
+            input.record_status === "Inactive"
+                ? "DEACTIVATE"
+                : input.record_status === "Active"
+                  ? "REACTIVATE"
+                  : "UPDATE",
+        summary:
+            input.record_status === "Inactive"
+                ? `Deactivated employee record ${employee.emp_number}`
+                : `Updated employee record ${employee.emp_number}`,
+    });
+    res.json(employee);
 });
 
 // -----------------------------------------------------------------------------
@@ -108,9 +131,14 @@ personnelRouter.get("/licenses/expiring", async (req, res) => {
 personnelRouter.post("/employees/:emp_UUID/licenses", async (req, res) => {
     const emp_UUID = parseUuid(req.params.emp_UUID, "employee ID");
     const input = parseOrThrow(createLicenseSchema, req.body);
-    res.status(201).json(
-        await createLicense(emp_UUID, input, req.user!.emp_UUID),
-    );
+    const license = await createLicense(emp_UUID, input, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeLicense",
+        record_id: license.emp_license_UUID,
+        action: "CREATE",
+        summary: `Created license record for employee ${emp_UUID}`,
+    });
+    res.status(201).json(license);
 });
 
 // GET /api/personnel/employees/:emp_UUID/licenses
@@ -135,13 +163,18 @@ personnelRouter.patch("/licenses/:emp_license_UUID", async (req, res) => {
         "license ID",
     );
     const input = parseOrThrow(updateLicenseSchema, req.body);
-    res.json(
-        await updateLicense(
-            emp_license_UUID,
-            input as UpdateLicenseInput,
-            req.user!.emp_UUID,
-        ),
+    const license = await updateLicense(
+        emp_license_UUID,
+        input as UpdateLicenseInput,
+        req.user!.emp_UUID,
     );
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeLicense",
+        record_id: emp_license_UUID,
+        action: "UPDATE",
+        summary: `Updated license record ${emp_license_UUID}`,
+    });
+    res.json(license);
 });
 
 // DELETE /api/personnel/licenses/:emp_license_UUID
@@ -150,7 +183,14 @@ personnelRouter.delete("/licenses/:emp_license_UUID", async (req, res) => {
         req.params.emp_license_UUID,
         "license ID",
     );
-    res.json(await deleteLicense(emp_license_UUID, req.user!.emp_UUID));
+    const result = await deleteLicense(emp_license_UUID, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeLicense",
+        record_id: emp_license_UUID,
+        action: "DELETE",
+        summary: `Deleted license record ${emp_license_UUID}`,
+    });
+    res.json(result);
 });
 
 // -----------------------------------------------------------------------------
@@ -160,7 +200,14 @@ personnelRouter.delete("/licenses/:emp_license_UUID", async (req, res) => {
 // body: { emp_UUID, date, status, notes? }
 personnelRouter.post("/availability", async (req, res) => {
     const input = parseOrThrow(createAvailabilitySchema, req.body);
-    res.status(201).json(await createAvailability(input, req.user!.emp_UUID));
+    const record = await createAvailability(input, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeAvailability",
+        record_id: record.availability_UUID,
+        action: "CREATE",
+        summary: `Created availability record for employee ${record.emp_UUID}`,
+    });
+    res.status(201).json(record);
 });
 
 // GET /api/personnel/availability?emp_UUID=&from=&to=&limit=&offset=
@@ -187,9 +234,18 @@ personnelRouter.patch("/availability/:availability_UUID", async (req, res) => {
         "availability ID",
     );
     const input = parseOrThrow(updateAvailabilitySchema, req.body);
-    res.json(
-        await updateAvailability(availability_UUID, input, req.user!.emp_UUID),
+    const record = await updateAvailability(
+        availability_UUID,
+        input,
+        req.user!.emp_UUID,
     );
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeAvailability",
+        record_id: availability_UUID,
+        action: "UPDATE",
+        summary: `Updated availability record ${availability_UUID}`,
+    });
+    res.json(record);
 });
 
 // DELETE /api/personnel/availability/:availability_UUID
@@ -198,7 +254,17 @@ personnelRouter.delete("/availability/:availability_UUID", async (req, res) => {
         req.params.availability_UUID,
         "availability ID",
     );
-    res.json(await deleteAvailability(availability_UUID, req.user!.emp_UUID));
+    const result = await deleteAvailability(
+        availability_UUID,
+        req.user!.emp_UUID,
+    );
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeAvailability",
+        record_id: availability_UUID,
+        action: "DELETE",
+        summary: `Deleted availability record ${availability_UUID}`,
+    });
+    res.json(result);
 });
 
 // -----------------------------------------------------------------------------
@@ -208,7 +274,22 @@ personnelRouter.delete("/availability/:availability_UUID", async (req, res) => {
 // body: { emp_UUID, kind, name, reference?, date_issued, expiry_date?, renewal_date?, file_path?, remarks? }
 personnelRouter.post("/documents", async (req, res) => {
     const input = parseOrThrow(createDocumentSchema, req.body);
-    res.status(201).json(await createDocument(input));
+    const result = await createDocument(input);
+    const document = result.document;
+    await recordAuditEvent(req.user!, {
+        record_type: "PersonalDocument",
+        record_id: document.document_UUID,
+        action: "CREATE",
+        summary: `Created personal document for employee ${document.emp_UUID}`,
+    });
+    if (result.related_record) {
+        await recordAuditEvent(req.user!, {
+            ...result.related_record,
+            action: "CREATE",
+            summary: `Created ${result.related_record.record_type} record for employee ${document.emp_UUID}`,
+        });
+    }
+    res.status(201).json(document);
 });
 
 // POST /api/personnel/documents/upload (multipart/form-data with file)
@@ -219,7 +300,22 @@ personnelRouter.post(
     upload.single("file"),
     async (req, res) => {
         const input = parseOrThrow(createDocumentSchema, req.body);
-        res.status(201).json(await createDocumentWithFile(input, req.file));
+        const result = await createDocumentWithFile(input, req.file);
+        const document = result.document;
+        await recordAuditEvent(req.user!, {
+            record_type: "PersonalDocument",
+            record_id: document.document_UUID,
+            action: "CREATE",
+            summary: `Uploaded personal document for employee ${document.emp_UUID}`,
+        });
+        if (result.related_record) {
+            await recordAuditEvent(req.user!, {
+                ...result.related_record,
+                action: "CREATE",
+                summary: `Created ${result.related_record.record_type} record for employee ${document.emp_UUID}`,
+            });
+        }
+        res.status(201).json(document);
     },
 );
 
@@ -256,13 +352,27 @@ personnelRouter.get("/documents/:document_UUID", async (req, res) => {
 personnelRouter.patch("/documents/:document_UUID", async (req, res) => {
     const document_UUID = parseUuid(req.params.document_UUID, "document ID");
     const input = parseOrThrow(updateDocumentSchema, req.body);
-    res.json(await updateDocument(document_UUID, input));
+    const document = await updateDocument(document_UUID, input);
+    await recordAuditEvent(req.user!, {
+        record_type: "PersonalDocument",
+        record_id: document_UUID,
+        action: "UPDATE",
+        summary: `Updated personal document ${document_UUID}`,
+    });
+    res.json(document);
 });
 
 // DELETE /api/personnel/documents/:document_UUID
 personnelRouter.delete("/documents/:document_UUID", async (req, res) => {
     const document_UUID = parseUuid(req.params.document_UUID, "document ID");
-    res.json(await deleteDocument(document_UUID));
+    const result = await deleteDocument(document_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "PersonalDocument",
+        record_id: document_UUID,
+        action: "DELETE",
+        summary: `Deleted personal document ${document_UUID}`,
+    });
+    res.json(result);
 });
 
 // -----------------------------------------------------------------------------
