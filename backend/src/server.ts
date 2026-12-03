@@ -13,7 +13,7 @@ import { adminRouter } from "./routes/admin.js";
 import { aircraftPhotoFileRouter, aircraftRouter } from "./routes/aircraft.js";
 import { auditRouter } from "./routes/audit.js";
 import { authRouter } from "./routes/auth.js";
-import { inventoryRouter } from "./routes/inventory.js";
+import { inventoryRouter, partPhotoFileRouter } from "./routes/inventory.js";
 import { logbookRouter } from "./routes/logbook.js";
 import { lookupsRouter } from "./routes/lookups.js";
 import { maintenanceRouter } from "./routes/maintenance.js";
@@ -44,6 +44,7 @@ app.use("/api/auth", authRouter);
 // header. The route checks a short-lived signed token from the photo URL
 // itself, so it is mounted ahead of requireAuth.
 app.use("/api/aircraft/photos", aircraftPhotoFileRouter);
+app.use("/api/parts/photos", partPhotoFileRouter);
 
 // ---------------------------------------------------------------------------
 // PROTECTED routes: everything below this line needs a valid token

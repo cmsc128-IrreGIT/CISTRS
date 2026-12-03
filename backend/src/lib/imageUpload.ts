@@ -8,7 +8,7 @@ import { HttpError } from "./httpError.js";
 // Images live apart from uploaded documents:
 //   uploads/images/aircraft   aircraft photos
 //   uploads/images/profile    personnel photos (reserved)
-//   uploads/images/parts      inventory part photos (reserved)
+//   uploads/images/parts      inventory part photos
 const PROJECT_ROOT = path.resolve(__dirname, "../../../");
 export const IMAGE_ROOT = path.resolve(PROJECT_ROOT, "uploads/images");
 
@@ -42,6 +42,53 @@ const IMAGE_TOKEN_TTL = "7d";
 
 export const IMAGE_TYPE_MESSAGE =
     "File type not allowed. Allowed: JPG, PNG, WEBP, GIF";
+
+export function assertImageFile(
+    file: Express.Multer.File | undefined,
+): asserts file is Express.Multer.File {
+    if (!file) {
+        throw new HttpError(400, "Choose an image to upload");
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+        throw new HttpError(
+            400,
+            "The image is too large. Choose an image of 5 MB or less.",
+        );
+    }
+    if (!(IMAGE_MIME_TYPES as readonly string[]).includes(file.mimetype)) {
+        throw new HttpError(400, IMAGE_TYPE_MESSAGE);
+    }
+
+    const header = Buffer.alloc(12);
+    const descriptor = fs.openSync(file.path, "r");
+    try {
+        fs.readSync(descriptor, header, 0, header.length, 0);
+    } finally {
+        fs.closeSync(descriptor);
+    }
+
+    const isPng = header.subarray(0, 8).equals(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+    const isJpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+    const isGif =
+        header.toString("ascii", 0, 6) === "GIF87a" ||
+        header.toString("ascii", 0, 6) === "GIF89a";
+    const isWebp =
+        header.toString("ascii", 0, 4) === "RIFF" &&
+        header.toString("ascii", 8, 12) === "WEBP";
+    const contentMatchesType =
+        (file.mimetype === "image/png" && isPng) ||
+        (file.mimetype === "image/jpeg" && isJpeg) ||
+        (file.mimetype === "image/gif" && isGif) ||
+        (file.mimetype === "image/webp" && isWebp);
+    if (!contentMatchesType) {
+        throw new HttpError(
+            400,
+            "The file contents do not match the selected image type.",
+        );
+    }
+}
 
 function kindDir(kind: ImageKind): string {
     const dir = path.resolve(IMAGE_ROOT, kind);

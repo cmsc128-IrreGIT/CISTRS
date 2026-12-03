@@ -1,10 +1,7 @@
 import type { Prisma } from "../generated/prisma/client.js";
-import fs from "fs";
 import { HttpError } from "../lib/httpError.js";
 import {
-    IMAGE_TYPE_MESSAGE,
-    IMAGE_MIME_TYPES,
-    MAX_IMAGE_BYTES,
+    assertImageFile,
     deleteImage,
     discardUploadedImage,
     getImageUrl,
@@ -84,53 +81,6 @@ export async function listAircraftPhotoUrls() {
     return new Map(photos.map((row) => [row.aircraft_UUID, row.file_path]));
 }
 
-// Validates the multipart upload before touching the database. The file was
-// already rejected by multer's file filter when its type is not an image.
-export function assertPhotoFile(file: Express.Multer.File | undefined) {
-    if (!file) {
-        throw new HttpError(400, "Choose an image to upload");
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-        throw new HttpError(
-            400,
-            "The image is too large. Choose an image of 5 MB or less.",
-        );
-    }
-    if (!(IMAGE_MIME_TYPES as readonly string[]).includes(file.mimetype)) {
-        throw new HttpError(400, IMAGE_TYPE_MESSAGE);
-    }
-    const header = Buffer.alloc(12);
-    const descriptor = fs.openSync(file.path, "r");
-    try {
-        fs.readSync(descriptor, header, 0, header.length, 0);
-    } finally {
-        fs.closeSync(descriptor);
-    }
-
-    const isPng = header
-        .subarray(0, 8)
-        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    const isJpeg =
-        header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
-    const isGif =
-        header.toString("ascii", 0, 6) === "GIF87a" ||
-        header.toString("ascii", 0, 6) === "GIF89a";
-    const isWebp =
-        header.toString("ascii", 0, 4) === "RIFF" &&
-        header.toString("ascii", 8, 12) === "WEBP";
-    const contentMatchesType =
-        (file.mimetype === "image/png" && isPng) ||
-        (file.mimetype === "image/jpeg" && isJpeg) ||
-        (file.mimetype === "image/gif" && isGif) ||
-        (file.mimetype === "image/webp" && isWebp);
-    if (!contentMatchesType) {
-        throw new HttpError(
-            400,
-            "The file contents do not match the selected image type.",
-        );
-    }
-}
-
 // Upload or replace the aircraft's photo in one step.
 export async function saveAircraftPhoto(
     aircraft_UUID: string,
@@ -138,7 +88,7 @@ export async function saveAircraftPhoto(
     uploaded_by?: string,
 ) {
     try {
-        assertPhotoFile(file);
+        assertImageFile(file);
         await findAircraftOr404(aircraft_UUID);
         const stored = file!;
         const file_path = stored.filename;
@@ -203,6 +153,6 @@ export async function attachAircraftPhoto(
     uploaded_by?: string,
 ) {
     if (!file) return null;
-    assertPhotoFile(file);
+    assertImageFile(file);
     return saveAircraftPhoto(aircraft_UUID, file, uploaded_by);
 }

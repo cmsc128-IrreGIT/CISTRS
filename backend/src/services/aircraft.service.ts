@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
+import { assertImageFile } from "../lib/imageUpload.js";
 import { prisma } from "../lib/prisma.js";
 import {
-    assertPhotoFile,
     attachAircraftPhoto,
     photoUrlOf,
 } from "./aircraft_photo.service.js";
@@ -257,7 +257,7 @@ export async function createAircraft(
         });
         if (!type) throw new HttpError(404, "Aircraft type not found");
         await assertStatusExists(input.aircraft_status_UUID);
-        if (photo) assertPhotoFile(photo);
+        if (photo) assertImageFile(photo);
 
         const created = await prisma.aircraft.create({
             data: {

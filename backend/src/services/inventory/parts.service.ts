@@ -1,6 +1,13 @@
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
+import {
+    assertImageFile,
+    deleteImage,
+    discardUploadedImage,
+    getImageUrl,
+    imageFilenameFromUrl,
+} from "../../lib/imageUpload.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent, type AuditActor } from "../audit.service.js";
 import { lockPart, locationAvailability, partAvailability } from "./shared.js";
@@ -65,6 +72,9 @@ function toPartResponse(part: PartWithRelations) {
         part_UUID: part.part_UUID,
         part_number: part.part_number,
         part_name: part.part_name,
+        photo_url: part.photo_path
+            ? getImageUrl("parts", part.photo_path)
+            : null,
         unit_of_measure: part.unit_of_measure,
         min_stock_level: part.min_stock_level,
         description: part.description,
@@ -111,61 +121,115 @@ export const createPartSchema = partFields.extend({
 });
 export type CreatePartInput = z.infer<typeof createPartSchema>;
 
-export async function createPart(input: CreatePartInput, emp_UUID: string) {
-    // Friendly 409 instead of relying only on the DB unique constraint.
-    const existing = await prisma.part.findUnique({
-        where: { part_number: input.part_number },
-        select: { part_UUID: true },
-    });
-    if (existing) throw new HttpError(409, "Part number already exists");
-
-    if (input.initial_stock) {
-        const location = await prisma.inventoryLocation.findUnique({
-            where: { location_UUID: input.initial_stock.location_UUID },
-            select: { location_UUID: true },
+export async function createPart(
+    input: CreatePartInput,
+    emp_UUID: string,
+    photo?: Express.Multer.File,
+) {
+    try {
+        if (photo) assertImageFile(photo);
+        // Friendly 409 instead of relying only on the DB unique constraint.
+        const existing = await prisma.part.findUnique({
+            where: { part_number: input.part_number },
+            select: { part_UUID: true },
         });
-        if (!location) throw new HttpError(404, "Location not found");
-    }
-
-    // All-or-nothing: no half-created records.
-    const created = await prisma.$transaction(async (tx) => {
-        const part = await tx.part.create({
-            data: {
-                part_number: input.part_number,
-                part_name: input.part_name,
-                unit_of_measure: input.unit_of_measure,
-                min_stock_level: input.min_stock_level,
-                description: input.description,
-            },
-        });
+        if (existing) throw new HttpError(409, "Part number already exists");
 
         if (input.initial_stock) {
-            const { location_UUID, quantity } = input.initial_stock;
-
-            const status = await tx.inventoryStatus.create({
-                data: {
-                    part_UUID: part.part_UUID,
-                    location_UUID,
-                    current_quantity: quantity,
-                },
+            const location = await prisma.inventoryLocation.findUnique({
+                where: { location_UUID: input.initial_stock.location_UUID },
+                select: { location_UUID: true },
             });
-
-            await tx.inventoryTransaction.create({
-                data: {
-                    status_UUID: status.status_UUID,
-                    transaction_type: "RECEIPT",
-                    quantity_change: quantity,
-                    updated_by: emp_UUID,
-                    remarks: "Initial stock on record creation",
-                },
-            });
+            if (!location) throw new HttpError(404, "Location not found");
         }
 
-        return part;
-    });
+        // All-or-nothing: no half-created records.
+        const created = await prisma.$transaction(async (tx) => {
+            const part = await tx.part.create({
+                data: {
+                    part_number: input.part_number,
+                    part_name: input.part_name,
+                    unit_of_measure: input.unit_of_measure,
+                    min_stock_level: input.min_stock_level,
+                    description: input.description,
+                    photo_path: photo?.filename ?? null,
+                },
+            });
 
-    // Same response shape as GET, including initial stock if any.
-    return getPart(created.part_UUID);
+            if (input.initial_stock) {
+                const { location_UUID, quantity } = input.initial_stock;
+
+                const status = await tx.inventoryStatus.create({
+                    data: {
+                        part_UUID: part.part_UUID,
+                        location_UUID,
+                        current_quantity: quantity,
+                    },
+                });
+
+                await tx.inventoryTransaction.create({
+                    data: {
+                        status_UUID: status.status_UUID,
+                        transaction_type: "RECEIPT",
+                        quantity_change: quantity,
+                        updated_by: emp_UUID,
+                        remarks: "Initial stock on record creation",
+                    },
+                });
+            }
+
+            return part;
+        });
+
+        // Same response shape as GET, including initial stock if any.
+        return getPart(created.part_UUID);
+    } catch (error) {
+        discardUploadedImage(photo);
+        throw error;
+    }
+}
+
+export async function savePartPhoto(
+    part_UUID: string,
+    photo: Express.Multer.File | undefined,
+) {
+    try {
+        assertImageFile(photo);
+        const existing = await prisma.part.findUnique({
+            where: { part_UUID },
+            select: { photo_path: true },
+        });
+        if (!existing) throw new HttpError(404, "Part not found");
+
+        const updated = await prisma.part.update({
+            where: { part_UUID },
+            data: { photo_path: photo.filename },
+            include: partInclude,
+        });
+        const previous = imageFilenameFromUrl("parts", existing.photo_path);
+        if (previous) deleteImage("parts", previous);
+        return toPartResponse(updated);
+    } catch (error) {
+        discardUploadedImage(photo);
+        throw error;
+    }
+}
+
+export async function deletePartPhoto(part_UUID: string) {
+    const existing = await prisma.part.findUnique({
+        where: { part_UUID },
+        select: { photo_path: true },
+    });
+    if (!existing) throw new HttpError(404, "Part not found");
+    if (!existing.photo_path) throw new HttpError(404, "No photo for this part");
+
+    await prisma.part.update({
+        where: { part_UUID },
+        data: { photo_path: null },
+    });
+    const filename = imageFilenameFromUrl("parts", existing.photo_path);
+    if (filename) deleteImage("parts", filename);
+    return { deleted: true };
 }
 
 // -----------------------------------------------------------------------------
@@ -225,68 +289,90 @@ export const updatePartSchema = partFields
     );
 export type UpdatePartInput = z.infer<typeof updatePartSchema>;
 
-export async function updatePart(part_UUID: string, input: UpdatePartInput) {
-    const existing = await prisma.part.findUnique({
-        where: { part_UUID },
-        select: {
-            part_number: true,
-            part_name: true,
-            unit_of_measure: true,
-            min_stock_level: true,
-            description: true,
-        },
-    });
-    if (!existing) throw new HttpError(404, "Part not found");
-
+export async function updatePart(
+    part_UUID: string,
+    input: UpdatePartInput,
+    photo?: Express.Multer.File,
+) {
+    let previous_photo_filename: string | null = null;
     const changed_fields: (keyof UpdatePartInput)[] = [];
-    const changes: Prisma.PartUpdateInput = {};
-    if (
-        input.part_number !== undefined &&
-        input.part_number !== existing.part_number
-    ) {
-        changes.part_number = input.part_number;
-        changed_fields.push("part_number");
-    }
-    if (
-        input.part_name !== undefined &&
-        input.part_name !== existing.part_name
-    ) {
-        changes.part_name = input.part_name;
-        changed_fields.push("part_name");
-    }
-    if (
-        input.unit_of_measure !== undefined &&
-        input.unit_of_measure !== existing.unit_of_measure
-    ) {
-        changes.unit_of_measure = input.unit_of_measure;
-        changed_fields.push("unit_of_measure");
-    }
-    if (
-        input.min_stock_level !== undefined &&
-        input.min_stock_level !== existing.min_stock_level
-    ) {
-        changes.min_stock_level = input.min_stock_level;
-        changed_fields.push("min_stock_level");
-    }
-    if (
-        input.description !== undefined &&
-        input.description !== existing.description
-    ) {
-        changes.description = input.description;
-        changed_fields.push("description");
-    }
-
-    if (changed_fields.includes("part_number") && input.part_number) {
-        const taken = await prisma.part.findUnique({
-            where: { part_number: input.part_number },
-            select: { part_UUID: true },
+    try {
+        if (photo) assertImageFile(photo);
+        const existing = await prisma.part.findUnique({
+            where: { part_UUID },
+            select: {
+                part_number: true,
+                part_name: true,
+                unit_of_measure: true,
+                min_stock_level: true,
+                description: true,
+                photo_path: true,
+            },
         });
-        if (taken) throw new HttpError(409, "Part number already exists");
+        if (!existing) throw new HttpError(404, "Part not found");
+
+        const changes: Prisma.PartUpdateInput = {};
+        if (
+            input.part_number !== undefined &&
+            input.part_number !== existing.part_number
+        ) {
+            changes.part_number = input.part_number;
+            changed_fields.push("part_number");
+        }
+        if (
+            input.part_name !== undefined &&
+            input.part_name !== existing.part_name
+        ) {
+            changes.part_name = input.part_name;
+            changed_fields.push("part_name");
+        }
+        if (
+            input.unit_of_measure !== undefined &&
+            input.unit_of_measure !== existing.unit_of_measure
+        ) {
+            changes.unit_of_measure = input.unit_of_measure;
+            changed_fields.push("unit_of_measure");
+        }
+        if (
+            input.min_stock_level !== undefined &&
+            input.min_stock_level !== existing.min_stock_level
+        ) {
+            changes.min_stock_level = input.min_stock_level;
+            changed_fields.push("min_stock_level");
+        }
+        if (
+            input.description !== undefined &&
+            input.description !== existing.description
+        ) {
+            changes.description = input.description;
+            changed_fields.push("description");
+        }
+
+        if (changed_fields.includes("part_number") && input.part_number) {
+            const taken = await prisma.part.findUnique({
+                where: { part_number: input.part_number },
+                select: { part_UUID: true },
+            });
+            if (taken) throw new HttpError(409, "Part number already exists");
+        }
+
+        if (changed_fields.length > 0 || photo) {
+            if (photo) changes.photo_path = photo.filename;
+            await prisma.part.update({ where: { part_UUID }, data: changes });
+        }
+        if (photo) {
+            previous_photo_filename = imageFilenameFromUrl(
+                "parts",
+                existing.photo_path,
+            );
+        }
+    } catch (error) {
+        discardUploadedImage(photo);
+        throw error;
     }
 
-    if (changed_fields.length > 0) {
-        await prisma.part.update({ where: { part_UUID }, data: changes });
-    }
+    if (previous_photo_filename)
+        deleteImage("parts", previous_photo_filename);
 
     return {
         part: await getPart(part_UUID),
