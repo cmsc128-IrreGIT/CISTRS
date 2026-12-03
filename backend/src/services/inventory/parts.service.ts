@@ -228,11 +228,52 @@ export type UpdatePartInput = z.infer<typeof updatePartSchema>;
 export async function updatePart(part_UUID: string, input: UpdatePartInput) {
     const existing = await prisma.part.findUnique({
         where: { part_UUID },
-        select: { part_number: true },
+        select: {
+            part_number: true,
+            part_name: true,
+            unit_of_measure: true,
+            min_stock_level: true,
+            description: true,
+        },
     });
     if (!existing) throw new HttpError(404, "Part not found");
 
-    if (input.part_number && input.part_number !== existing.part_number) {
+    const changed_fields: (keyof UpdatePartInput)[] = [];
+    const changes: Prisma.PartUpdateInput = {};
+    if (
+        input.part_number !== undefined &&
+        input.part_number !== existing.part_number
+    ) {
+        changes.part_number = input.part_number;
+        changed_fields.push("part_number");
+    }
+    if (input.part_name !== undefined && input.part_name !== existing.part_name) {
+        changes.part_name = input.part_name;
+        changed_fields.push("part_name");
+    }
+    if (
+        input.unit_of_measure !== undefined &&
+        input.unit_of_measure !== existing.unit_of_measure
+    ) {
+        changes.unit_of_measure = input.unit_of_measure;
+        changed_fields.push("unit_of_measure");
+    }
+    if (
+        input.min_stock_level !== undefined &&
+        input.min_stock_level !== existing.min_stock_level
+    ) {
+        changes.min_stock_level = input.min_stock_level;
+        changed_fields.push("min_stock_level");
+    }
+    if (
+        input.description !== undefined &&
+        input.description !== existing.description
+    ) {
+        changes.description = input.description;
+        changed_fields.push("description");
+    }
+
+    if (changed_fields.includes("part_number") && input.part_number) {
         const taken = await prisma.part.findUnique({
             where: { part_number: input.part_number },
             select: { part_UUID: true },
@@ -240,11 +281,14 @@ export async function updatePart(part_UUID: string, input: UpdatePartInput) {
         if (taken) throw new HttpError(409, "Part number already exists");
     }
 
-    // Prisma only writes the fields present in `input`; the rest stay as is.
-    await prisma.part.update({ where: { part_UUID }, data: input });
+    if (changed_fields.length > 0) {
+        await prisma.part.update({ where: { part_UUID }, data: changes });
+    }
 
-    // Return the same shape as retrieval.
-    return getPart(part_UUID);
+    return {
+        part: await getPart(part_UUID),
+        changed_fields,
+    };
 }
 
 export const decommissionPartSchema = z

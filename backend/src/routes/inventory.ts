@@ -7,6 +7,10 @@ import {
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
 import { recordAuditEvent } from "../services/audit.service.js";
 import {
+    inventoryActivityQuerySchema,
+    listInventoryActivity,
+} from "../services/inventory/activity.service.js";
+import {
     assignPartToAircraft,
     assignToAircraftSchema,
     listAircraftForPart,
@@ -32,6 +36,7 @@ import {
     reactivatePart,
     updatePart,
     updatePartSchema,
+    type UpdatePartInput,
 } from "../services/inventory/parts.service.js";
 import {
     getStock,
@@ -41,6 +46,14 @@ import {
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Inventory).
 export const inventoryRouter = Router();
+
+const partFieldLabels: Record<keyof UpdatePartInput, string> = {
+    part_number: "part number",
+    part_name: "part name",
+    unit_of_measure: "unit of measure",
+    min_stock_level: "minimum stock level",
+    description: "description",
+};
 
 function requireInventoryManager(
     req: Request,
@@ -116,13 +129,15 @@ inventoryRouter.get("/parts/:part_UUID", async (req, res) => {
 inventoryRouter.patch("/parts/:part_UUID", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");
     const input = parseOrThrow(updatePartSchema, req.body);
-    const part = await updatePart(part_UUID, input);
-    await recordAuditEvent(req.user!, {
-        record_type: "Part",
-        record_id: part_UUID,
-        action: "UPDATE",
-        summary: `Updated inventory part ${part.part_number}`,
-    });
+    const { part, changed_fields } = await updatePart(part_UUID, input);
+    if (changed_fields.length > 0) {
+        await recordAuditEvent(req.user!, {
+            record_type: "Part",
+            record_id: part_UUID,
+            action: "UPDATE",
+            summary: `Updated inventory part ${part.part_number}: ${changed_fields.map((field) => partFieldLabels[field]).join(", ")}`,
+        });
+    }
     res.json(part);
 });
 
@@ -264,6 +279,22 @@ function historyReadOnly(req: Request, res: Response, next: NextFunction) {
 }
 inventoryRouter.use("/transactions", historyReadOnly);
 inventoryRouter.use("/parts/:part_UUID/history", historyReadOnly);
+inventoryRouter.use("/changes", historyReadOnly);
+
+// GET /api/inventory/changes
+// query: q, action, from, to, limit, offset
+// -> a merged, newest-first view of part audit events and stock transactions
+inventoryRouter.get(
+    "/changes",
+    requireInventoryManager,
+    async (req, res) => {
+        const filters = parseOrThrow(
+            inventoryActivityQuerySchema,
+            req.query,
+        );
+        res.json(await listInventoryActivity(filters));
+    },
+);
 
 // GET /api/inventory/transactions
 // query (all optional): part_UUID, status_UUID, location_UUID, aircraft_UUID,
