@@ -10,6 +10,13 @@ import {
     get_inventory,
     get_inventory_history,
 } from "../../src/features/inventory/services/inventory_services";
+import { aircraft_compliance_service } from "../../src/features/aircraft/services/aircraft_compliance_service";
+vi.mock(
+    "../../src/features/aircraft/services/aircraft_compliance_service",
+    () => ({
+        aircraft_compliance_service: { recent: vi.fn().mockResolvedValue([]) },
+    }),
+);
 const state = vi.hoisted(() => ({
     position: "Test position",
     features: [
@@ -425,4 +432,55 @@ it("links the dashboard to Restock Requests and counts only open restock preview
     expect(
         screen.getByText("1 open restock request in this session."),
     ).toBeInTheDocument();
+});
+
+it("shows compliance activity to the accountable manager without inventory access", async () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Aircraft", "Availability", "Notifications"];
+    vi.mocked(aircraft_compliance_service.recent).mockResolvedValueOnce([
+        {
+            audit_UUID: "audit-1",
+            aircraft_UUID: "aircraft-1",
+            registration: "RP-C208",
+            requirement: "Airworthiness",
+            action: "UPDATE",
+            actor_username: "adrian.reyes",
+            actor_name: "Adrian Reyes",
+            changed_at: "2026-12-04T01:00:00Z",
+        },
+        {
+            audit_UUID: "audit-2",
+            aircraft_UUID: "aircraft-1",
+            registration: "RP-C208",
+            requirement: "Registration",
+            action: "CREATE",
+            actor_username: "marissa.santos",
+            actor_name: "Marissa Santos",
+            changed_at: "2026-12-03T01:00:00Z",
+        },
+    ]);
+    show();
+    const table = within(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    );
+    const link = await table.findByRole("link", {
+        name: "Airworthiness certificate updated",
+    });
+    expect(link).toHaveAttribute("href", "/aircraft/aircraft-1?tab=compliance");
+    expect(
+        table.getByRole("link", { name: "Registration certificate added" }),
+    ).toBeInTheDocument();
+    const row = within(
+        table.getByRole("row", { name: /Airworthiness certificate updated/ }),
+    );
+    expect(row.getByText("RP-C208")).toBeInTheDocument();
+    expect(row.getByText("Adrian Reyes")).toBeInTheDocument();
+    expect(get_inventory).not.toHaveBeenCalled();
+});
+
+it("does not request compliance activity without Aircraft access", () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Availability"];
+    show();
+    expect(aircraft_compliance_service.recent).not.toHaveBeenCalled();
 });
