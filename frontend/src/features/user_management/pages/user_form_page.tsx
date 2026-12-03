@@ -409,8 +409,8 @@ function EditAccessDialog({
                         {account_name(account)} · {account.employee.emp_number}
                     </p>
                     <p className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700">
-                        Changes are saved to the account and position access
-                        records.
+                        Feature permissions are assigned by position. Changing
+                        them affects everyone assigned to the selected position.
                     </p>
                     {load_error ? (
                         <p role="alert" className="text-sm text-red-700">

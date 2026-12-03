@@ -214,6 +214,17 @@ const accountSummary = {
                 select: {
                     position_UUID: true,
                     position_name: true,
+                    features: {
+                        where: { feature: { is_active: true } },
+                        select: {
+                            feature: {
+                                select: {
+                                    feature_UUID: true,
+                                    feature_name: true,
+                                },
+                            },
+                        },
+                    },
                 },
             },
         },

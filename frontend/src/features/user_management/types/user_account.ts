@@ -8,7 +8,7 @@ export type AccountFeature = {
 export type AccountPosition = {
     position_UUID: string;
     position_name: string;
-    features?: { feature: AccountFeature }[];
+    features: { feature: AccountFeature }[];
 };
 
 export type UserAccount = {

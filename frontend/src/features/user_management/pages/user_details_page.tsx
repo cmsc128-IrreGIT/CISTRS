@@ -49,6 +49,10 @@ export default function UserDetailsPage() {
     const name = account_name(account);
     const status = account.account_status;
     const self = workspace.owner === id;
+    const permissions =
+        account.employee.position?.features.map(
+            ({ feature }) => feature.feature_name,
+        ) ?? [];
 
     async function deactivate() {
         if (self || status === "Inactive") return;
@@ -122,8 +126,28 @@ export default function UserDetailsPage() {
                         Permissions
                     </h2>
                     <p className="mb-3 text-sm text-slate-600">
-                        Live permissions follow the linked employee’s position.
+                        Permissions come from the employee’s position and are
+                        shared by everyone assigned to it.
                     </p>
+                    {permissions.length > 0 ? (
+                        <ul
+                            aria-label="Current feature permissions"
+                            className="mb-3 flex flex-wrap gap-2"
+                        >
+                            {permissions.map((permission) => (
+                                <li
+                                    key={permission}
+                                    className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
+                                >
+                                    {permission}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="mb-3 text-sm text-slate-600">
+                            No active feature permissions are assigned.
+                        </p>
+                    )}
                     {self ? (
                         <p className="text-sm text-slate-600">
                             Your own access is read-only here.
