@@ -220,7 +220,11 @@ function InventoryDetails({
                 </div>
                 <section aria-label={active_tab.label}>
                     {active_tab.id === "information" && (
-                        <InventoryItemInformation item={item} />
+                        <InventoryItemInformation
+                            item={item}
+                            can_manage={!read_only}
+                            on_photo_saved={() => void refresh()}
+                        />
                     )}
                     {active_tab.id === "stock-history" && (
                         <>

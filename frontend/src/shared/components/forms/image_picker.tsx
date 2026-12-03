@@ -10,6 +10,7 @@ export default function ImagePicker({
     file,
     current_url,
     disabled = false,
+    allow_clear = true,
     described_by,
     invalid,
     on_select,
@@ -20,6 +21,7 @@ export default function ImagePicker({
     file: File | null;
     current_url?: string | null;
     disabled?: boolean;
+    allow_clear?: boolean;
     described_by?: string;
     invalid?: true;
     on_select: (file: File | null) => void;
@@ -61,8 +63,8 @@ export default function ImagePicker({
                             src={shown}
                             alt={
                                 file
-                                    ? "Selected aircraft photo preview"
-                                    : "Current aircraft photo"
+                                    ? "Selected image preview"
+                                    : "Current image"
                             }
                             className="size-full object-cover"
                         />
@@ -98,7 +100,7 @@ export default function ImagePicker({
                         <ImagePlus size={16} aria-hidden="true" />
                         {has_preview ? "Change image" : "Choose image"}
                     </Button>
-                    {has_preview && (
+                    {has_preview && allow_clear && (
                         <Button
                             type="button"
                             variant="ghost"

@@ -8,6 +8,7 @@ const item: InventoryItem = {
     part_UUID: "part-1",
     part_number: "PN-1",
     part_name: "Oil filter",
+    photo_url: null,
     unit_of_measure: "pcs",
     min_stock_level: 1,
     description: null,
