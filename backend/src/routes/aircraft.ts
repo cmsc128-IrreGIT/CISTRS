@@ -1,10 +1,6 @@
 import { Router } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
-import {
-    imageUpload,
-    resolveImagePath,
-    verifyImageToken,
-} from "../lib/imageUpload.js";
+import { createImageFileRouter, imageUpload } from "../lib/imageUpload.js";
 import { recordAuditEvent } from "../services/audit.service.js";
 import {
     deleteAircraftPhoto,
@@ -25,32 +21,7 @@ import {
 export const aircraftRouter = Router();
 
 // Mounted in server.ts BEFORE requireAuth (see the comment there).
-export const aircraftPhotoFileRouter = Router();
-
-// GET /api/aircraft/photos/file/:filename?token=...
-// The signed token comes from the photo URL, so <img> tags work without the
-// Authorization header.
-aircraftPhotoFileRouter.get("/file/:filename", (req, res, next) => {
-    if (!verifyImageToken(req.query.token, "aircraft", req.params.filename)) {
-        res.status(401).json({ message: "Authentication required" });
-        return;
-    }
-    let filePath: string;
-    try {
-        filePath = resolveImagePath("aircraft", req.params.filename);
-    } catch {
-        res.status(404).json({ message: "File not found" });
-        return;
-    }
-    res.sendFile(filePath, (error) => {
-        if (!error) return;
-        if (!res.headersSent) {
-            res.status(404).json({ message: "File not found" });
-            return;
-        }
-        next(error);
-    });
-});
+export const aircraftPhotoFileRouter = createImageFileRouter("aircraft");
 
 const photo_upload = imageUpload("aircraft");
 

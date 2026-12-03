@@ -1,3 +1,4 @@
+import { Router } from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -7,7 +8,7 @@ import { HttpError } from "./httpError.js";
 
 // Images live apart from uploaded documents:
 //   uploads/images/aircraft   aircraft photos
-//   uploads/images/profile    personnel photos (reserved)
+//   uploads/images/profile    personnel photos
 //   uploads/images/parts      inventory part photos
 const PROJECT_ROOT = path.resolve(__dirname, "../../../");
 export const IMAGE_ROOT = path.resolve(PROJECT_ROOT, "uploads/images");
@@ -67,10 +68,11 @@ export function assertImageFile(
         fs.closeSync(descriptor);
     }
 
-    const isPng = header.subarray(0, 8).equals(
-        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    );
-    const isJpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+    const isPng = header
+        .subarray(0, 8)
+        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg =
+        header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
     const isGif =
         header.toString("ascii", 0, 6) === "GIF87a" ||
         header.toString("ascii", 0, 6) === "GIF89a";
@@ -169,6 +171,32 @@ export function resolveImagePath(kind: ImageKind, filename: string): string {
         throw new HttpError(403, "Invalid file path");
     }
     return filePath;
+}
+
+export function createImageFileRouter(kind: ImageKind) {
+    const router = Router();
+    router.get("/file/:filename", (req, res, next) => {
+        if (!verifyImageToken(req.query.token, kind, req.params.filename)) {
+            res.status(401).json({ message: "Authentication required" });
+            return;
+        }
+        let filePath: string;
+        try {
+            filePath = resolveImagePath(kind, req.params.filename);
+        } catch {
+            res.status(404).json({ message: "File not found" });
+            return;
+        }
+        res.sendFile(filePath, (error) => {
+            if (!error) return;
+            if (!res.headersSent) {
+                res.status(404).json({ message: "File not found" });
+                return;
+            }
+            next(error);
+        });
+    });
+    return router;
 }
 
 export function deleteImage(kind: ImageKind, filename: string): void {

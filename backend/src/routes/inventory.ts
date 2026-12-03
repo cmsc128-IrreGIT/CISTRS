@@ -6,9 +6,8 @@ import {
 } from "express";
 import {
     discardUploadedImage,
+    createImageFileRouter,
     imageUpload,
-    resolveImagePath,
-    verifyImageToken,
 } from "../lib/imageUpload.js";
 import { HttpError } from "../lib/httpError.js";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
@@ -56,29 +55,7 @@ import {
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Inventory).
 export const inventoryRouter = Router();
-export const partPhotoFileRouter = Router();
-
-partPhotoFileRouter.get("/file/:filename", (req, res, next) => {
-    if (!verifyImageToken(req.query.token, "parts", req.params.filename)) {
-        res.status(401).json({ message: "Authentication required" });
-        return;
-    }
-    let filePath: string;
-    try {
-        filePath = resolveImagePath("parts", req.params.filename);
-    } catch {
-        res.status(404).json({ message: "File not found" });
-        return;
-    }
-    res.sendFile(filePath, (error) => {
-        if (!error) return;
-        if (!res.headersSent) {
-            res.status(404).json({ message: "File not found" });
-            return;
-        }
-        next(error);
-    });
-});
+export const partPhotoFileRouter = createImageFileRouter("parts");
 
 const part_photo_upload = imageUpload("parts");
 
@@ -164,10 +141,7 @@ inventoryRouter.post(
     async (req, res) => {
         let input: CreatePartInput;
         try {
-            input = parseOrThrow(
-                createPartSchema,
-                normalizePartBody(req.body),
-            );
+            input = parseOrThrow(createPartSchema, normalizePartBody(req.body));
         } catch (error) {
             discardUploadedImage(req.file);
             throw error;
@@ -214,10 +188,7 @@ inventoryRouter.patch(
         let input: UpdatePartInput;
         try {
             part_UUID = parseUuid(req.params.part_UUID, "part ID");
-            input = parseOrThrow(
-                updatePartSchema,
-                normalizePartBody(req.body),
-            );
+            input = parseOrThrow(updatePartSchema, normalizePartBody(req.body));
         } catch (error) {
             discardUploadedImage(req.file);
             throw error;
