@@ -74,8 +74,12 @@ export default function ProfileMenu({
         try {
             await on_logout();
             set_show_logout_dialog(false);
-        } catch {
-            toast.error("Could not log out. Please try again.");
+        } catch (cause) {
+            toast.error(
+                cause instanceof Error
+                    ? cause.message
+                    : "Could not log out. Please try again.",
+            );
         } finally {
             logout_pending_ref.current = false;
             set_is_pending(false);

@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
 import { parseOrThrow } from "../lib/validate.js";
-import { revokeToken } from "../lib/tokenBlacklist.js";
+import { isRevoked, revokeToken } from "../lib/tokenBlacklist.js";
 import { requireAuth } from "../middleware/auth.js";
-import { login } from "../services/auth.service.js";
+import { login, verifyToken } from "../services/auth.service.js";
 
 export const authRouter = Router();
 
@@ -37,7 +37,21 @@ authRouter.get("/me", requireAuth, (req, res) => {
 });
 
 // POST /api/auth/logout   header: Authorization: Bearer <token>
-authRouter.post("/logout", requireAuth, (req, res) => {
-    revokeToken(req.user!.token_jti, req.user!.token_exp);
+authRouter.post("/logout", (req, res) => {
+    const header = req.headers.authorization;
+    if (!header?.startsWith("Bearer ")) {
+        res.status(401).json({ message: "Authentication required" });
+        return;
+    }
+
+    let payload;
+    try {
+        payload = verifyToken(header.slice(7).trim());
+    } catch {
+        res.status(401).json({ message: "Invalid or expired token" });
+        return;
+    }
+
+    if (!isRevoked(payload.jti)) revokeToken(payload.jti, payload.exp);
     res.json({ message: "Logged out successfully" });
 });

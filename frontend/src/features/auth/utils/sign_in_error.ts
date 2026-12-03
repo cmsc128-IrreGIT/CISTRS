@@ -2,6 +2,7 @@ import { ApiConnectionError, ApiError } from "../../../shared/api/client";
 
 const account_access_messages = new Set([
     "This account is not active. Contact an administrator.",
+    "Employee record is inactive. Contact an administrator.",
     "Your assigned position is inactive. Contact an administrator.",
     "No system features are assigned to your position. Contact an administrator.",
 ]);

@@ -113,6 +113,13 @@ export async function login(username: string, password: string) {
         );
     }
 
+    if (account.employee.record_status !== "Active") {
+        throw new HttpError(
+            403,
+            "Employee record is inactive. Contact an administrator.",
+        );
+    }
+
     const position = account.employee.position;
 
     // Check whether the employee's position is active.
