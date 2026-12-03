@@ -23,8 +23,12 @@ export default function LogoutAction({
         try {
             await logout();
             set_open(false);
-        } catch {
-            toast.error("Could not log out. Please try again.");
+        } catch (cause) {
+            toast.error(
+                cause instanceof Error
+                    ? cause.message
+                    : "Could not log out. Please try again.",
+            );
         } finally {
             request.current = false;
             set_pending(false);

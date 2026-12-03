@@ -147,7 +147,12 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         set_loading(false);
     }
     async function logout() {
-        await api("/auth/logout", { method: "POST" });
+        try {
+            await api("/auth/logout", { method: "POST" });
+        } catch (cause) {
+            if (!(cause instanceof ApiError && cause.status === 401))
+                throw cause;
+        }
         ++generation.current;
         set_token(null);
         set_user(null);
