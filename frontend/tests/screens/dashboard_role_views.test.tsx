@@ -232,17 +232,100 @@ it.each([
     ["Pilot", ["Dashboard", "Aircraft", "Logbook"], "Demo Pilot"],
 ])(
     "shows the recorded person in %s recent activity",
-    (position, features, name) => {
+    async (position, features, name) => {
         state.position = position;
         state.features = features;
-        show();
 
-        const activity = within(
-            screen.getByRole("table", { name: "Recent activity" }),
+        const aircraft = {
+            aircraft_UUID: "aircraft-1",
+            registration: "RP-C200B",
+            status: "Airworthy",
+            current_hours: 100,
+        };
+
+        const employee = {
+            emp_UUID: "employee-1",
+            emp_number: "EMP-01",
+            f_name: "Demo",
+            l_name: position === "Mechanic" ? "Technician" : "Pilot",
+        };
+
+        let logbook_rows = [
+            {
+                sector_UUID: "sector-1",
+                aircraft,
+                flight_date: "2026-11-30",
+                route: "CEB-BCD",
+                flight_status: { status_name: "Completed" },
+                entered_by: employee,
+            },
+        ];
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (input: RequestInfo | URL) => {
+                const url = String(input);
+
+                if (url.endsWith("/lookups")) {
+                    return new Response(
+                        JSON.stringify({
+                            aircraft_statuses: [],
+                            aircraft_types: [],
+                        }),
+                    );
+                }
+
+                if (url.includes("/maintenance/cpcp-tasks")) {
+                    return new Response(
+                        JSON.stringify([
+                            {
+                                cpcp_UUID: "task-1",
+                                aircraft,
+                                assignee: employee,
+                                task_reference: "Inspection",
+                                last_accomplished_date: "2026-11-30",
+                                due_date: null,
+                                due_hours: null,
+                                due_status: "Current",
+                                overdue: false,
+                            },
+                        ]),
+                    );
+                }
+
+                if (url.includes("/logbook/sectors")) {
+                    return new Response(JSON.stringify(logbook_rows));
+                }
+
+                return new Response(JSON.stringify([]));
+            }),
         );
-        expect(activity.getAllByRole("cell", { name }).length).toBeGreaterThan(
-            0,
-        );
+
+        const { logbook_service } =
+            await import("../../src/features/logbook/services/logbook_service");
+
+        if (position === "Pilot") {
+            await logbook_service.load();
+            await logbook_service.reload();
+        }
+
+        const view = show();
+
+        try {
+            const activity = within(
+                await screen.findByRole("table", { name: "Recent activity" }),
+            );
+            expect(
+                await activity.findByRole("cell", { name }),
+            ).toBeInTheDocument();
+        } finally {
+            view.unmount();
+
+            if (position === "Pilot") {
+                logbook_rows = [];
+                await logbook_service.reload();
+            }
+        }
     },
 );
 
@@ -268,7 +351,7 @@ it.each([
     ],
     [
         "Mechanic",
-        "Work records",
+        "Accomplishment records",
         ["Recent maintenance", "Aircraft status", "Pending Maintenance"],
     ],
     [
@@ -325,32 +408,73 @@ it.each([
 it("keeps pilot navigation usable and retries failed records", async () => {
     state.position = "Pilot";
     state.features = ["Aircraft", "Logbook", "Personnel", "Availability"];
-    const fetcher = vi
-        .fn()
-        .mockRejectedValueOnce(new Error("Network failure"))
-        .mockResolvedValueOnce(new Response(JSON.stringify([])));
+
+    const personnel =
+        await import("../../src/features/personnel/services/personnel_service");
+
+    const directory = vi
+        .spyOn(personnel, "list_personnel")
+        .mockResolvedValue([]);
+
+    let reminder_requests = 0;
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+
+        if (url.endsWith("/lookups")) {
+            return new Response(
+                JSON.stringify({
+                    aircraft_statuses: [],
+                    aircraft_types: [],
+                }),
+            );
+        }
+
+        if (url.endsWith("/personnel/employees")) {
+            reminder_requests += 1;
+
+            if (reminder_requests === 1) {
+                throw new Error("Network failure");
+            }
+        }
+
+        return new Response(JSON.stringify([]));
+    });
+
     vi.stubGlobal("fetch", fetcher);
-    show();
-    expect(
-        await screen.findByRole("heading", {
-            name: "We couldn’t load your records",
-        }),
-    ).toBeInTheDocument();
-    const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    expect(within(nav).getByRole("link", { name: "Aircraft" })).toHaveAttribute(
-        "href",
-        "/aircraft",
-    );
-    await userEvent
-        .setup()
-        .click(screen.getByRole("button", { name: "Retry" }));
-    expect(
-        await screen.findByRole("heading", {
-            name: "My availability & reminders",
-        }),
-    ).toBeInTheDocument();
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(get_inventory).not.toHaveBeenCalled();
+
+    try {
+        show();
+
+        expect(
+            await screen.findByRole("heading", {
+                name: "We couldn’t load your records",
+            }),
+        ).toBeInTheDocument();
+
+        const nav = screen.getByRole("navigation", {
+            name: "Main navigation",
+        });
+
+        expect(
+            within(nav).getByRole("link", { name: "Aircraft" }),
+        ).toHaveAttribute("href", "/aircraft");
+
+        await userEvent
+            .setup()
+            .click(screen.getByRole("button", { name: "Retry" }));
+
+        expect(
+            await screen.findByRole("heading", {
+                name: "My availability & reminders",
+            }),
+        ).toBeInTheDocument();
+
+        expect(reminder_requests).toBe(2);
+        expect(get_inventory).not.toHaveBeenCalled();
+    } finally {
+        directory.mockRestore();
+    }
 });
 
 it("excludes decommissioned parts from the Inventory count and stock alerts", async () => {
