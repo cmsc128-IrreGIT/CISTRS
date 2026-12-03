@@ -58,7 +58,7 @@ describe("audit history", () => {
 
         await waitFor(() => {
             expect(list_audit_events_mock).toHaveBeenLastCalledWith(
-                { q: "aircraft", limit: 50, offset: 0 },
+                { q: "aircraft", limit: 5, offset: 0 },
                 expect.any(AbortSignal),
             );
         });

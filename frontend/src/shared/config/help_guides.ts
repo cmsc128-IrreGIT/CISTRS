@@ -2,6 +2,7 @@ import {
     Bell,
     BookOpen,
     CircleCheck,
+    ClipboardCheck,
     Download,
     LayoutDashboard,
     Package,
@@ -154,6 +155,24 @@ export const help_guides = {
         ],
         note: "Permission and deactivation previews do not change server access.",
     },
+    audit: {
+        label: "Audit Trail",
+        title: "Audit Trail: quick guide",
+        icon: ClipboardCheck,
+        description:
+            "Review successful changes to system records and the users who performed them.",
+        steps: [
+            {
+                title: "Search events",
+                text: "Search by action, affected record, summary, or user.",
+            },
+            {
+                title: "Review an event",
+                text: "Each entry shows when the change occurred, what record was affected, and who performed it.",
+            },
+        ],
+        note: "Audit history is read-only. Access is granted through the Audit Trail feature permission.",
+    },
     dashboard: {
         label: "Dashboard",
         title: "Dashboard: quick guide",
@@ -223,6 +242,7 @@ export const feature_guide_ids = [
     "logbook",
     "notifications",
     "accounts",
+    "audit",
     "dashboard",
     "maintenance",
 ] as const;

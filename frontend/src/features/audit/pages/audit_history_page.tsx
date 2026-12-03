@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DEFAULT_TABLE_PAGE_SIZE } from "../../../shared/constants/pagination_constants";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
 import DataTable from "../../../shared/components/ui/data_table";
@@ -11,7 +12,7 @@ import {
     type AuditEventPage,
 } from "../services/audit_service";
 
-const page_size_default = 50;
+const page_size_default = DEFAULT_TABLE_PAGE_SIZE;
 const timestamp_format = new Intl.DateTimeFormat("en", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -54,32 +55,44 @@ export default function AuditHistoryPage() {
     }, [page, page_size, retry, search]);
 
     return (
-        <section aria-labelledby="page_title" className="space-y-4">
-            <WorkspaceBreadcrumbs
-                current="Audit Trail"
-            />
-            <h1
-                id="page_title"
-                className="text-2xl font-semibold text-[#0b2238]"
-            >
+        <section
+            aria-labelledby="page_title"
+            className="min-w-0 space-y-4"
+        >
+            <WorkspaceBreadcrumbs current="Audit Trail" />
+            <h1 id="page_title" className="sr-only">
                 Audit Trail
             </h1>
+            <p className="text-sm text-slate-600">
+                Review successful changes to system records and the users who
+                performed them.
+            </p>
             <Card>
-                <p className="mb-4 text-sm text-slate-600">
-                    Recent successful changes to system records.
-                </p>
-                <div className="mb-4 max-w-xl">
-                    <SearchInput
-                        label="Search audit history"
-                        placeholder="Search action, record, summary, or user"
-                        value={search}
-                        on_change={(value) => {
-                            set_search(value);
-                            set_page(1);
-                            set_loading(true);
-                            set_error("");
-                        }}
-                    />
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="font-semibold text-[#0b2238]">
+                        Audit events
+                    </h2>
+                </div>
+                <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
+                    <div className="filter-toolbar-search grid gap-1.5">
+                        <p
+                            aria-hidden="true"
+                            className="text-sm text-slate-700"
+                        >
+                            Search audit history
+                        </p>
+                        <SearchInput
+                            label="Search audit history"
+                            placeholder="Search action, record, summary, or user"
+                            value={search}
+                            on_change={(value) => {
+                                set_search(value);
+                                set_page(1);
+                                set_loading(true);
+                                set_error("");
+                            }}
+                        />
+                    </div>
                 </div>
                 {error ? (
                     <div className="space-y-3">
@@ -98,7 +111,10 @@ export default function AuditHistoryPage() {
                         </Button>
                     </div>
                 ) : loading && !data ? (
-                    <ScreenLoading label="Loading audit history…" />
+                    <ScreenLoading
+                        compact
+                        label="Loading audit history…"
+                    />
                 ) : (
                     <>
                         {loading && (
@@ -110,8 +126,8 @@ export default function AuditHistoryPage() {
                             </p>
                         )}
                         <DataTable
+                            inventory
                             caption="Audit history"
-                            bounded
                             empty_title="No audit events found"
                             empty_description="Successful record changes will appear here."
                             get_row_key={(row) => row.audit_UUID}

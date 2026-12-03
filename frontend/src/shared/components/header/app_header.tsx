@@ -76,6 +76,7 @@ export default function AppHeader() {
             [logbook, "logbook"],
             [personnel, "personnel"],
             [user_accounts, "accounts"],
+            [audit_trail, "audit"],
             [notifications, "notifications"],
             [inventory, "inventory"],
         ] as const
