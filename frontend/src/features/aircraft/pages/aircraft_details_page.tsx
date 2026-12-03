@@ -6,7 +6,6 @@ import {
     Info,
     Package,
     Pencil,
-    Plane,
     Wrench,
 } from "lucide-react";
 import { useContext } from "react";
@@ -28,6 +27,7 @@ import {
     AircraftStatusHistory,
 } from "../components/aircraft_record_tables";
 import AircraftStatusBadge from "../components/aircraft_status_badge";
+import AircraftPhotoPanel from "../components/aircraft_photo_panel";
 import { useAircraftData } from "../hooks/use_aircraft";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
 import ErrorState from "../../../shared/components/feedback/error_state";
@@ -142,10 +142,10 @@ export default function AircraftDetailsPage() {
                             </Link>
                         </div>
                         <div className="grid gap-5 md:grid-cols-[14rem_minmax(0,1fr)] md:items-start">
-                            <div className="grid min-h-36 place-content-center justify-items-center gap-2 rounded-lg bg-slate-100 text-sm text-slate-600">
-                                <Plane size={24} aria-hidden="true" />
-                                No photo available
-                            </div>
+                            <AircraftPhotoPanel
+                                key={record.photo_url ?? "no-photo"}
+                                record={record}
+                            />
 
                             <DetailsList
                                 entries={[

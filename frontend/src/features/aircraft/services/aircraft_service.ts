@@ -1,6 +1,8 @@
 import { api } from "../../../shared/api/client";
+import { api_put_upload, api_upload } from "../../../shared/api/uploads";
 import type {
     AircraftCreateInput,
+    AircraftPhoto,
     AircraftRecord,
     AircraftResponse,
     AircraftStatus,
@@ -43,6 +45,7 @@ function normalize_aircraft(row: AircraftResponse): AircraftRecord {
         aircraft_status_UUID: row.status.aircraft_status_UUID,
         status_description: row.status.description,
         hours_updated_at: row.hours_updated_at ?? "",
+        photo_url: row.photo_url ?? null,
     };
 }
 function publish(next: AircraftState) {
@@ -60,6 +63,38 @@ function replace_aircraft(row: AircraftResponse) {
     });
     return record;
 }
+function aircraft_create_form(
+    fields: Omit<AircraftCreateInput, "photo">,
+    photo: File,
+) {
+    const form = new FormData();
+    form.append("registration", fields.registration);
+    form.append("aircraft_type_UUID", fields.aircraft_type_UUID);
+    form.append("aircraft_status_UUID", fields.aircraft_status_UUID);
+    if (fields.current_hours !== undefined) {
+        form.append("current_hours", String(fields.current_hours));
+    }
+    form.append("photo", photo);
+    return form;
+}
+
+// The photo endpoints return the photo, not the aircraft, so update the cached
+// record locally instead of reloading the whole list.
+async function refresh_photo(id: string, photo_url: string | null) {
+    if (pending) await pending;
+    const current = state.aircraft.find((row) => row.id === id);
+    if (!current) {
+        await load(true);
+        return;
+    }
+    publish({
+        ...state,
+        aircraft: state.aircraft.map((row) =>
+            row.id === id ? { ...row, photo_url } : row,
+        ),
+    });
+}
+
 async function load(force = false) {
     if (pending) return pending;
     if (loaded && !force) return;
@@ -105,13 +140,36 @@ export const aircraft_service = {
     load: () => load(),
     reload: () => load(true),
     async create(values: AircraftCreateInput) {
-        const row = await api<AircraftResponse>("/admin/aircraft", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(values),
-        });
+        const { photo, ...fields } = values;
+        const row = photo
+            ? await api_upload<AircraftResponse>(
+                  "/admin/aircraft",
+                  aircraft_create_form(fields, photo),
+              )
+            : await api<AircraftResponse>("/admin/aircraft", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(fields),
+              });
         if (pending) await pending;
         return replace_aircraft(row);
+    },
+    async upload_photo(id: string, photo: File) {
+        const form = new FormData();
+        form.append("photo", photo);
+        const result = await api_put_upload<AircraftPhoto>(
+            `/aircraft/${encodeURIComponent(id)}/photo`,
+            form,
+        );
+        await refresh_photo(id, result.url);
+        return result;
+    },
+    async remove_photo(id: string) {
+        await api<{ deleted: boolean }>(
+            `/aircraft/${encodeURIComponent(id)}/photo`,
+            { method: "DELETE" },
+        );
+        await refresh_photo(id, null);
     },
     async get_aircraft(id: string, signal?: AbortSignal) {
         const row = await api<AircraftResponse>(
