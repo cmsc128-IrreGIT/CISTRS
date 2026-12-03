@@ -481,25 +481,46 @@ model AircraftType {
 }
 
 model Aircraft {
-  aircraft_UUID        String            @id @default(uuid()) @db.Uuid
-  registration         String            @unique
-  aircraft_status_UUID String            @db.Uuid
-  aircraft_type_UUID   String            @db.Uuid
-  current_hours        Decimal           @default(0) @db.Decimal(10, 2)
-  hours_updated_at     DateTime          @default(now()) @db.Timestamptz(6)
-  created_at           DateTime          @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime          @default(now()) @updatedAt @db.Timestamptz(6)
+  aircraft_UUID        String             @id @default(uuid()) @db.Uuid
+  registration         String             @unique
+  aircraft_status_UUID String             @db.Uuid
+  aircraft_type_UUID   String             @db.Uuid
+  current_hours        Decimal            @default(0) @db.Decimal(10, 2)
+  hours_updated_at     DateTime           @default(now()) @db.Timestamptz(6)
+  created_at           DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
   ad_records           AdRecord[]
-  status               AircraftStatus    @relation(fields: [aircraft_status_UUID], references: [aircraft_status_UUID])
-  type                 AircraftType      @relation(fields: [aircraft_type_UUID], references: [aircraft_type_UUID])
+  status               AircraftStatus     @relation(fields: [aircraft_status_UUID], references: [aircraft_status_UUID])
+  type                 AircraftType       @relation(fields: [aircraft_type_UUID], references: [aircraft_type_UUID])
   cpcp_tasks           CpcpTask[]
   flight_sectors       FlightSector[]
   fuel_transactions    FuelTransaction[]
   photo                AircraftPhoto?
+  documents            AircraftDocument[]
 
   @@index([aircraft_status_UUID])
   @@index([aircraft_type_UUID])
   @@map("aircraft")
+}
+
+model AircraftDocument {
+  document_UUID String    @id @default(uuid()) @db.Uuid
+  aircraft_UUID String    @db.Uuid
+  name          String
+  document_type String
+  reference     String?
+  date_issued   DateTime? @db.Date
+  original_name String
+  mime_type     String
+  size_bytes    Int
+  file_data     Bytes
+  uploaded_by   String    @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  aircraft      Aircraft  @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Restrict)
+
+  @@index([aircraft_UUID, created_at])
+  @@map("aircraft_document")
 }
 
 // One photo per aircraft. file_path stores the API URL of the stored image.
