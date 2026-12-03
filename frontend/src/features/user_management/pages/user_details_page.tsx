@@ -12,6 +12,7 @@ import { button_styles } from "../../../shared/styles/button_styles";
 import AccountStatus from "../components/account_status";
 import useUserManagement from "../hooks/use_user_management";
 import { account_name } from "../types/user_account";
+import { deactivate_account } from "../services/user_account_service";
 
 export default function UserDetailsPage() {
     const workspace = useUserManagement();
@@ -46,21 +47,28 @@ export default function UserDetailsPage() {
 
     const id = account.account_UUID;
     const name = account_name(account);
-    const preview = workspace.previews?.get(id);
-    const status = preview?.status ?? account.account_status;
+    const status = account.account_status;
     const self = workspace.owner === id;
 
-    function deactivate() {
+    async function deactivate() {
         if (self || status === "Inactive") return;
-        workspace.save_preview(id, {
-            status: "Inactive",
-            duties: preview?.duties ?? [],
-        });
-        set_confirming(false);
-        toast.success("Deactivation preview saved", {
-            position: "bottom-right",
-        });
-        void navigate("/users");
+        try {
+            await deactivate_account(id);
+            set_confirming(false);
+            toast.success("Account deactivated", {
+                position: "bottom-right",
+            });
+            workspace.reload();
+            void navigate("/users");
+        } catch (cause) {
+            set_confirming(false);
+            toast.error(
+                cause instanceof Error
+                    ? cause.message
+                    : "Unable to deactivate the account.",
+                { position: "bottom-right" },
+            );
+        }
     }
 
     return (
@@ -104,12 +112,7 @@ export default function UserDetailsPage() {
                             {
                                 id: "status",
                                 label: "Account status",
-                                value: (
-                                    <AccountStatus
-                                        status={status}
-                                        preview={Boolean(preview)}
-                                    />
-                                ),
+                                value: <AccountStatus status={status} />,
                             },
                         ]}
                     />
@@ -121,11 +124,6 @@ export default function UserDetailsPage() {
                     <p className="mb-3 text-sm text-slate-600">
                         Live permissions follow the linked employee’s position.
                     </p>
-                    {!!preview?.duties.length && (
-                        <p className="mb-3 text-sm text-slate-700">
-                            Preview duties: {preview.duties.join(", ")}
-                        </p>
-                    )}
                     {self ? (
                         <p className="text-sm text-slate-600">
                             Your own access is read-only here.
@@ -146,7 +144,7 @@ export default function UserDetailsPage() {
                             Deactivate account
                         </h2>
                         <p className="mb-3 text-sm text-slate-600">
-                            Preview an inactive account in this browser session.
+                            Deactivate sign-in access for this account.
                         </p>
                         <Button
                             variant="secondary"
@@ -163,7 +161,7 @@ export default function UserDetailsPage() {
             <ConfirmDialog
                 is_open={confirming}
                 title={`Deactivate ${name}?`}
-                message="The account will appear inactive in this browser session. Sign-in access will stay as set on the server."
+                message="The account will be persisted as inactive and will no longer be able to sign in."
                 confirm_text="Deactivate account"
                 on_confirm={deactivate}
                 on_cancel={() => set_confirming(false)}
