@@ -83,12 +83,6 @@ export default function UsersPage() {
                         System accounts
                     </h2>
                     <div className="flex flex-wrap gap-2">
-                        <Link
-                            to="/users/audit"
-                            className={button_styles("secondary")}
-                        >
-                            View audit history
-                        </Link>
                         <Button
                             variant="secondary"
                             onClick={() => set_adding_reference(true)}

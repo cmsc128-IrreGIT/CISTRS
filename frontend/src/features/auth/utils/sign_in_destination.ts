@@ -20,6 +20,8 @@ export function get_sign_in_destination(user: SessionUser, requested: unknown) {
     if (["403", "404", "login"].includes(section)) return DASHBOARD;
     if (section === "users" && !features.includes("User Accounts"))
         return DASHBOARD;
+    if (section === "audit" && !features.includes("Audit Trail"))
+        return DASHBOARD;
     if (section === "personnel") {
         // Every signed-in user may view the basic directory.
         if (path === "/personnel") return requested;

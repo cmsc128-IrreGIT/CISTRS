@@ -59,7 +59,8 @@ const MaintenanceFormPage = lazy(
 import NotificationPreferencesPage from "../features/notifications/pages/notification_preferences_page";
 import NotificationsPage from "../features/notifications/pages/notifications_page";
 
-import AuditHistoryPage from "../features/user_management/pages/audit_history_page";
+import AuditHistoryPage from "../features/audit/pages/audit_history_page";
+import AuditTrailWorkspace from "../features/audit/pages/audit_trail_workspace";
 import UserAccountsWorkspace from "../features/user_management/pages/user_accounts_workspace";
 import UsersPage from "../features/user_management/pages/users_page";
 import UserDetailsPage from "../features/user_management/pages/user_details_page";
@@ -353,8 +354,11 @@ export default function AppRoutes() {
                     element={<NotificationPreferencesPage />}
                 />
 
+                <Route element={<AuditTrailWorkspace />}>
+                    <Route path="/audit" element={<AuditHistoryPage />} />
+                </Route>
+
                 <Route element={<UserAccountsWorkspace />}>
-                    <Route path="/users/audit" element={<AuditHistoryPage />} />
                     <Route path="/users" element={<UsersPage />}>
                         <Route path="new" element={<UserFormPage />} />
                     </Route>

@@ -23,6 +23,7 @@ export default function AppHeader() {
         useMatch("/notifications/preferences"),
     );
     const user_accounts = Boolean(useMatch("/users/*"));
+    const audit_trail = Boolean(useMatch("/audit/*"));
     const profile = Boolean(useMatch("/profile"));
     const help = Boolean(useMatch("/help"));
     const aligned_workspace =
@@ -33,6 +34,7 @@ export default function AppHeader() {
         logbook ||
         personnel ||
         user_accounts ||
+        audit_trail ||
         profile ||
         notifications ||
         help;
@@ -53,17 +55,19 @@ export default function AppHeader() {
                     : "Personnel"
                 : user_accounts
                   ? "User Accounts"
-                  : profile
-                    ? "My profile"
-                    : notifications
-                      ? notification_preferences
-                          ? "Notification preferences"
-                          : "Notifications"
-                      : help
-                        ? "Help & guides"
-                        : lookup
-                          ? "Stock availability"
-                          : "Inventory";
+                  : audit_trail
+                    ? "Audit Trail"
+                    : profile
+                      ? "My profile"
+                      : notifications
+                        ? notification_preferences
+                            ? "Notification preferences"
+                            : "Notifications"
+                        : help
+                          ? "Help & guides"
+                          : lookup
+                            ? "Stock availability"
+                            : "Inventory";
     const guide_id = (
         [
             [dashboard, "dashboard"],

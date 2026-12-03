@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import AuditHistoryPage from "../../src/features/user_management/pages/audit_history_page";
-import { list_audit_events } from "../../src/features/user_management/services/audit_service";
+import AuditHistoryPage from "../../src/features/audit/pages/audit_history_page";
+import { list_audit_events } from "../../src/features/audit/services/audit_service";
 
-vi.mock("../../src/features/user_management/services/audit_service", () => ({
+vi.mock("../../src/features/audit/services/audit_service", () => ({
     list_audit_events: vi.fn(),
 }));
 

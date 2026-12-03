@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
 import DataTable from "../../../shared/components/ui/data_table";
@@ -7,7 +6,6 @@ import Pagination from "../../../shared/components/ui/pagination";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
 import SearchInput from "../../../shared/components/forms/search_input";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
-import { button_styles } from "../../../shared/styles/button_styles";
 import {
     list_audit_events,
     type AuditEventPage,
@@ -58,14 +56,13 @@ export default function AuditHistoryPage() {
     return (
         <section aria-labelledby="page_title" className="space-y-4">
             <WorkspaceBreadcrumbs
-                parents={[{ label: "User Accounts", to: "/users" }]}
-                current="Audit history"
+                current="Audit Trail"
             />
             <h1
                 id="page_title"
                 className="text-2xl font-semibold text-[#0b2238]"
             >
-                Audit history
+                Audit Trail
             </h1>
             <Card>
                 <p className="mb-4 text-sm text-slate-600">
@@ -192,11 +189,6 @@ export default function AuditHistoryPage() {
                         )}
                     </>
                 )}
-                <div className="mt-4">
-                    <Link to="/users" className={button_styles("secondary")}>
-                        Return to accounts
-                    </Link>
-                </div>
             </Card>
         </section>
     );
