@@ -28,15 +28,15 @@ const InventoryDetailsPage = lazy(
 const InventoryFormPage = lazy(
     () => import("../features/inventory/pages/inventory_form_page"),
 );
-const InventoryUnavailablePage = lazy(
-    () => import("../features/inventory/pages/inventory_unavailable_page"),
-);
 const DecommissionedPartsPage = lazy(
     () =>
         import("../features/inventory/pages/inventory_decommissioned_parts_page"),
 );
 const InventoryHistoryPage = lazy(
     () => import("../features/inventory/pages/inventory_history_page"),
+);
+const InventoryChangesPage = lazy(
+    () => import("../features/inventory/pages/inventory_changes_page"),
 );
 
 const AircraftPage = lazy(
@@ -180,7 +180,7 @@ export default function AppRoutes() {
                     path="/inventory/changes"
                     element={
                         <InventoryAccess manage>
-                            <InventoryUnavailablePage title="Change History" />
+                            <InventoryChangesPage />
                         </InventoryAccess>
                     }
                 />

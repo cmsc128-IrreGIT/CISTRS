@@ -2,11 +2,22 @@ import { api_fetch, API_BASE_URL } from "../../../shared/api/client";
 import type {
     CreateInventoryInput,
     InventoryItem,
+    InventoryChangePage,
+    InventoryChangeAction,
     InventoryStorageLocation,
     InventoryAircraftLink,
     InventoryTransaction,
     UpdateInventoryInput,
 } from "../types/inventory_types";
+
+export type InventoryChangeFilters = {
+    q?: string;
+    action?: InventoryChangeAction;
+    from?: string;
+    to?: string;
+    limit: number;
+    offset: number;
+};
 
 async function handle_response<T>(response: Response): Promise<T> {
     if (!response.ok) {
@@ -23,6 +34,27 @@ async function handle_response<T>(response: Response): Promise<T> {
     }
 
     return response.json();
+}
+
+export async function get_inventory_changes(
+    filters: InventoryChangeFilters,
+    signal?: AbortSignal,
+): Promise<InventoryChangePage> {
+    const params = new URLSearchParams({
+        limit: String(filters.limit),
+        offset: String(filters.offset),
+    });
+    if (filters.q) params.set("q", filters.q);
+    if (filters.action) params.set("action", filters.action);
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
+
+    return handle_response(
+        await api_fetch(
+            `${API_BASE_URL}/inventory/changes?${params.toString()}`,
+            { signal },
+        ),
+    );
 }
 
 export async function get_inventory(search?: string): Promise<InventoryItem[]> {

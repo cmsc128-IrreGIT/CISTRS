@@ -89,6 +89,37 @@ export type InventoryTransaction = {
     };
 };
 
+export type InventoryChangeAction =
+    | "RECEIPT"
+    | "ISSUE"
+    | "ADJUSTMENT"
+    | "RETURN"
+    | "TRANSFER"
+    | "CREATE"
+    | "UPDATE"
+    | "DEACTIVATE"
+    | "REACTIVATE";
+
+export type InventoryChange = {
+    change_UUID: string;
+    created_at: string;
+    source: "part" | "stock";
+    action: InventoryChangeAction;
+    part_name: string | null;
+    part_number: string | null;
+    location_name: string | null;
+    aircraft_registration: string | null;
+    quantity_change: number | null;
+    summary: string;
+    actor_name: string;
+    actor_username: string | null;
+};
+
+export type InventoryChangePage = {
+    total: number;
+    records: InventoryChange[];
+};
+
 export type InventoryAircraftLink = {
     aircraft_UUID: string;
     registration: string;
