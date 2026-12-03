@@ -25,7 +25,24 @@ function compliance_path(aircraft_id: string) {
     return `/aircraft/${encodeURIComponent(aircraft_id)}/compliance`;
 }
 
+export type RecentComplianceActivity = {
+    audit_UUID: string;
+    aircraft_UUID: string;
+    registration: string;
+    requirement: ComplianceRequirement;
+    action: "CREATE" | "UPDATE";
+    actor_name: string;
+    actor_username: string;
+    changed_at: string;
+};
+
 export const aircraft_compliance_service = {
+    recent(signal?: AbortSignal) {
+        return api<RecentComplianceActivity[]>(
+            "/aircraft/compliance/activity",
+            { signal },
+        );
+    },
     list(aircraft_id: string, signal?: AbortSignal) {
         return api<ComplianceRecord[]>(compliance_path(aircraft_id), {
             signal,

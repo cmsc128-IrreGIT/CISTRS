@@ -14,9 +14,11 @@ export type Activity = {
 export default function RecentActivityTable({
     rows,
     history_to,
+    notice,
 }: {
     rows: Activity[];
     history_to?: string;
+    notice?: ReactNode;
 }) {
     return (
         <DashboardPanel
@@ -28,6 +30,7 @@ export default function RecentActivityTable({
                     : undefined
             }
         >
+            {notice}
             <DashboardTable
                 caption="Recent activity"
                 scroll
