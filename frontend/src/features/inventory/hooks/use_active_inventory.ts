@@ -6,8 +6,6 @@ export default function useActiveInventory(enabled = true) {
     return {
         ...inventory,
         all_items: inventory.items,
-        items: inventory.items.filter(
-            (item) => item.decommissioned_at == null,
-        ),
+        items: inventory.items.filter((item) => item.decommissioned_at == null),
     };
 }

@@ -84,10 +84,7 @@ function render_form() {
     return render(
         <MemoryRouter initialEntries={["/users/account-1/edit"]}>
             <Routes>
-                <Route
-                    path="/users/:user_id/edit"
-                    element={<UserFormPage />}
-                />
+                <Route path="/users/:user_id/edit" element={<UserFormPage />} />
                 <Route
                     path="/users/:user_id"
                     element={<p>Account details</p>}
@@ -135,10 +132,9 @@ describe("user account audit changes", () => {
         });
         expect(save_button).toBeDisabled();
 
-        fireEvent.change(
-            screen.getByRole("textbox", { name: /Username/ }),
-            { target: { value: "marissa.new" } },
-        );
+        fireEvent.change(screen.getByRole("textbox", { name: /Username/ }), {
+            target: { value: "marissa.new" },
+        });
         expect(save_button).toBeEnabled();
         fireEvent.click(save_button);
 
@@ -157,9 +153,7 @@ describe("user account audit changes", () => {
 
         await screen.findByRole("checkbox", { name: "Audit Trail" });
         fireEvent.click(screen.getByRole("checkbox", { name: "Audit Trail" }));
-        fireEvent.click(
-            screen.getByRole("button", { name: "Save changes" }),
-        );
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
         await waitFor(() => {
             expect(replace_position_features).toHaveBeenCalledExactlyOnceWith(

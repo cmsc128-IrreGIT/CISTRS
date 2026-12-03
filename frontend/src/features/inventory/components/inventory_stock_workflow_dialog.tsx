@@ -102,11 +102,7 @@ export default function InventoryStockWorkflowDialog({
             set_save_error(
                 "The counted quantity already matches recorded stock.",
             );
-        } else if (
-            correction &&
-            decommissioned &&
-            values.quantity > balance
-        ) {
+        } else if (correction && decommissioned && values.quantity > balance) {
             set_save_error(
                 "Stock for a decommissioned part can only be reduced.",
             );
@@ -558,8 +554,8 @@ export default function InventoryStockWorkflowDialog({
                                 Number(counted) >= 0
                                     ? ` Proposed change: ${format_signed_quantity(Number(counted) - balance)} ${unit}.`
                                     : ""}{" "}
-                                    {decommissioned &&
-                                        "Decommissioned parts can only be adjusted downward. "}
+                                {decommissioned &&
+                                    "Decommissioned parts can only be adjusted downward. "}
                                 A correction would be recorded as a separate
                                 adjustment.
                             </WorkflowNotice>

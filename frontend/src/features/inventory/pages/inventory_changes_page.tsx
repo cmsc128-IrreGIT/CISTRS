@@ -49,7 +49,9 @@ const timestamp_format = new Intl.DateTimeFormat("en", {
 
 function format_timestamp(value: string) {
     const timestamp = Date.parse(value);
-    return Number.isFinite(timestamp) ? timestamp_format.format(timestamp) : "-";
+    return Number.isFinite(timestamp)
+        ? timestamp_format.format(timestamp)
+        : "-";
 }
 
 function affected_part(row: InventoryChange) {
@@ -108,10 +110,7 @@ export default function InventoryChangesPage() {
     }
 
     return (
-        <section
-            aria-labelledby="page_title"
-            className="min-w-0 space-y-4"
-        >
+        <section aria-labelledby="page_title" className="min-w-0 space-y-4">
             <InventoryBreadcrumbs current="Change History" />
             <h1 id="page_title" className="sr-only">
                 Inventory Change History
@@ -155,8 +154,9 @@ export default function InventoryChangesPage() {
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
                                 set_action(
-                                    actions.find((option) => option === value) ??
-                                        "",
+                                    actions.find(
+                                        (option) => option === value,
+                                    ) ?? "",
                                 );
                                 reset_filters();
                             }}

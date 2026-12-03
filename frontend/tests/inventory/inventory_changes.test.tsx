@@ -49,9 +49,7 @@ describe("inventory change history", () => {
         render_page();
 
         expect(
-            await screen.findByText(
-                "Updated inventory part PN-1: description",
-            ),
+            await screen.findByText("Updated inventory part PN-1: description"),
         ).toBeInTheDocument();
         expect(screen.getByText("Oil filter (PN-1)")).toBeInTheDocument();
         expect(screen.getByText("System Admin")).toBeInTheDocument();

@@ -346,8 +346,7 @@ function EditAccessDialog({
     );
     const selected_feature_uuids =
         selected_position?.features.map((item) => item.feature_UUID) ?? [];
-    const username_changed =
-        username.trim().toLowerCase() !== account.username;
+    const username_changed = username.trim().toLowerCase() !== account.username;
     const status_changed = status !== account.account_status;
     const position_changed = position_uuid !== current_position_uuid;
     const feature_access_changed =
@@ -404,8 +403,7 @@ function EditAccessDialog({
         if (next_status !== account.account_status)
             account_updates.account_status = next_status;
 
-        const next_position_changed =
-            position_uuid !== current_position_uuid;
+        const next_position_changed = position_uuid !== current_position_uuid;
         const next_feature_access_changed = !same_feature_ids(
             selected_feature_uuids,
             feature_uuids,
@@ -430,10 +428,7 @@ function EditAccessDialog({
                     position_uuid,
                 );
             if (next_feature_access_changed)
-                await replace_position_features(
-                    position_uuid,
-                    feature_uuids,
-                );
+                await replace_position_features(position_uuid, feature_uuids);
             toast.success("Account access updated", {
                 position: "bottom-right",
             });

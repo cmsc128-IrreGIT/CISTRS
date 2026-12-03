@@ -72,7 +72,9 @@ it("requires a reason and submits the trimmed decommission reason", async () => 
 
 it("shows lifecycle API errors and keeps the dialog open", async () => {
     const user = userEvent.setup();
-    const on_saved = vi.fn().mockRejectedValue(new Error("Part is already decommissioned"));
+    const on_saved = vi
+        .fn()
+        .mockRejectedValue(new Error("Part is already decommissioned"));
     const on_close = vi.fn();
 
     render(

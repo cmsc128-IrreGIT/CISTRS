@@ -64,10 +64,10 @@ export default function InventoryLifecycleDialog({
                 ) : (
                     <p className="text-sm leading-relaxed text-slate-700">
                         This removes the part from active inventory. Existing
-                        stock will be preserved. New stock receipts and
-                        aircraft assignments will be blocked, but existing
-                        aircraft assignments can still be returned and
-                        on-hand stock can be reduced through a correction.
+                        stock will be preserved. New stock receipts and aircraft
+                        assignments will be blocked, but existing aircraft
+                        assignments can still be returned and on-hand stock can
+                        be reduced through a correction.
                     </p>
                 )}
                 <div className="rounded-md border border-slate-200 bg-slate-50 p-3">

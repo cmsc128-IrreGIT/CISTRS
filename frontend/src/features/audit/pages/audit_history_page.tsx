@@ -59,10 +59,7 @@ export default function AuditHistoryPage() {
     }, [page, page_size, retry, search]);
 
     return (
-        <section
-            aria-labelledby="page_title"
-            className="min-w-0 space-y-4"
-        >
+        <section aria-labelledby="page_title" className="min-w-0 space-y-4">
             <WorkspaceBreadcrumbs current="Audit Trail" />
             <h1 id="page_title" className="sr-only">
                 Audit Trail
@@ -115,10 +112,7 @@ export default function AuditHistoryPage() {
                         </Button>
                     </div>
                 ) : loading && !data ? (
-                    <ScreenLoading
-                        compact
-                        label="Loading audit history…"
-                    />
+                    <ScreenLoading compact label="Loading audit history…" />
                 ) : (
                     <>
                         {loading && (
@@ -159,7 +153,9 @@ export default function AuditHistoryPage() {
                                     header: "Affected record",
                                     render: (row) => (
                                         <strong>
-                                            {format_record_type(row.record_type)}
+                                            {format_record_type(
+                                                row.record_type,
+                                            )}
                                         </strong>
                                     ),
                                 },

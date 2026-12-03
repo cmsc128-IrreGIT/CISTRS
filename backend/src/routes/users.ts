@@ -81,10 +81,7 @@ usersRouter.patch("/:account_UUID", async (req, res, next) => {
             });
             return;
         }
-        const result = await updateUserAccount(
-            req.params.account_UUID,
-            input,
-        );
+        const result = await updateUserAccount(req.params.account_UUID, input);
         const { account, changes } = result;
         if (changes.username || changes.account_status) {
             const statusChanged = changes.account_status;
@@ -102,8 +99,7 @@ usersRouter.patch("/:account_UUID", async (req, res, next) => {
                         ? `Deactivated user account ${account.username}`
                         : statusChanged && input.account_status === "Active"
                           ? `Reactivated user account ${account.username}`
-                          : statusChanged &&
-                              input.account_status === "Locked"
+                          : statusChanged && input.account_status === "Locked"
                             ? `Locked user account ${account.username}`
                             : `Updated user account ${account.username}`,
             });
@@ -147,10 +143,7 @@ usersRouter.patch("/:account_UUID/status", async (req, res, next) => {
             });
             return;
         }
-        const result = await updateUserAccount(
-            req.params.account_UUID,
-            input,
-        );
+        const result = await updateUserAccount(req.params.account_UUID, input);
         if (result.changes.account_status) {
             const status = input.account_status;
             await recordAuditEvent(req.user!, {

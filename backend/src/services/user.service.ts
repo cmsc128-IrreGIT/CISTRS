@@ -343,8 +343,7 @@ export async function changeEmployeePosition(
         throw new HttpError(400, "Cannot assign an inactive position");
     }
 
-    const changed =
-        account.employee.position_UUID !== position.position_UUID;
+    const changed = account.employee.position_UUID !== position.position_UUID;
     if (changed) {
         await prisma.employee.update({
             where: { emp_UUID: account.emp_UUID },

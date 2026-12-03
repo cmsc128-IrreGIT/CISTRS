@@ -49,11 +49,11 @@ export default function NavigationLinks({
                 <Fragment key={to}>
                     {grouped &&
                         ["/personnel", "/users", "/audit"].includes(to) && (
-                        <div
-                            aria-hidden="true"
-                            className={`my-2 h-px shrink-0 bg-white/10 ${collapsed ? "mx-auto w-7" : "mx-3"}`}
-                        />
-                    )}
+                            <div
+                                aria-hidden="true"
+                                className={`my-2 h-px shrink-0 bg-white/10 ${collapsed ? "mx-auto w-7" : "mx-3"}`}
+                            />
+                        )}
                     <NavLink
                         to={to}
                         onClick={on_navigate}

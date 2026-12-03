@@ -151,9 +151,7 @@ function partChange(
     };
 }
 
-export async function listInventoryActivity(
-    filters: InventoryActivityQuery,
-) {
+export async function listInventoryActivity(filters: InventoryActivityQuery) {
     if (filters.from && filters.to && filters.from > filters.to) {
         throw new HttpError(400, "from cannot be after to");
     }
@@ -167,7 +165,8 @@ export async function listInventoryActivity(
     );
     const includeTransactions =
         !filters.action || selectedTransactionAction !== undefined;
-    const includePartEvents = !filters.action || selectedPartAction !== undefined;
+    const includePartEvents =
+        !filters.action || selectedPartAction !== undefined;
     const to = filters.to ? new Date(filters.to) : undefined;
     if (
         to &&

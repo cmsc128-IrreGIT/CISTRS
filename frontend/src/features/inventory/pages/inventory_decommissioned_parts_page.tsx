@@ -87,8 +87,8 @@ export default function DecommissionedPartsPage() {
         null,
     );
 
-    const decommissioned_items = inventory_items.filter((item) =>
-        item.decommissioned_at != null,
+    const decommissioned_items = inventory_items.filter(
+        (item) => item.decommissioned_at != null,
     );
 
     const filters = useInventoryFilters(

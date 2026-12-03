@@ -247,7 +247,10 @@ export async function updatePart(part_UUID: string, input: UpdatePartInput) {
         changes.part_number = input.part_number;
         changed_fields.push("part_number");
     }
-    if (input.part_name !== undefined && input.part_name !== existing.part_name) {
+    if (
+        input.part_name !== undefined &&
+        input.part_name !== existing.part_name
+    ) {
         changes.part_name = input.part_name;
         changed_fields.push("part_name");
     }
@@ -346,10 +349,7 @@ export async function decommissionPart(
     });
 }
 
-export async function reactivatePart(
-    part_UUID: string,
-    actor: AuditActor,
-) {
+export async function reactivatePart(part_UUID: string, actor: AuditActor) {
     return prisma.$transaction(async (tx) => {
         const part = await lockPart(tx, part_UUID);
         if (!part.decommissioned_at) {

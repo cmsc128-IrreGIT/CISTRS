@@ -843,14 +843,8 @@ async function main() {
     check("decommission requires a reason", r.status, 400);
     check(
         "decommission without Inventory feature -> 403",
-        (
-            await call(
-                "POST",
-                lifecycleUrl,
-                noInv,
-                { reason: "Test reason" },
-            )
-        ).status,
+        (await call("POST", lifecycleUrl, noInv, { reason: "Test reason" }))
+            .status,
         403,
     );
 
@@ -940,15 +934,20 @@ async function main() {
         409,
     );
     r = await call("GET", url, token);
-    check("reactivation is visible on retrieval", r.json.decommissioned_at, null);
+    check(
+        "reactivation is visible on retrieval",
+        r.json.decommissioned_at,
+        null,
+    );
     check(
         "stock can increase after reactivation",
         (
             await call("PUT", locUrl, token, {
-                quantity: r.json.locations.find(
-                    (location: Json) =>
-                        location.location_UUID === SEED_LOCATION,
-                ).current_quantity + 1,
+                quantity:
+                    r.json.locations.find(
+                        (location: Json) =>
+                            location.location_UUID === SEED_LOCATION,
+                    ).current_quantity + 1,
             })
         ).status,
         200,

@@ -284,17 +284,10 @@ inventoryRouter.use("/changes", historyReadOnly);
 // GET /api/inventory/changes
 // query: q, action, from, to, limit, offset
 // -> a merged, newest-first view of part audit events and stock transactions
-inventoryRouter.get(
-    "/changes",
-    requireInventoryManager,
-    async (req, res) => {
-        const filters = parseOrThrow(
-            inventoryActivityQuerySchema,
-            req.query,
-        );
-        res.json(await listInventoryActivity(filters));
-    },
-);
+inventoryRouter.get("/changes", requireInventoryManager, async (req, res) => {
+    const filters = parseOrThrow(inventoryActivityQuerySchema, req.query);
+    res.json(await listInventoryActivity(filters));
+});
 
 // GET /api/inventory/transactions
 // query (all optional): part_UUID, status_UUID, location_UUID, aircraft_UUID,

@@ -18,7 +18,8 @@ const event_page = {
             record_type: "PositionFeatureAccess",
             record_id: "83000000-0000-4000-8000-000000000002",
             action: "UPDATE",
-            summary: "Updated feature permissions for position Accountable Manager",
+            summary:
+                "Updated feature permissions for position Accountable Manager",
             actor_emp_UUID: "employee-1",
             actor_account_UUID: "account-1",
             actor_username: "admin",
