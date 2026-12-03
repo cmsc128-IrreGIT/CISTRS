@@ -35,6 +35,7 @@ import {
     get_dashboard_config,
 } from "../config/dashboard_config";
 import useDashboardSummary from "../hooks/use_dashboard_summary";
+import useRecentDocumentActivity from "../hooks/use_recent_document_activity";
 import usePilotReminders from "../hooks/use_pilot_reminders";
 import "../dashboard.css";
 
@@ -59,6 +60,11 @@ export default function DashboardPage() {
         workspace,
         features,
         can_manage_inventory,
+    );
+    const show_document_activity =
+        workspace === "administrator" && features.includes("Aircraft");
+    const document_activity = useRecentDocumentActivity(
+        show_document_activity ? user?.emp_UUID : undefined,
     );
     const request_previews = useInventoryRequestPreviews();
     const open_requests = request_previews.filter(
@@ -552,6 +558,27 @@ export default function DashboardPage() {
             })),
         },
     }[config.activity];
+    const activity_rows = [
+        ...activity.rows,
+        ...document_activity.rows.map((row) => ({
+            id: `aircraft-document-${row.audit_UUID}`,
+            date: row.changed_at,
+            activity: (
+                <Link
+                    to={`/aircraft/${row.aircraft_UUID}?tab=documents`}
+                    className="text-link"
+                >
+                    {row.action === "CREATE"
+                        ? "Aircraft document uploaded"
+                        : row.action === "UPDATE"
+                          ? "Aircraft document updated"
+                          : "Aircraft document removed"}
+                </Link>
+            ),
+            reference: row.registration,
+            processed_by: row.actor_name || row.actor_username,
+        })),
+    ].sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
     const activity_loading =
         config.activity === "maintenance"
             ? summary.maintenance_state.loading
@@ -618,12 +645,38 @@ export default function DashboardPage() {
                 </DashboardPanel>
             ) : (
                 <RecentActivityTable
-                    rows={activity.rows}
+                    rows={activity_rows}
+                    notice={
+                        document_activity.loading ? (
+                            <p
+                                className="mb-2 text-sm text-slate-600"
+                                role="status"
+                            >
+                                Loading document activity...
+                            </p>
+                        ) : document_activity.error ? (
+                            <div
+                                role="alert"
+                                className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
+                            >
+                                Document activity could not be loaded.
+                                <button
+                                    type="button"
+                                    className="font-semibold text-link"
+                                    onClick={document_activity.reload}
+                                >
+                                    Retry document activity
+                                </button>
+                            </div>
+                        ) : undefined
+                    }
                     history_to={
                         config.activity !== "inventory" ||
                         (uses_inventory && can_manage_inventory)
                             ? activity.to
-                            : undefined
+                            : show_document_activity
+                              ? "/aircraft"
+                              : undefined
                     }
                 />
             )}

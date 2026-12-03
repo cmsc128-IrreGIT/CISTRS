@@ -244,6 +244,7 @@ export default function AircraftDetailsPage() {
                 {active.id === "documents" && (
                     <AircraftDocuments
                         key={record.id}
+                        aircraft_id={record.id}
                         registration={record.registration}
                     />
                 )}
