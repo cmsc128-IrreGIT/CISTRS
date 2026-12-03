@@ -82,12 +82,21 @@ export default function UsersPage() {
                     <h2 className="font-semibold text-[#0b2238]">
                         System accounts
                     </h2>
-                    <Button
-                        variant="secondary"
-                        onClick={() => set_adding_reference(true)}
-                    >
-                        <Plus size={18} aria-hidden="true" /> Add reference data
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Link
+                            to="/users/audit"
+                            className={button_styles("secondary")}
+                        >
+                            View audit history
+                        </Link>
+                        <Button
+                            variant="secondary"
+                            onClick={() => set_adding_reference(true)}
+                        >
+                            <Plus size={18} aria-hidden="true" /> Add reference
+                            data
+                        </Button>
+                    </div>
                 </div>
                 <div className="filter-toolbar mb-4 rounded-lg bg-slate-100 p-3">
                     <div className="filter-toolbar-search grid gap-1.5">
