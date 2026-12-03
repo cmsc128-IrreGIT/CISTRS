@@ -152,6 +152,33 @@ export async function set_inventory_stock(
     );
 }
 
+export async function decommission_inventory_item(
+    part_id: string,
+    reason: string,
+): Promise<InventoryItem> {
+    return handle_response(
+        await api_fetch(
+            `${API_BASE_URL}/inventory/parts/${encodeURIComponent(part_id)}/decommission`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ reason }),
+            },
+        ),
+    );
+}
+
+export async function reactivate_inventory_item(
+    part_id: string,
+): Promise<InventoryItem> {
+    return handle_response(
+        await api_fetch(
+            `${API_BASE_URL}/inventory/parts/${encodeURIComponent(part_id)}/reactivate`,
+            { method: "POST" },
+        ),
+    );
+}
+
 export async function assign_inventory_stock(
     part_id: string,
     aircraft_id: string,

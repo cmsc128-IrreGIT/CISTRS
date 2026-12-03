@@ -23,6 +23,8 @@ vi.mock("../../src/features/inventory/hooks/use_inventory", () => ({
             unit_of_measure: "units",
             min_stock_level: 1,
             description: null,
+            decommissioned_at: null,
+            decommission_reason: null,
             total_quantity: i === 0 ? 1 : i === 1 ? 0 : 10,
             is_low_stock: i === 0,
             category: i === 0 ? fixture.category : undefined,
@@ -54,15 +56,6 @@ vi.mock("../../src/features/inventory/hooks/use_inventory", () => ({
         reload: vi.fn(),
     }),
 }));
-vi.mock(
-    "../../src/features/inventory/hooks/use_inventory_decommission",
-    () => ({
-        default: () => ({
-            decommission_item: vi.fn(),
-            is_decommissioned: () => false,
-        }),
-    }),
-);
 afterEach(() => {
     cleanup();
     fixture.category = undefined;

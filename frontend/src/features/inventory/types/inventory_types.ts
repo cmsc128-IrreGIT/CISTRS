@@ -18,6 +18,8 @@ export type InventoryItem = {
     unit_of_measure: string;
     min_stock_level: number;
     description: string | null;
+    decommissioned_at: string | null;
+    decommission_reason: string | null;
     total_quantity: number;
     is_low_stock: boolean;
     locations: InventoryLocation[];

@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { DECOMMISSIONED_STORAGE_KEY } from "../../src/features/inventory/constants/inventory_constants";
 import { add_inventory_request_preview } from "../../src/features/inventory/hooks/use_inventory_request_previews";
 import DashboardPage from "../../src/features/dashboard/pages/dashboard_page";
 import Sidebar from "../../src/shared/components/navigation/sidebar";
@@ -23,6 +22,7 @@ const state = vi.hoisted(() => ({
         "Logbook",
         "User Accounts",
     ],
+    oil_decommissioned: false,
 }));
 vi.mock("../../src/features/auth/hooks/auth_context", () => ({
     useAuth: () => ({
@@ -36,27 +36,38 @@ vi.mock("../../src/features/auth/hooks/auth_context", () => ({
     }),
 }));
 vi.mock("../../src/features/inventory/services/inventory_services", () => ({
-    get_inventory: vi.fn().mockResolvedValue([
-        {
-            part_UUID: "brake",
-            part_name: "Brake assembly",
-            total_quantity: 1,
-            is_low_stock: true,
-            unit_of_measure: "unit",
-        },
-        {
-            part_UUID: "oil",
-            part_name: "Oil filter",
-            total_quantity: 0,
-            is_low_stock: true,
-            unit_of_measure: "units",
-        },
-    ]),
+    get_inventory: vi.fn().mockImplementation(() =>
+        Promise.resolve([
+            {
+                part_UUID: "brake",
+                part_name: "Brake assembly",
+                total_quantity: 1,
+                is_low_stock: true,
+                unit_of_measure: "unit",
+                decommissioned_at: null,
+                decommission_reason: null,
+            },
+            {
+                part_UUID: "oil",
+                part_name: "Oil filter",
+                total_quantity: 0,
+                is_low_stock: true,
+                unit_of_measure: "units",
+                decommissioned_at: state.oil_decommissioned
+                    ? "2026-12-01T10:00:00.000Z"
+                    : null,
+                decommission_reason: state.oil_decommissioned
+                    ? "No longer approved for use"
+                    : null,
+            },
+        ]),
+    ),
     get_inventory_history: vi.fn().mockResolvedValue([]),
 }));
 afterEach(() => {
     localStorage.clear();
     state.position = "Test position";
+    state.oil_decommissioned = false;
     vi.unstubAllGlobals();
     vi.clearAllMocks();
 });
@@ -336,7 +347,7 @@ it("keeps pilot navigation usable and retries failed records", async () => {
 it("excludes decommissioned parts from the Inventory count and stock alerts", async () => {
     state.features = ["Dashboard", "Inventory"];
     state.position = "Inventory Staff";
-    localStorage.setItem(DECOMMISSIONED_STORAGE_KEY, JSON.stringify(["oil"]));
+    state.oil_decommissioned = true;
     show();
     await screen.findByRole("link", { name: "Brake assembly" });
     expect(

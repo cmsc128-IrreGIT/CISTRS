@@ -1,7 +1,14 @@
 import DetailsList from "../../../shared/components/ui/details_list";
 import FormDialog from "../../../shared/components/ui/form_dialog";
+import { useState } from "react";
 import type { InventoryItem } from "../types/inventory_types";
-import { WorkflowActions, WorkflowNotice } from "./inventory_workflow_fields";
+import {
+    WorkflowActions,
+    WorkflowError,
+    WorkflowNotice,
+} from "./inventory_workflow_fields";
+import { INVENTORY_FORM_INPUT } from "../constants/inventory_form_constants";
+import FormField from "../../../shared/components/forms/form_field";
 
 export default function InventoryLifecycleDialog({
     item,
@@ -12,23 +19,55 @@ export default function InventoryLifecycleDialog({
     item: InventoryItem;
     restore?: boolean;
     on_close: () => void;
-    on_saved: () => void;
+    on_saved: (reason: string) => Promise<void>;
 }) {
+    const [reason, set_reason] = useState("");
+    const [error, set_error] = useState<string | null>(null);
+    const [is_saving, set_is_saving] = useState(false);
+
+    async function confirm_lifecycle_change() {
+        const normalized_reason = reason.trim();
+        if (!restore && !normalized_reason) {
+            set_error("Enter a reason to decommission this part.");
+            return;
+        }
+
+        set_error(null);
+        set_is_saving(true);
+        try {
+            await on_saved(normalized_reason);
+            on_close();
+        } catch (cause) {
+            set_error(
+                cause instanceof Error
+                    ? cause.message
+                    : "Could not update this part’s status.",
+            );
+        } finally {
+            set_is_saving(false);
+        }
+    }
+
     return (
         <FormDialog
             title={restore ? "Restore part?" : "Decommission part?"}
             compact
             on_close={on_close}
+            is_busy={is_saving}
         >
             <div className="space-y-3 p-4 sm:px-5">
                 {restore ? (
                     <WorkflowNotice>
-                        Return this part to active inventory in this browser.
+                        Return this part to active inventory. Its previous
+                        decommissioning event will remain in the audit trail.
                     </WorkflowNotice>
                 ) : (
                     <p className="text-sm leading-relaxed text-slate-700">
-                        Decommissioning removes this part from active inventory.
-                        Its stock history stays available.
+                        This removes the part from active inventory. Existing
+                        stock will be preserved. New stock receipts and
+                        aircraft assignments will be blocked, but existing
+                        aircraft assignments can still be returned and
+                        on-hand stock can be reduced through a correction.
                     </p>
                 )}
                 <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
@@ -57,17 +96,36 @@ export default function InventoryLifecycleDialog({
                     />
                 </div>
                 {!restore && (
-                    <p className="text-xs text-slate-600">
-                        This change only applies in this browser.
-                    </p>
+                    <FormField
+                        label="Reason for decommissioning"
+                        required
+                        hint="The reason is retained with the part and its audit record."
+                    >
+                        {(props) => (
+                            <textarea
+                                {...props}
+                                value={reason}
+                                onChange={(event) => {
+                                    set_reason(event.currentTarget.value);
+                                    if (error) set_error(null);
+                                }}
+                                maxLength={500}
+                                rows={3}
+                                className={`${INVENTORY_FORM_INPUT} resize-y`}
+                            />
+                        )}
+                    </FormField>
                 )}
+                <WorkflowError message={error} />
             </div>
             <WorkflowActions
                 label={restore ? "Restore" : "Decommission"}
                 tone={restore ? "success" : "danger"}
                 type="button"
                 on_cancel={on_close}
-                on_confirm={on_saved}
+                on_confirm={() => void confirm_lifecycle_change()}
+                is_saving={is_saving}
+                disabled={!restore && !reason.trim()}
             />
         </FormDialog>
     );

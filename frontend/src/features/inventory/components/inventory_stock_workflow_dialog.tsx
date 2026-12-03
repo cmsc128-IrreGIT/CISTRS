@@ -58,6 +58,7 @@ export default function InventoryStockWorkflowDialog({
     const aircraft = aircraft_state.aircraft;
     const issue = mode === "issue";
     const correction = mode === "correction";
+    const decommissioned = item.decommissioned_at != null;
     const unit = item.unit_of_measure;
     const location_state = useInventoryLocations();
     const quantity_at = (id: string) =>
@@ -100,6 +101,14 @@ export default function InventoryStockWorkflowDialog({
         } else if (correction && values.quantity === balance) {
             set_save_error(
                 "The counted quantity already matches recorded stock.",
+            );
+        } else if (
+            correction &&
+            decommissioned &&
+            values.quantity > balance
+        ) {
+            set_save_error(
+                "Stock for a decommissioned part can only be reduced.",
             );
         } else {
             set_draft(values);
@@ -433,7 +442,11 @@ export default function InventoryStockWorkflowDialog({
                                         : "Enter quantity"
                                 }
                                 min={correction ? 0 : 1}
-                                max={MAX_LOCATION_QUANTITY}
+                                max={
+                                    correction && decommissioned
+                                        ? balance
+                                        : MAX_LOCATION_QUANTITY
+                                }
                                 default_value={
                                     draft?.quantity ??
                                     (correction && counted
@@ -545,6 +558,8 @@ export default function InventoryStockWorkflowDialog({
                                 Number(counted) >= 0
                                     ? ` Proposed change: ${format_signed_quantity(Number(counted) - balance)} ${unit}.`
                                     : ""}{" "}
+                                    {decommissioned &&
+                                        "Decommissioned parts can only be adjusted downward. "}
                                 A correction would be recorded as a separate
                                 adjustment.
                             </WorkflowNotice>
