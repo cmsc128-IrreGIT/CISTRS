@@ -10,6 +10,15 @@ import {
     get_inventory,
     get_inventory_history,
 } from "../../src/features/inventory/services/inventory_services";
+import { aircraft_status_history_service } from "../../src/features/aircraft/services/aircraft_status_history_service";
+vi.mock(
+    "../../src/features/aircraft/services/aircraft_status_history_service",
+    () => ({
+        aircraft_status_history_service: {
+            recent: vi.fn().mockResolvedValue([]),
+        },
+    }),
+);
 const state = vi.hoisted(() => ({
     position: "Test position",
     features: [
@@ -425,4 +434,46 @@ it("links the dashboard to Restock Requests and counts only open restock preview
     expect(
         screen.getByText("1 open restock request in this session."),
     ).toBeInTheDocument();
+});
+
+it("shows aircraft status changes to the accountable manager without inventory access", async () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Aircraft", "Availability", "Notifications"];
+    vi.mocked(aircraft_status_history_service.recent).mockResolvedValueOnce([
+        {
+            history_UUID: "history-1",
+            aircraft_UUID: "aircraft-1",
+            previous_status_UUID: "status-1",
+            previous_status_name: "Airworthy",
+            new_status_UUID: "status-2",
+            new_status_name: "In Maintenance",
+            actor_emp_UUID: "emp-1",
+            actor_account_UUID: "account-1",
+            actor_username: "adrian.reyes",
+            actor_name: "Adrian Reyes",
+            changed_at: "2026-12-04T01:00:00Z",
+            aircraft: { registration: "RP-C208" },
+        },
+    ]);
+    show();
+    const table = within(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    );
+    const link = await table.findByRole("link", {
+        name: /Airworthy.*In Maintenance/,
+    });
+    expect(link).toHaveAttribute(
+        "href",
+        "/aircraft/aircraft-1?tab=status-history",
+    );
+    expect(table.getByText("RP-C208")).toBeInTheDocument();
+    expect(table.getByText("Adrian Reyes")).toBeInTheDocument();
+    expect(get_inventory).not.toHaveBeenCalled();
+});
+
+it("does not request aircraft history without Aircraft access", () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Availability"];
+    show();
+    expect(aircraft_status_history_service.recent).not.toHaveBeenCalled();
 });
