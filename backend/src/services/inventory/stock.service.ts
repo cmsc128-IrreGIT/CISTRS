@@ -5,6 +5,7 @@ import { getPart } from "./parts.service.js";
 import {
     assertLocationExists,
     assertPartExists,
+    lockPart,
     quantityField,
     remarksField,
 } from "./shared.js";
@@ -57,12 +58,19 @@ export async function setStock(
     await assertPartExists(part_UUID);
     await assertLocationExists(location_UUID);
 
-    await prisma.$transaction(async (tx) => {
+    const changed = await prisma.$transaction(async (tx) => {
+        const part = await lockPart(tx, part_UUID);
         const row = await tx.inventoryStatus.findUnique({
             where: { part_UUID_location_UUID: { part_UUID, location_UUID } },
         });
         const before = row?.current_quantity ?? 0;
         const delta = input.quantity - before;
+        if (part.decommissioned_at && delta > 0) {
+            throw new HttpError(
+                409,
+                "Cannot increase stock for a decommissioned part",
+            );
+        }
 
         let status_UUID: string;
         if (!row) {
@@ -91,7 +99,6 @@ export async function setStock(
             }
         }
 
-        // No change -> nothing to record (the ledger never holds a zero entry).
         if (delta !== 0) {
             await tx.inventoryTransaction.create({
                 data: {
@@ -105,7 +112,8 @@ export async function setStock(
                 },
             });
         }
+        return delta !== 0;
     });
 
-    return getStock(part_UUID);
+    return { stock: await getStock(part_UUID), changed };
 }

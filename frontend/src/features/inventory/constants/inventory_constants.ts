@@ -45,9 +45,6 @@ export const STOCK_FILTER_LABELS = {
 export const STOCK_FILTER_PARAM = "stock";
 export const DECOMMISSIONED_PAGE_SIZE = 10;
 
-export const DECOMMISSIONED_STORAGE_KEY = "decommissioned_inventory_ids";
-export const DECOMMISSIONED_CHANGE_EVENT = "decommissioned_inventory_changed";
-
 export const INVENTORY_DATE_OPTIONS = {
     day: "numeric",
     month: "short",

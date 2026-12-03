@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 import {
     getAircraftStatus,
     listAircraftStatuses,
@@ -40,7 +41,14 @@ aircraftRouter.get("/:aircraft_UUID/status", async (req, res) => {
 aircraftRouter.post("/:aircraft_UUID/status", async (req, res) => {
     const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
     const input = parseOrThrow(recordAircraftStatusSchema, req.body);
-    res.status(201).json(await recordAircraftStatus(aircraft_UUID, input));
+    const aircraft = await recordAircraftStatus(aircraft_UUID, input);
+    await recordAuditEvent(req.user!, {
+        record_type: "Aircraft",
+        record_id: aircraft_UUID,
+        action: "STATUS_CHANGE",
+        summary: `Recorded aircraft status and hours for ${aircraft_UUID}`,
+    });
+    res.status(201).json(aircraft);
 });
 
 // -----------------------------------------------------------------------------
@@ -51,5 +59,12 @@ aircraftRouter.post("/:aircraft_UUID/status", async (req, res) => {
 aircraftRouter.patch("/:aircraft_UUID/status", async (req, res) => {
     const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
     const input = parseOrThrow(updateAircraftStatusSchema, req.body);
-    res.json(await updateAircraftStatus(aircraft_UUID, input));
+    const aircraft = await updateAircraftStatus(aircraft_UUID, input);
+    await recordAuditEvent(req.user!, {
+        record_type: "Aircraft",
+        record_id: aircraft_UUID,
+        action: "STATUS_CHANGE",
+        summary: `Updated aircraft status and hours for ${aircraft_UUID}`,
+    });
+    res.json(aircraft);
 });

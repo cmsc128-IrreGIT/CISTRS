@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { parseOrThrow } from "../lib/validate.js";
+import { recordAuditEvent } from "../services/audit.service.js";
 import {
     createUserAccount,
     createUserSchema,
@@ -52,7 +53,14 @@ usersRouter.get("/eligible-employees", async (_req, res, next) => {
 usersRouter.post("/", async (req, res, next) => {
     try {
         const input = parseOrThrow(createUserSchema, req.body);
-        res.status(201).json(await createUserAccount(input));
+        const account = await createUserAccount(input);
+        await recordAuditEvent(req.user!, {
+            record_type: "UserAccount",
+            record_id: account.account_UUID,
+            action: "CREATE",
+            summary: `Created user account ${account.username}`,
+        });
+        res.status(201).json(account);
     } catch (error) {
         next(error);
     }
@@ -73,7 +81,46 @@ usersRouter.patch("/:account_UUID", async (req, res, next) => {
             });
             return;
         }
-        res.json(await updateUserAccount(req.params.account_UUID, input));
+        const result = await updateUserAccount(req.params.account_UUID, input);
+        const { account, changes } = result;
+        if (changes.username || changes.account_status) {
+            const statusChanged = changes.account_status;
+            await recordAuditEvent(req.user!, {
+                record_type: "UserAccount",
+                record_id: req.params.account_UUID,
+                action:
+                    statusChanged && input.account_status === "Inactive"
+                        ? "DEACTIVATE"
+                        : statusChanged && input.account_status === "Active"
+                          ? "REACTIVATE"
+                          : "UPDATE",
+                summary:
+                    statusChanged && input.account_status === "Inactive"
+                        ? `Deactivated user account ${account.username}`
+                        : statusChanged && input.account_status === "Active"
+                          ? `Reactivated user account ${account.username}`
+                          : statusChanged && input.account_status === "Locked"
+                            ? `Locked user account ${account.username}`
+                            : `Updated user account ${account.username}`,
+            });
+        }
+        if (changes.position) {
+            await recordAuditEvent(req.user!, {
+                record_type: "Employee",
+                record_id: account.employee.emp_UUID,
+                action: "UPDATE",
+                summary: `Changed position for ${account.username}`,
+            });
+        }
+        if (changes.feature_access) {
+            await recordAuditEvent(req.user!, {
+                record_type: "PositionFeatureAccess",
+                record_id: account.employee.position.position_UUID,
+                action: "UPDATE",
+                summary: `Updated feature permissions for position ${account.employee.position.position_name}`,
+            });
+        }
+        res.json(account);
     } catch (error) {
         next(error);
     }
@@ -96,7 +143,27 @@ usersRouter.patch("/:account_UUID/status", async (req, res, next) => {
             });
             return;
         }
-        res.json(await updateUserAccount(req.params.account_UUID, input));
+        const result = await updateUserAccount(req.params.account_UUID, input);
+        if (result.changes.account_status) {
+            const status = input.account_status;
+            await recordAuditEvent(req.user!, {
+                record_type: "UserAccount",
+                record_id: req.params.account_UUID,
+                action:
+                    status === "Inactive"
+                        ? "DEACTIVATE"
+                        : status === "Active"
+                          ? "REACTIVATE"
+                          : "UPDATE",
+                summary:
+                    status === "Inactive"
+                        ? `Deactivated user account ${result.account.username}`
+                        : status === "Active"
+                          ? `Reactivated user account ${result.account.username}`
+                          : `Locked user account ${result.account.username}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -111,7 +178,16 @@ usersRouter.patch("/:account_UUID/deactivate", async (req, res, next) => {
             });
             return;
         }
-        res.json(await deactivateUserAccount(req.params.account_UUID));
+        const result = await deactivateUserAccount(req.params.account_UUID);
+        if (result.changes.account_status) {
+            await recordAuditEvent(req.user!, {
+                record_type: "UserAccount",
+                record_id: req.params.account_UUID,
+                action: "DEACTIVATE",
+                summary: `Deactivated user account ${result.account.username}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -122,7 +198,19 @@ usersRouter.patch("/:account_UUID/deactivate", async (req, res, next) => {
 usersRouter.patch("/:account_UUID/position", async (req, res, next) => {
     try {
         const input = parseOrThrow(changePositionSchema, req.body);
-        res.json(await changeEmployeePosition(req.params.account_UUID, input));
+        const result = await changeEmployeePosition(
+            req.params.account_UUID,
+            input,
+        );
+        if (result.changed) {
+            await recordAuditEvent(req.user!, {
+                record_type: "Employee",
+                record_id: result.account.employee.emp_UUID,
+                action: "UPDATE",
+                summary: `Changed position for user account ${result.account.username}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -133,11 +221,18 @@ usersRouter.patch("/:account_UUID/position", async (req, res, next) => {
 usersRouter.patch("/:account_UUID/features", async (req, res, next) => {
     try {
         const input = parseOrThrow(changePositionFeaturesSchema, req.body);
-        res.json(
-            await updateUserAccount(req.params.account_UUID, {
-                feature_UUIDs: input.feature_UUIDs,
-            }),
-        );
+        const result = await updateUserAccount(req.params.account_UUID, {
+            feature_UUIDs: input.feature_UUIDs,
+        });
+        if (result.changes.feature_access) {
+            await recordAuditEvent(req.user!, {
+                record_type: "PositionFeatureAccess",
+                record_id: result.account.employee.position.position_UUID,
+                action: "UPDATE",
+                summary: `Updated feature permissions for position ${result.account.employee.position.position_name}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -151,9 +246,19 @@ usersRouter.put(
     async (req, res, next) => {
         try {
             const input = parseOrThrow(changePositionFeaturesSchema, req.body);
-            res.json(
-                await replacePositionFeatures(req.params.position_UUID, input),
+            const result = await replacePositionFeatures(
+                req.params.position_UUID,
+                input,
             );
+            if (result.changed) {
+                await recordAuditEvent(req.user!, {
+                    record_type: "PositionFeatureAccess",
+                    record_id: req.params.position_UUID,
+                    action: "UPDATE",
+                    summary: `Updated feature permissions for position ${result.position.position_name}`,
+                });
+            }
+            res.json(result.position);
         } catch (error) {
             next(error);
         }
@@ -166,9 +271,19 @@ usersRouter.patch(
     async (req, res, next) => {
         try {
             const input = parseOrThrow(changePositionFeaturesSchema, req.body);
-            res.json(
-                await replacePositionFeatures(req.params.position_UUID, input),
+            const result = await replacePositionFeatures(
+                req.params.position_UUID,
+                input,
             );
+            if (result.changed) {
+                await recordAuditEvent(req.user!, {
+                    record_type: "PositionFeatureAccess",
+                    record_id: req.params.position_UUID,
+                    action: "UPDATE",
+                    summary: `Updated feature permissions for position ${result.position.position_name}`,
+                });
+            }
+            res.json(result.position);
         } catch (error) {
             next(error);
         }

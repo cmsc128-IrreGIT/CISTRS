@@ -835,6 +835,123 @@ async function main() {
         ),
         true,
     );
+
+    // --- BE-08: decommission and reactivate -----------------------------------
+    console.log("BE-08: decommission and reactivate");
+    const lifecycleUrl = `${P}/${id}/decommission`;
+    r = await call("POST", lifecycleUrl, token, {});
+    check("decommission requires a reason", r.status, 400);
+    check(
+        "decommission without Inventory feature -> 403",
+        (await call("POST", lifecycleUrl, noInv, { reason: "Test reason" }))
+            .status,
+        403,
+    );
+
+    const activePart = await call("GET", url, token);
+    const activeQuantity = activePart.json.total_quantity as number;
+    const locationQuantity = activePart.json.locations.find(
+        (location: Json) => location.location_UUID === SEED_LOCATION,
+    ).current_quantity as number;
+    r = await call("POST", lifecycleUrl, token, {
+        reason: "No longer approved for use",
+    });
+    check("decommission returns 200", r.status, 200);
+    check(
+        "decommission status persisted",
+        typeof r.json.decommissioned_at,
+        "string",
+    );
+    check(
+        "decommission reason persisted",
+        r.json.decommission_reason,
+        "No longer approved for use",
+    );
+    check(
+        "decommission preserves existing stock",
+        r.json.total_quantity,
+        activeQuantity,
+    );
+    check(
+        "duplicate decommission -> 409",
+        (
+            await call("POST", lifecycleUrl, token, {
+                reason: "Duplicate request",
+            })
+        ).status,
+        409,
+    );
+    check(
+        "decommissioned part cannot receive stock",
+        (
+            await call("PUT", locUrl, token, {
+                quantity: locationQuantity + 1,
+            })
+        ).status,
+        409,
+    );
+    check(
+        "decommissioned part cannot be assigned",
+        (
+            await call("POST", acUrl, token, {
+                aircraft_UUID: SEED_AIRCRAFT,
+                location_UUID: SEED_LOCATION,
+                quantity: 1,
+            })
+        ).status,
+        409,
+    );
+    r = await call("PUT", locUrl, token, {
+        quantity: locationQuantity - 1,
+        remarks: "Disposed decommissioned stock",
+    });
+    check("decommissioned stock can be reduced", r.status, 200);
+    check(
+        "decommissioned part can be returned from aircraft",
+        (
+            await call("POST", retUrl, token, {
+                location_UUID: SEED_LOCATION,
+                quantity: 2,
+            })
+        ).status,
+        200,
+    );
+    r = await call("POST", `${P}/${id}/reactivate`, token);
+    check("reactivation returns 200", r.status, 200);
+    check(
+        "reactivation clears decommission timestamp",
+        r.json.decommissioned_at,
+        null,
+    );
+    check(
+        "reactivation clears current reason",
+        r.json.decommission_reason,
+        null,
+    );
+    check(
+        "duplicate reactivation -> 409",
+        (await call("POST", `${P}/${id}/reactivate`, token)).status,
+        409,
+    );
+    r = await call("GET", url, token);
+    check(
+        "reactivation is visible on retrieval",
+        r.json.decommissioned_at,
+        null,
+    );
+    check(
+        "stock can increase after reactivation",
+        (
+            await call("PUT", locUrl, token, {
+                quantity:
+                    r.json.locations.find(
+                        (location: Json) =>
+                            location.location_UUID === SEED_LOCATION,
+                    ).current_quantity + 1,
+            })
+        ).status,
+        200,
+    );
 }
 
 main()

@@ -46,7 +46,7 @@ export const historyQuerySchema = z.object({
 });
 export type HistoryQuery = z.infer<typeof historyQuerySchema>;
 
-const transactionInclude = {
+export const transactionInclude = {
     status: {
         include: {
             part: {
@@ -76,13 +76,13 @@ const transactionInclude = {
     },
 } satisfies Prisma.InventoryTransactionInclude;
 
-type TransactionWithRelations = Prisma.InventoryTransactionGetPayload<{
+export type TransactionWithRelations = Prisma.InventoryTransactionGetPayload<{
     include: typeof transactionInclude;
 }>;
 
 // One mapper for every history endpoint. Each record names the affected
 // inventory item (status + part + location), what changed, when and by whom.
-async function toTransactionResponses(rows: TransactionWithRelations[]) {
+export async function toTransactionResponses(rows: TransactionWithRelations[]) {
     const parsed = rows.map((row) => ({ row, ...splitRemarks(row.remarks) }));
 
     const ids = [

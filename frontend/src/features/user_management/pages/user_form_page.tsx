@@ -28,6 +28,15 @@ const form_body = "space-y-4 px-4 py-4 sm:px-5";
 const form_footer =
     "flex flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-5";
 
+function same_feature_ids(current: string[], next: string[]) {
+    const current_ids = new Set(current);
+    const next_ids = new Set(next);
+    return (
+        current_ids.size === next_ids.size &&
+        [...current_ids].every((id) => next_ids.has(id))
+    );
+}
+
 export default function UserFormPage() {
     const { user_id } = useParams();
     const workspace = useUserManagement();
@@ -327,9 +336,27 @@ function EditAccessDialog({
     const [position_uuid, set_position_uuid] = useState(
         account.employee.position?.position_UUID ?? "",
     );
+    const current_position_uuid =
+        account.employee.position?.position_UUID ?? "";
     const [feature_uuids, set_feature_uuids] = useState<string[]>([]);
     const [error, set_error] = useState("");
     const [pending, set_pending] = useState(false);
+    const selected_position = access?.positions.find(
+        (position) => position.position_UUID === position_uuid,
+    );
+    const selected_feature_uuids =
+        selected_position?.features.map((item) => item.feature_UUID) ?? [];
+    const username_changed = username.trim().toLowerCase() !== account.username;
+    const status_changed = status !== account.account_status;
+    const position_changed = position_uuid !== current_position_uuid;
+    const feature_access_changed =
+        Boolean(selected_position) &&
+        !same_feature_ids(selected_feature_uuids, feature_uuids);
+    const has_changes =
+        username_changed ||
+        status_changed ||
+        position_changed ||
+        feature_access_changed;
 
     useEffect(() => {
         const controller = new AbortController();
@@ -362,20 +389,46 @@ function EditAccessDialog({
         const next_status = account_statuses.find(
             (value) => value === data.get("status"),
         ) as "Active" | "Inactive" | "Locked" | undefined;
-        if (!next_status || !position_uuid) return;
+        if (!access || !next_status || !selected_position) return;
         if (!feature_uuids.length) {
             set_error("A position must keep at least one feature.");
             return;
         }
+        const account_updates: {
+            username?: string;
+            account_status?: "Active" | "Inactive" | "Locked";
+        } = {};
+        if (username_changed)
+            account_updates.username = username.trim().toLowerCase();
+        if (next_status !== account.account_status)
+            account_updates.account_status = next_status;
+
+        const next_position_changed = position_uuid !== current_position_uuid;
+        const next_feature_access_changed = !same_feature_ids(
+            selected_feature_uuids,
+            feature_uuids,
+        );
+        if (
+            !Object.keys(account_updates).length &&
+            !next_position_changed &&
+            !next_feature_access_changed
+        ) {
+            on_close();
+            return;
+        }
+
         set_pending(true);
         set_error("");
         try {
-            await update_account(account.account_UUID, {
-                username,
-                account_status: next_status,
-            });
-            await change_account_position(account.account_UUID, position_uuid);
-            await replace_position_features(position_uuid, feature_uuids);
+            if (Object.keys(account_updates).length)
+                await update_account(account.account_UUID, account_updates);
+            if (next_position_changed)
+                await change_account_position(
+                    account.account_UUID,
+                    position_uuid,
+                );
+            if (next_feature_access_changed)
+                await replace_position_features(position_uuid, feature_uuids);
             toast.success("Account access updated", {
                 position: "bottom-right",
             });
@@ -549,7 +602,7 @@ function EditAccessDialog({
                     </Button>
                     <Button
                         type="submit"
-                        disabled={pending || !access}
+                        disabled={pending || !access || !has_changes}
                         className={account_action_style}
                     >
                         {pending ? "Saving…" : "Save changes"}

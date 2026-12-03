@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
 
@@ -96,6 +97,23 @@ export async function assertPartExists(part_UUID: string) {
         select: { part_UUID: true },
     });
     if (!part) throw new HttpError(404, "Part not found");
+}
+
+export async function lockPart(
+    db: Prisma.TransactionClient,
+    part_UUID: string,
+) {
+    const rows = await db.$queryRaw<
+        { decommissioned_at: Date | null; part_number: string }[]
+    >`
+        SELECT "decommissioned_at", "part_number"
+        FROM "part"
+        WHERE "part_UUID" = ${part_UUID}::uuid
+        FOR UPDATE
+    `;
+    const part = rows[0];
+    if (!part) throw new HttpError(404, "Part not found");
+    return part;
 }
 
 export async function assertLocationExists(location_UUID: string) {

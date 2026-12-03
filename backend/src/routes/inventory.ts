@@ -5,6 +5,11 @@ import {
     type Response,
 } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
+import { recordAuditEvent } from "../services/audit.service.js";
+import {
+    inventoryActivityQuerySchema,
+    listInventoryActivity,
+} from "../services/inventory/activity.service.js";
 import {
     assignPartToAircraft,
     assignToAircraftSchema,
@@ -23,11 +28,15 @@ import { listLocations } from "../services/inventory/locations.service.js";
 import {
     createPart,
     createPartSchema,
+    decommissionPart,
+    decommissionPartSchema,
     getPart,
     listParts,
     listPartsQuerySchema,
+    reactivatePart,
     updatePart,
     updatePartSchema,
+    type UpdatePartInput,
 } from "../services/inventory/parts.service.js";
 import {
     getStock,
@@ -37,6 +46,34 @@ import {
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Inventory).
 export const inventoryRouter = Router();
+
+const partFieldLabels: Record<keyof UpdatePartInput, string> = {
+    part_number: "part number",
+    part_name: "part name",
+    unit_of_measure: "unit of measure",
+    min_stock_level: "minimum stock level",
+    description: "description",
+};
+
+function requireInventoryManager(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+) {
+    const position = req.user?.position.position_name ?? "";
+    const administrator =
+        /\b(admin|administrator|accountable manager|president|ceo)\b/i.test(
+            position,
+        );
+    const mechanic = /\b(mechanic|maintenance)\b/i.test(position);
+    if (mechanic && !administrator) {
+        res.status(403).json({
+            message: "You do not have permission to manage inventory",
+        });
+        return;
+    }
+    next();
+}
 
 // -----------------------------------------------------------------------------
 // Locations (picker data for initial_stock, set stock, assign / return)
@@ -58,6 +95,12 @@ inventoryRouter.get("/locations", async (_req, res) => {
 inventoryRouter.post("/parts", async (req, res) => {
     const input = parseOrThrow(createPartSchema, req.body);
     const part = await createPart(input, req.user!.emp_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "Part",
+        record_id: part.part_UUID,
+        action: "CREATE",
+        summary: `Created inventory part ${part.part_number}`,
+    });
     res.status(201).json(part);
 });
 
@@ -86,8 +129,36 @@ inventoryRouter.get("/parts/:part_UUID", async (req, res) => {
 inventoryRouter.patch("/parts/:part_UUID", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");
     const input = parseOrThrow(updatePartSchema, req.body);
-    res.json(await updatePart(part_UUID, input));
+    const { part, changed_fields } = await updatePart(part_UUID, input);
+    if (changed_fields.length > 0) {
+        await recordAuditEvent(req.user!, {
+            record_type: "Part",
+            record_id: part_UUID,
+            action: "UPDATE",
+            summary: `Updated inventory part ${part.part_number}: ${changed_fields.map((field) => partFieldLabels[field]).join(", ")}`,
+        });
+    }
+    res.json(part);
 });
+
+inventoryRouter.post(
+    "/parts/:part_UUID/decommission",
+    requireInventoryManager,
+    async (req, res) => {
+        const part_UUID = parseUuid(req.params.part_UUID, "part ID");
+        const { reason } = parseOrThrow(decommissionPartSchema, req.body);
+        res.json(await decommissionPart(part_UUID, req.user!, reason));
+    },
+);
+
+inventoryRouter.post(
+    "/parts/:part_UUID/reactivate",
+    requireInventoryManager,
+    async (req, res) => {
+        const part_UUID = parseUuid(req.params.part_UUID, "part ID");
+        res.json(await reactivatePart(part_UUID, req.user!));
+    },
+);
 
 // -----------------------------------------------------------------------------
 // BE-06: quantity and availability
@@ -112,9 +183,21 @@ inventoryRouter.put(
             "location ID",
         );
         const input = parseOrThrow(setStockSchema, req.body);
-        res.json(
-            await setStock(part_UUID, location_UUID, input, req.user!.emp_UUID),
+        const result = await setStock(
+            part_UUID,
+            location_UUID,
+            input,
+            req.user!.emp_UUID,
         );
+        if (result.changed) {
+            await recordAuditEvent(req.user!, {
+                record_type: "InventoryStock",
+                record_id: `${part_UUID}:${location_UUID}`,
+                action: "UPDATE",
+                summary: `Set stock for part ${part_UUID} at location ${location_UUID} to ${input.quantity}`,
+            });
+        }
+        res.json(result.stock);
     },
 );
 
@@ -127,9 +210,18 @@ inventoryRouter.put(
 inventoryRouter.post("/parts/:part_UUID/aircraft", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");
     const input = parseOrThrow(assignToAircraftSchema, req.body);
-    res.status(201).json(
-        await assignPartToAircraft(part_UUID, input, req.user!.emp_UUID),
+    const assignment = await assignPartToAircraft(
+        part_UUID,
+        input,
+        req.user!.emp_UUID,
     );
+    await recordAuditEvent(req.user!, {
+        record_type: "AircraftPartAssignment",
+        record_id: `${part_UUID}:${input.aircraft_UUID}`,
+        action: "ASSIGN",
+        summary: `Assigned ${input.quantity} unit(s) of part ${part_UUID} to aircraft ${input.aircraft_UUID}`,
+    });
+    res.status(201).json(assignment);
 });
 
 // POST /api/inventory/parts/:part_UUID/aircraft/:aircraft_UUID/return
@@ -143,14 +235,19 @@ inventoryRouter.post(
             "aircraft ID",
         );
         const input = parseOrThrow(returnFromAircraftSchema, req.body);
-        res.json(
-            await returnPartFromAircraft(
-                part_UUID,
-                aircraft_UUID,
-                input,
-                req.user!.emp_UUID,
-            ),
+        const returned = await returnPartFromAircraft(
+            part_UUID,
+            aircraft_UUID,
+            input,
+            req.user!.emp_UUID,
         );
+        await recordAuditEvent(req.user!, {
+            record_type: "AircraftPartAssignment",
+            record_id: `${part_UUID}:${aircraft_UUID}`,
+            action: "RETURN",
+            summary: `Returned ${input.quantity} unit(s) of part ${part_UUID} from aircraft ${aircraft_UUID}`,
+        });
+        res.json(returned);
     },
 );
 
@@ -182,6 +279,15 @@ function historyReadOnly(req: Request, res: Response, next: NextFunction) {
 }
 inventoryRouter.use("/transactions", historyReadOnly);
 inventoryRouter.use("/parts/:part_UUID/history", historyReadOnly);
+inventoryRouter.use("/changes", historyReadOnly);
+
+// GET /api/inventory/changes
+// query: q, action, from, to, limit, offset
+// -> a merged, newest-first view of part audit events and stock transactions
+inventoryRouter.get("/changes", requireInventoryManager, async (req, res) => {
+    const filters = parseOrThrow(inventoryActivityQuerySchema, req.query);
+    res.json(await listInventoryActivity(filters));
+});
 
 // GET /api/inventory/transactions
 // query (all optional): part_UUID, status_UUID, location_UUID, aircraft_UUID,

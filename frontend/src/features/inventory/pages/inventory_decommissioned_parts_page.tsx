@@ -6,6 +6,7 @@ import {
 } from "../components/inventory_workspace";
 import useInventoryFilters from "../hooks/use_inventory_filters";
 import { useState } from "react";
+import { Link } from "react-router";
 import useTablePagination from "../../../shared/hooks/use_table_pagination";
 import Pagination from "../../../shared/components/ui/pagination";
 import Card from "../../../shared/components/ui/card";
@@ -14,7 +15,7 @@ import type { TableColumn } from "../../../shared/components/ui/data_table";
 import InventoryLifecycleDialog from "../components/inventory_lifecycle_dialog";
 import type { InventoryItem } from "../types/inventory_types";
 import useInventory from "../hooks/use_inventory";
-import useDecommissionedInventory from "../hooks/use_inventory_decommission";
+import { reactivate_inventory_item } from "../services/inventory_services";
 
 import { DECOMMISSIONED_PAGE_SIZE } from "../constants/inventory_constants";
 
@@ -46,16 +47,29 @@ const columns = (
         ),
     },
     {
+        id: "reason",
+        header: "Reason",
+        render: (row) => row.decommission_reason ?? "—",
+    },
+    {
         id: "actions",
         header: "Actions",
         render: (row) => (
-            <button
-                type="button"
-                onClick={() => on_request_restore(row)}
-                className="inline-flex min-h-11 cursor-pointer items-center font-medium text-green-700 underline underline-offset-4 hover:text-green-900 hover:decoration-2"
-            >
-                Restore
-            </button>
+            <div className="flex items-center gap-4">
+                <Link
+                    to={`/inventory/${row.part_UUID}`}
+                    className="inline-flex min-h-11 items-center font-medium text-link"
+                >
+                    View
+                </Link>
+                <button
+                    type="button"
+                    onClick={() => on_request_restore(row)}
+                    className="inline-flex min-h-11 cursor-pointer items-center font-medium text-green-700 underline underline-offset-4 hover:text-green-900 hover:decoration-2"
+                >
+                    Restore
+                </button>
+            </div>
         ),
     },
 ];
@@ -68,15 +82,13 @@ export default function DecommissionedPartsPage() {
         reload,
     } = useInventory();
 
-    const { is_decommissioned, restore_item } = useDecommissionedInventory();
-
     const [stock_filter, set_stock_filter] = useState("");
     const [selected_item, set_selected_item] = useState<InventoryItem | null>(
         null,
     );
 
-    const decommissioned_items = inventory_items.filter((item) =>
-        is_decommissioned(item.part_UUID),
+    const decommissioned_items = inventory_items.filter(
+        (item) => item.decommissioned_at != null,
     );
 
     const filters = useInventoryFilters(
@@ -163,9 +175,11 @@ export default function DecommissionedPartsPage() {
                     item={selected_item}
                     restore
                     on_close={() => set_selected_item(null)}
-                    on_saved={() => {
-                        restore_item(selected_item.part_UUID);
-                        set_selected_item(null);
+                    on_saved={async () => {
+                        await reactivate_inventory_item(
+                            selected_item.part_UUID,
+                        );
+                        await reload();
                     }}
                 />
             )}
