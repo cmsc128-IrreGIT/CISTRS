@@ -1270,6 +1270,11 @@
             "feature_UUID": "82000000-0000-4000-8000-000000000010",
             "feature_name": "Audit Trail",
             "description": "Read-only history of important system record changes."
+        },
+        {
+            "feature_UUID": "82000000-0000-4000-8000-000000000011",
+            "feature_name": "Aircraft Compliance Management",
+            "description": "Create and update aircraft compliance records."
         }
     ],
     "RENEWAL_STATUS": [
@@ -1519,6 +1524,16 @@
             "position_UUID": "83000000-0000-4000-8000-000000000008",
             "feature_UUID": "82000000-0000-4000-8000-000000000008",
             "created_at": "2026-09-01T08:00:00Z"
+        },
+        {
+            "position_UUID": "83000000-0000-4000-8000-000000000001",
+            "feature_UUID": "82000000-0000-4000-8000-000000000011",
+            "created_at": "2026-12-04T00:00:00Z"
+        },
+        {
+            "position_UUID": "83000000-0000-4000-8000-000000000002",
+            "feature_UUID": "82000000-0000-4000-8000-000000000011",
+            "created_at": "2026-12-04T00:00:00Z"
         }
     ],
     "EMERGENCY_CONTACT": [
