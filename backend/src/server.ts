@@ -47,7 +47,7 @@ app.use("/api/lookups", lookupsRouter);
 
 // Each module also needs its own feature (granted through the user's roles).
 app.use("/api/users", requireFeature(FEATURE.UserAccounts), usersRouter);
-app.use("/api/audit", requireFeature(FEATURE.UserAccounts), auditRouter);
+app.use("/api/audit", requireFeature(FEATURE.AuditTrail), auditRouter);
 // Adding new dropdown entries is an administration task, so it uses the same feature.
 app.use("/api/admin", requireFeature(FEATURE.UserAccounts), adminRouter);
 app.use("/api/inventory", requireFeature(FEATURE.Inventory), inventoryRouter);
