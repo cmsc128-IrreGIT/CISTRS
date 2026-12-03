@@ -8,6 +8,9 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent, SubmitEvent } from "react";
 import FeatureHelp from "../../../shared/components/feedback/feature_help";
 import FormField from "../../../shared/components/forms/form_field";
+import ImagePicker from "../../../shared/components/forms/image_picker";
+import { api_asset_url } from "../../../shared/api/uploads";
+import { image_type_error } from "../../../shared/config/image_types";
 import Button from "../../../shared/components/ui/button";
 import { INVENTORY_PRIMARY_ACTION } from "../constants/inventory_constants";
 import { INVENTORY_FORM_INPUT } from "../constants/inventory_form_constants";
@@ -38,6 +41,7 @@ type InventoryFormProps = {
     on_submit: (
         values: InventoryFormValues,
         initial_stock?: InitialStock,
+        photo?: File,
     ) => void | boolean | Promise<boolean>;
     on_cancel: () => void;
     discard_ref?: React.Ref<() => void>;
@@ -57,6 +61,8 @@ export default function InventoryForm({
     save_error,
 }: InventoryFormProps) {
     const [errors, set_errors] = useState<FieldErrors>({});
+    const [photo_file, set_photo_file] = useState<File | null>(null);
+    const [photo_error, set_photo_error] = useState("");
     const [draft, set_draft, { clear }] = usePersistedForm<
         Record<string, string>
     >(`inventory:${item?.part_UUID ?? "new"}`, {});
@@ -83,6 +89,7 @@ export default function InventoryForm({
         const field = changedFormField(event);
         if (
             field &&
+            field.name !== "photo" &&
             !field.name.startsWith("initial_stock_") &&
             field.name !== "unit_of_measure" &&
             field.name !== "min_stock_level"
@@ -125,6 +132,14 @@ export default function InventoryForm({
         const data = new FormData(form);
         const get_text = (name: string) => String(data.get(name) ?? "").trim();
         const next_errors: FieldErrors = {};
+        const selected_photo_error = photo_file
+            ? image_type_error(photo_file)
+            : undefined;
+        set_photo_error(selected_photo_error ?? "");
+        if (selected_photo_error) {
+            document.getElementById("part_photo")?.focus();
+            return;
+        }
 
         const minimum = get_text("min_stock_level");
         const values: InventoryFormValues = {
@@ -193,12 +208,13 @@ export default function InventoryForm({
             return;
         }
 
-        const saved = await on_submit(
-            values,
+        const opening_stock =
             !initial_values && quantity > 0
                 ? { location_UUID, quantity }
-                : undefined,
-        );
+                : undefined;
+        const saved = photo_file
+            ? await on_submit(values, opening_stock, photo_file)
+            : await on_submit(values, opening_stock);
         if (saved !== false) clear();
     }
 
@@ -436,6 +452,52 @@ export default function InventoryForm({
                             icon={CalendarDays}
                         />
                     </div>
+                </fieldset>
+
+                <fieldset disabled={is_saving} className="min-w-0">
+                    <legend className="mb-2 text-sm font-semibold text-[#0b2238]">
+                        Item photo
+                    </legend>
+                    <p
+                        id="part_photo_help"
+                        className="mb-2 text-xs leading-relaxed text-slate-500"
+                    >
+                        JPG, PNG, WEBP, or GIF · Up to 5 MB
+                    </p>
+                    <ImagePicker
+                        id="part_photo"
+                        name="photo"
+                        file={photo_file}
+                        current_url={api_asset_url(item?.photo_url)}
+                        disabled={is_saving}
+                        allow_clear={Boolean(photo_file)}
+                        described_by={
+                            photo_error
+                                ? "part_photo_help part_photo_error"
+                                : "part_photo_help"
+                        }
+                        invalid={photo_error ? true : undefined}
+                        on_select={(file) => {
+                            const validation_error = file
+                                ? image_type_error(file)
+                                : undefined;
+                            set_photo_file(validation_error ? null : file);
+                            set_photo_error(validation_error ?? "");
+                        }}
+                        on_clear={() => {
+                            set_photo_file(null);
+                            set_photo_error("");
+                        }}
+                    />
+                    {photo_error && (
+                        <p
+                            id="part_photo_error"
+                            role="alert"
+                            className="mt-1 text-sm text-red-700"
+                        >
+                            {photo_error}
+                        </p>
+                    )}
                 </fieldset>
 
                 <details className="group border-t border-slate-200">

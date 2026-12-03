@@ -1,6 +1,12 @@
 import { Router } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
+import { createImageFileRouter, imageUpload } from "../lib/imageUpload.js";
 import { recordAuditEvent } from "../services/audit.service.js";
+import {
+    deleteAircraftPhoto,
+    getAircraftPhoto,
+    saveAircraftPhoto,
+} from "../services/aircraft_photo.service.js";
 import {
     getAircraftStatus,
     listAircraftStatuses,
@@ -13,6 +19,11 @@ import {
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Aircraft).
 export const aircraftRouter = Router();
+
+// Mounted in server.ts BEFORE requireAuth (see the comment there).
+export const aircraftPhotoFileRouter = createImageFileRouter("aircraft");
+
+const photo_upload = imageUpload("aircraft");
 
 // -----------------------------------------------------------------------------
 // BE-13: retrieve
@@ -31,6 +42,53 @@ aircraftRouter.get("/", async (_req, res) => {
 aircraftRouter.get("/:aircraft_UUID/status", async (req, res) => {
     const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
     res.json(await getAircraftStatus(aircraft_UUID));
+});
+
+// -----------------------------------------------------------------------------
+// Aircraft photo
+
+// GET /api/aircraft/:aircraft_UUID/photo -> the photo (404 when the aircraft has none)
+aircraftRouter.get("/:aircraft_UUID/photo", async (req, res) => {
+    const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
+    res.json(await getAircraftPhoto(aircraft_UUID));
+});
+
+// PUT /api/aircraft/:aircraft_UUID/photo (multipart/form-data, field "photo")
+// Uploads the photo or replaces the existing one.
+aircraftRouter.put(
+    "/:aircraft_UUID/photo",
+    photo_upload.single("photo"),
+    async (req, res) => {
+        const aircraft_UUID = parseUuid(
+            req.params.aircraft_UUID,
+            "aircraft ID",
+        );
+        const photo = await saveAircraftPhoto(
+            aircraft_UUID,
+            req.file,
+            req.user!.emp_UUID,
+        );
+        await recordAuditEvent(req.user!, {
+            record_type: "Aircraft",
+            record_id: aircraft_UUID,
+            action: "UPDATE",
+            summary: `Updated photo for aircraft ${aircraft_UUID}`,
+        });
+        res.status(201).json(photo);
+    },
+);
+
+// DELETE /api/aircraft/:aircraft_UUID/photo
+aircraftRouter.delete("/:aircraft_UUID/photo", async (req, res) => {
+    const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
+    const result = await deleteAircraftPhoto(aircraft_UUID);
+    await recordAuditEvent(req.user!, {
+        record_type: "Aircraft",
+        record_id: aircraft_UUID,
+        action: "DELETE",
+        summary: `Removed photo for aircraft ${aircraft_UUID}`,
+    });
+    res.json(result);
 });
 
 // -----------------------------------------------------------------------------

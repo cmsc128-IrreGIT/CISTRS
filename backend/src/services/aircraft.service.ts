@@ -1,7 +1,10 @@
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
+import { assertImageFile } from "../lib/imageUpload.js";
 import { prisma } from "../lib/prisma.js";
+import { attachAircraftPhoto, photoUrlOf } from "./aircraft_photo.service.js";
+import { discardUploadedImage } from "../lib/imageUpload.js";
 
 // =============================================================================
 // Aircraft status service
@@ -36,6 +39,7 @@ const statusField = z
 const aircraftInclude = {
     status: true,
     type: true,
+    photo: { select: { file_path: true } },
 } satisfies Prisma.AircraftInclude;
 
 type AircraftWithRelations = Prisma.AircraftGetPayload<{
@@ -59,6 +63,7 @@ function toStatusResponse(aircraft: AircraftWithRelations) {
         // Prisma returns Decimal objects; the API sends plain numbers.
         current_hours: aircraft.current_hours.toNumber(),
         hours_updated_at: aircraft.hours_updated_at,
+        photo_url: aircraft.photo ? photoUrlOf(aircraft.photo) : null,
     };
 }
 
@@ -221,37 +226,76 @@ export const createAircraftSchema = z
     .strict();
 export type CreateAircraftInput = z.infer<typeof createAircraftSchema>;
 
-export async function createAircraft(input: CreateAircraftInput) {
-    const taken = await prisma.aircraft.findFirst({
-        where: {
-            registration: { equals: input.registration, mode: "insensitive" },
-        },
-        select: { aircraft_UUID: true },
-    });
-    if (taken) {
-        throw new HttpError(
-            409,
-            "An aircraft with this registration already exists",
-        );
+export async function createAircraft(
+    input: CreateAircraftInput,
+    photo?: Express.Multer.File,
+    uploaded_by?: string,
+) {
+    try {
+        const taken = await prisma.aircraft.findFirst({
+            where: {
+                registration: {
+                    equals: input.registration,
+                    mode: "insensitive",
+                },
+            },
+            select: { aircraft_UUID: true },
+        });
+        if (taken) {
+            throw new HttpError(
+                409,
+                "An aircraft with this registration already exists",
+            );
+        }
+
+        const type = await prisma.aircraftType.findUnique({
+            where: { aircraft_type_UUID: input.aircraft_type_UUID },
+            select: { aircraft_type_UUID: true },
+        });
+        if (!type) throw new HttpError(404, "Aircraft type not found");
+        await assertStatusExists(input.aircraft_status_UUID);
+        if (photo) assertImageFile(photo);
+
+        const created = await prisma.aircraft.create({
+            data: {
+                registration: input.registration,
+                aircraft_type_UUID: input.aircraft_type_UUID,
+                aircraft_status_UUID: input.aircraft_status_UUID,
+                ...(input.current_hours !== undefined
+                    ? { current_hours: input.current_hours }
+                    : {}),
+            },
+            include: aircraftInclude,
+        });
+
+        if (!photo) return toStatusResponse(created);
+
+        try {
+            const savedPhoto = await attachAircraftPhoto(
+                created.aircraft_UUID,
+                photo,
+                uploaded_by,
+            );
+            return toStatusResponse({
+                ...created,
+                photo: savedPhoto ? { file_path: savedPhoto.file_path } : null,
+            });
+        } catch (error) {
+            // Keep aircraft creation atomic with its photo.
+            try {
+                await prisma.aircraft.delete({
+                    where: { aircraft_UUID: created.aircraft_UUID },
+                });
+            } catch (rollbackError) {
+                console.error(
+                    `Could not roll back aircraft ${created.aircraft_UUID} after photo upload failure`,
+                    rollbackError,
+                );
+            }
+            throw error;
+        }
+    } catch (error) {
+        discardUploadedImage(photo);
+        throw error;
     }
-
-    const type = await prisma.aircraftType.findUnique({
-        where: { aircraft_type_UUID: input.aircraft_type_UUID },
-        select: { aircraft_type_UUID: true },
-    });
-    if (!type) throw new HttpError(404, "Aircraft type not found");
-    await assertStatusExists(input.aircraft_status_UUID);
-
-    const created = await prisma.aircraft.create({
-        data: {
-            registration: input.registration,
-            aircraft_type_UUID: input.aircraft_type_UUID,
-            aircraft_status_UUID: input.aircraft_status_UUID,
-            ...(input.current_hours !== undefined
-                ? { current_hours: input.current_hours }
-                : {}),
-        },
-        include: aircraftInclude,
-    });
-    return toStatusResponse(created);
 }

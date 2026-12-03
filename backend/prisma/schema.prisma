@@ -14,6 +14,7 @@ model Part {
   unit_of_measure     String
   min_stock_level     Int                @default(0)
   description         String?
+  photo_path          String?
   decommissioned_at   DateTime?          @db.Timestamptz(6)
   decommissioned_by   String?            @db.Uuid
   decommission_reason String?
@@ -494,10 +495,27 @@ model Aircraft {
   cpcp_tasks           CpcpTask[]
   flight_sectors       FlightSector[]
   fuel_transactions    FuelTransaction[]
+  photo                AircraftPhoto?
 
   @@index([aircraft_status_UUID])
   @@index([aircraft_type_UUID])
   @@map("aircraft")
+}
+
+// One photo per aircraft. file_path stores the API URL of the stored image.
+model AircraftPhoto {
+  photo_UUID    String   @id @default(uuid()) @db.Uuid
+  aircraft_UUID String   @unique @db.Uuid
+  file_path     String
+  mime_type     String
+  original_name String
+  size_bytes    Int
+  uploaded_by   String?  @db.Uuid
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  aircraft      Aircraft @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Cascade)
+
+  @@map("aircraft_photo")
 }
 
 model AdRecord {

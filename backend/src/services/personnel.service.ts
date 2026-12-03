@@ -1,6 +1,13 @@
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
+import {
+    assertImageFile,
+    deleteImage,
+    discardUploadedImage,
+    getImageUrl,
+    imageFilenameFromUrl,
+} from "../lib/imageUpload.js";
 import { prisma } from "../lib/prisma.js";
 import {
     dateField,
@@ -87,8 +94,12 @@ const day = (value: Date) => value.toISOString().slice(0, 10);
 
 function toEmployeeResponse(employee: EmployeeWithRelations) {
     const { personnel_category, ...rest } = employee;
+    const photo_filename = imageFilenameFromUrl("profile", employee.photo);
     return {
         ...rest,
+        photo: photo_filename
+            ? getImageUrl("profile", photo_filename)
+            : employee.photo,
         // DATE columns are sent as "YYYY-MM-DD", the same format they are accepted in.
         date_of_birth: day(employee.date_of_birth),
         date_hired: day(employee.date_hired),
@@ -296,39 +307,48 @@ export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 export async function createEmployee(
     input: CreateEmployeeInput,
     actor_emp_UUID: string,
+    photo?: Express.Multer.File,
 ) {
-    throwIfIssues(dateIssues(input.date_of_birth, input.date_hired));
+    let persisted = false;
+    try {
+        if (photo) assertImageFile(photo);
+        throwIfIssues(dateIssues(input.date_of_birth, input.date_hired));
 
-    await assertNoDuplicate(input);
-    await assertReferences(input);
+        await assertNoDuplicate(input);
+        await assertReferences(input);
 
-    const created = await prisma.employee.create({
-        data: {
-            emp_number: input.emp_number,
-            f_name: input.f_name,
-            m_name: input.m_name ?? null,
-            l_name: input.l_name,
-            suffix: input.suffix ?? null,
-            date_of_birth: toDbDate(input.date_of_birth),
-            sex: input.sex,
-            blood_type: input.blood_type ?? null,
-            photo: input.photo ?? null,
-            date_hired: toDbDate(input.date_hired),
-            department: input.department,
-            record_status: input.record_status,
-            supervisor_emp_UUID: input.supervisor_emp_UUID ?? null,
-            base_UUID: input.base_UUID,
-            emp_status_UUID: input.emp_status_UUID,
-            position_UUID: input.position_UUID,
-            personnel_category_UUID: input.personnel_category_UUID,
-            created_by: actor_emp_UUID,
-            updated_by: actor_emp_UUID,
-        },
-        select: { emp_UUID: true },
-    });
+        const created = await prisma.employee.create({
+            data: {
+                emp_number: input.emp_number,
+                f_name: input.f_name,
+                m_name: input.m_name ?? null,
+                l_name: input.l_name,
+                suffix: input.suffix ?? null,
+                date_of_birth: toDbDate(input.date_of_birth),
+                sex: input.sex,
+                blood_type: input.blood_type ?? null,
+                photo: photo?.filename ?? input.photo ?? null,
+                date_hired: toDbDate(input.date_hired),
+                department: input.department,
+                record_status: input.record_status,
+                supervisor_emp_UUID: input.supervisor_emp_UUID ?? null,
+                base_UUID: input.base_UUID,
+                emp_status_UUID: input.emp_status_UUID,
+                position_UUID: input.position_UUID,
+                personnel_category_UUID: input.personnel_category_UUID,
+                created_by: actor_emp_UUID,
+                updated_by: actor_emp_UUID,
+            },
+            select: { emp_UUID: true },
+        });
+        persisted = true;
 
-    // Same response shape as GET.
-    return toEmployeeResponse(await findEmployeeOr404(created.emp_UUID));
+        // Same response shape as GET.
+        return toEmployeeResponse(await findEmployeeOr404(created.emp_UUID));
+    } catch (error) {
+        if (!persisted) discardUploadedImage(photo);
+        throw error;
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -467,76 +487,134 @@ export async function updateEmployee(
     emp_UUID: string,
     input: UpdateEmployeeInput,
     actor_emp_UUID: string,
+    photo?: Express.Multer.File,
 ) {
-    const existing = await findEmployeeOr404(emp_UUID);
+    let persisted = false;
+    try {
+        if (photo) assertImageFile(photo);
+        const existing = await findEmployeeOr404(emp_UUID);
 
-    // The current values in the same form the API accepts them in.
-    const current: Record<string, unknown> = {
-        ...existing,
-        date_of_birth: day(existing.date_of_birth),
-        date_hired: day(existing.date_hired),
-    };
+        // The current values in the same form the API accepts them in.
+        const current: Record<string, unknown> = {
+            ...existing,
+            date_of_birth: day(existing.date_of_birth),
+            date_hired: day(existing.date_hired),
+        };
 
-    // Only fields that were sent AND differ from what is stored.
-    const changes: UpdateEmployeeInput = {};
-    for (const key of Object.keys(input) as (keyof UpdateEmployeeInput)[]) {
-        if (input[key] !== undefined && input[key] !== current[key]) {
-            Object.assign(changes, { [key]: input[key] });
+        // Only fields that were sent AND differ from what is stored.
+        const changes: UpdateEmployeeInput = {};
+        for (const key of Object.keys(input) as (keyof UpdateEmployeeInput)[]) {
+            if (input[key] !== undefined && input[key] !== current[key]) {
+                Object.assign(changes, { [key]: input[key] });
+            }
         }
+        if (photo) changes.photo = photo.filename;
+
+        // Nothing to change: leave the record, and its audit columns, untouched.
+        if (Object.keys(changes).length === 0) {
+            return toEmployeeResponse(existing);
+        }
+
+        // The final dates (changed or not) must still make sense together.
+        throwIfIssues(
+            dateIssues(
+                changes.date_of_birth ?? day(existing.date_of_birth),
+                changes.date_hired ?? day(existing.date_hired),
+            ),
+        );
+
+        // Deactivating yourself would lock you out of the system.
+        if (
+            changes.record_status === "Inactive" &&
+            emp_UUID === actor_emp_UUID
+        ) {
+            throw new HttpError(400, "You cannot deactivate your own record");
+        }
+
+        // Duplicate checks run on the final name and birth date when any of them changes.
+        const identityChanged =
+            changes.f_name !== undefined ||
+            changes.l_name !== undefined ||
+            changes.date_of_birth !== undefined;
+        await assertNoDuplicate(
+            {
+                emp_number: changes.emp_number,
+                ...(identityChanged
+                    ? {
+                          f_name: changes.f_name ?? existing.f_name,
+                          l_name: changes.l_name ?? existing.l_name,
+                          date_of_birth:
+                              changes.date_of_birth ??
+                              day(existing.date_of_birth),
+                      }
+                    : {}),
+            },
+            emp_UUID,
+        );
+
+        await assertReferences(changes, emp_UUID);
+
+        const data: Prisma.EmployeeUncheckedUpdateInput = {
+            ...changes,
+            updated_by: actor_emp_UUID,
+        };
+        for (const key of DATE_KEYS) {
+            const value = changes[key];
+            if (value !== undefined) data[key] = toDbDate(value);
+        }
+
+        await prisma.employee.update({ where: { emp_UUID }, data });
+        persisted = true;
+
+        return toEmployeeResponse(await findEmployeeOr404(emp_UUID));
+    } catch (error) {
+        if (!persisted) discardUploadedImage(photo);
+        throw error;
+    }
+}
+
+export async function saveEmployeePhoto(
+    emp_UUID: string,
+    photo: Express.Multer.File | undefined,
+) {
+    let previous_filename: string | null;
+    try {
+        assertImageFile(photo);
+        const existing = await prisma.employee.findUnique({
+            where: { emp_UUID },
+            select: { photo: true },
+        });
+        if (!existing) throw new HttpError(404, "Employee not found");
+
+        await prisma.employee.update({
+            where: { emp_UUID },
+            data: { photo: photo.filename },
+        });
+        previous_filename = imageFilenameFromUrl("profile", existing.photo);
+    } catch (error) {
+        discardUploadedImage(photo);
+        throw error;
     }
 
-    // Nothing to change: leave the record, and its audit columns, untouched.
-    if (Object.keys(changes).length === 0) {
-        return toEmployeeResponse(existing);
-    }
+    if (previous_filename) deleteImage("profile", previous_filename);
+    return getEmployee(emp_UUID);
+}
 
-    // The final dates (changed or not) must still make sense together.
-    throwIfIssues(
-        dateIssues(
-            changes.date_of_birth ?? day(existing.date_of_birth),
-            changes.date_hired ?? day(existing.date_hired),
-        ),
-    );
+export async function deleteEmployeePhoto(emp_UUID: string) {
+    const existing = await prisma.employee.findUnique({
+        where: { emp_UUID },
+        select: { photo: true },
+    });
+    if (!existing) throw new HttpError(404, "Employee not found");
+    if (!existing.photo) throw new HttpError(404, "No photo for this employee");
 
-    // Deactivating yourself would lock you out of the system.
-    if (changes.record_status === "Inactive" && emp_UUID === actor_emp_UUID) {
-        throw new HttpError(400, "You cannot deactivate your own record");
-    }
-
-    // Duplicate checks run on the final name and birth date when any of them changes.
-    const identityChanged =
-        changes.f_name !== undefined ||
-        changes.l_name !== undefined ||
-        changes.date_of_birth !== undefined;
-    await assertNoDuplicate(
-        {
-            emp_number: changes.emp_number,
-            ...(identityChanged
-                ? {
-                      f_name: changes.f_name ?? existing.f_name,
-                      l_name: changes.l_name ?? existing.l_name,
-                      date_of_birth:
-                          changes.date_of_birth ?? day(existing.date_of_birth),
-                  }
-                : {}),
-        },
-        emp_UUID,
-    );
-
-    await assertReferences(changes, emp_UUID);
-
-    const data: Prisma.EmployeeUncheckedUpdateInput = {
-        ...changes,
-        updated_by: actor_emp_UUID,
-    };
-    for (const key of DATE_KEYS) {
-        const value = changes[key];
-        if (value !== undefined) data[key] = toDbDate(value);
-    }
-
-    await prisma.employee.update({ where: { emp_UUID }, data });
-
-    return toEmployeeResponse(await findEmployeeOr404(emp_UUID));
+    await prisma.employee.update({
+        where: { emp_UUID },
+        data: { photo: null },
+    });
+    const filename = imageFilenameFromUrl("profile", existing.photo);
+    if (filename) deleteImage("profile", filename);
+    return { deleted: true };
 }
 
 // -----------------------------------------------------------------------------

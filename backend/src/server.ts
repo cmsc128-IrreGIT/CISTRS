@@ -10,14 +10,14 @@ import { errorHandler } from "./middleware/errorHandler.js";
 
 // routes
 import { adminRouter } from "./routes/admin.js";
-import { aircraftRouter } from "./routes/aircraft.js";
+import { aircraftPhotoFileRouter, aircraftRouter } from "./routes/aircraft.js";
 import { auditRouter } from "./routes/audit.js";
 import { authRouter } from "./routes/auth.js";
-import { inventoryRouter } from "./routes/inventory.js";
+import { inventoryRouter, partPhotoFileRouter } from "./routes/inventory.js";
 import { logbookRouter } from "./routes/logbook.js";
 import { lookupsRouter } from "./routes/lookups.js";
 import { maintenanceRouter } from "./routes/maintenance.js";
-import { personnelRouter } from "./routes/personnel.js";
+import { personnelRouter, profilePhotoFileRouter } from "./routes/personnel.js";
 import { staffDirectoryRouter } from "./routes/staff_directory.js";
 import { usersRouter } from "./routes/users.js";
 import { notificationsRouter } from "./routes/notifications.js";
@@ -39,6 +39,13 @@ app.get("/api/health", (_req, res) => {
 
 // /api/auth/login is public. /me and /logout check the token themselves.
 app.use("/api/auth", authRouter);
+
+// Aircraft photos are shown with <img>, which cannot send the Authorization
+// header. The route checks a short-lived signed token from the photo URL
+// itself, so it is mounted ahead of requireAuth.
+app.use("/api/aircraft/photos", aircraftPhotoFileRouter);
+app.use("/api/parts/photos", partPhotoFileRouter);
+app.use("/api/profile/photos", profilePhotoFileRouter);
 
 // ---------------------------------------------------------------------------
 // PROTECTED routes: everything below this line needs a valid token

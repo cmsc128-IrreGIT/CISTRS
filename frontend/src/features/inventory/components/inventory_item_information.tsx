@@ -1,20 +1,25 @@
-import { Package } from "lucide-react";
 import DetailsList from "../../../shared/components/ui/details_list";
+import InventoryItemPhotoPanel from "./inventory_item_photo_panel";
 import type { InventoryItem } from "../types/inventory_types";
 import { format_inventory_expiry } from "../utils/inventory_dates";
 
 export default function InventoryItemInformation({
     item,
+    can_manage,
+    on_photo_saved,
 }: {
     item: InventoryItem;
+    can_manage: boolean;
+    on_photo_saved: () => void;
 }) {
     return (
         <div className="grid gap-5 lg:grid-cols-[minmax(9rem,1fr)_3fr]">
             <div className="space-y-3">
-                <div className="flex aspect-square max-w-48 flex-col items-center justify-center gap-2 rounded-lg bg-slate-100 p-4 text-sm text-slate-600">
-                    <Package size={28} aria-hidden="true" />
-                    <p>No item photo</p>
-                </div>
+                <InventoryItemPhotoPanel
+                    item={item}
+                    can_manage={can_manage}
+                    on_saved={on_photo_saved}
+                />
                 <p className="text-sm text-slate-500">Description</p>
                 <p className="break-words text-sm text-slate-800">
                     {item.description?.trim() || "No description recorded"}

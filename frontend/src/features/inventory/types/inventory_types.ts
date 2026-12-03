@@ -13,6 +13,7 @@ export type InventoryItem = {
     part_UUID: string;
     part_number: string;
     part_name: string;
+    photo_url: string | null;
     category?: string | null;
     expiry_date?: string | null;
     unit_of_measure: string;

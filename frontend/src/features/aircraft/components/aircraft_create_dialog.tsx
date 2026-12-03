@@ -2,6 +2,8 @@ import { useRef, useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import FormField from "../../../shared/components/forms/form_field";
+import ImagePicker from "../../../shared/components/forms/image_picker";
+import { image_type_error } from "../../../shared/config/image_types";
 import Button from "../../../shared/components/ui/button";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import {
@@ -17,6 +19,7 @@ const fields = [
     "aircraft_type_UUID",
     "aircraft_status_UUID",
     "current_hours",
+    "photo",
 ] as const;
 type FieldErrors = Partial<Record<(typeof fields)[number], string>>;
 const input_style = `${INVENTORY_FORM_INPUT} aria-invalid:focus-visible:outline-red-500`;
@@ -35,6 +38,7 @@ export default function AircraftCreateDialog({
     const [saving, set_saving] = useState(false);
     const [error, set_error] = useState("");
     const [field_errors, set_field_errors] = useState<FieldErrors>({});
+    const [photo, set_photo] = useState<File | null>(null);
     const [draft, set_draft, { clear }] = usePersistedForm(
         "aircraft:create",
         {
@@ -102,6 +106,10 @@ export default function AircraftCreateDialog({
             next_errors.current_hours =
                 "Enter hours with at most two decimal places.";
         }
+        if (photo) {
+            const photo_error = image_type_error(photo);
+            if (photo_error) next_errors.photo = photo_error;
+        }
         set_field_errors(next_errors);
         set_error("");
         const first_error = fields.find((field) => next_errors[field]);
@@ -119,8 +127,10 @@ export default function AircraftCreateDialog({
                 aircraft_type_UUID,
                 aircraft_status_UUID,
                 ...(hours !== "" ? { current_hours: amount } : {}),
+                photo,
             });
             clear();
+            set_photo(null);
             toast.success("Aircraft added", { position: "bottom-right" });
             on_close();
             void navigate(`/aircraft/${encodeURIComponent(aircraft.id)}`);
@@ -138,6 +148,7 @@ export default function AircraftCreateDialog({
 
     function discard() {
         clear();
+        set_photo(null);
         on_close();
     }
 
@@ -293,6 +304,44 @@ export default function AircraftCreateDialog({
                                 />
                             )}
                         </FormField>
+                        <div className="sm:col-span-2">
+                            <FormField
+                                label="Aircraft photo"
+                                hint="Optional. JPG, PNG, WEBP, or GIF, up to 5 MB."
+                                error={field_errors.photo}
+                            >
+                                {(props) => (
+                                    <ImagePicker
+                                        {...props}
+                                        name="photo"
+                                        file={photo}
+                                        on_select={(file) => {
+                                            if (file) {
+                                                const photo_error =
+                                                    image_type_error(file);
+                                                if (photo_error) {
+                                                    set_field_errors(
+                                                        (current) => ({
+                                                            ...current,
+                                                            photo: photo_error,
+                                                        }),
+                                                    );
+                                                    return;
+                                                }
+                                            }
+                                            set_photo(file);
+                                            if (field_errors.photo) {
+                                                set_field_errors((current) => ({
+                                                    ...current,
+                                                    photo: undefined,
+                                                }));
+                                            }
+                                        }}
+                                        on_clear={() => set_photo(null)}
+                                    />
+                                )}
+                            </FormField>
+                        </div>
                     </fieldset>
                 </div>
                 <div className="flex justify-end gap-2 border-t border-slate-200 p-4 sm:px-5">
