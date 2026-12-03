@@ -31,6 +31,52 @@ export const createUserSchema = z.object({
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
+export const updateUserSchema = z
+    .object({
+        username: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .min(3)
+            .max(50)
+            .regex(/^[a-z0-9._-]+$/)
+            .optional(),
+        account_status: z.enum(["Active", "Inactive", "Locked"]).optional(),
+        position_UUID: z
+            .string()
+            .uuid("position_UUID must be a valid UUID")
+            .optional(),
+        feature_UUIDs: z
+            .array(z.string().uuid("Each feature_UUID must be a valid UUID"))
+            .optional(),
+    })
+    .refine(
+        (input) =>
+            input.username !== undefined ||
+            input.account_status !== undefined ||
+            input.position_UUID !== undefined ||
+            input.feature_UUIDs !== undefined,
+        { message: "At least one account field must be provided" },
+    );
+
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+
+export const changePositionSchema = z.object({
+    position_UUID: z.string().uuid("position_UUID must be a valid UUID"),
+});
+
+export type ChangePositionInput = z.infer<typeof changePositionSchema>;
+
+export const changePositionFeaturesSchema = z.object({
+    feature_UUIDs: z.array(
+        z.string().uuid("Each feature_UUID must be a valid UUID"),
+    ),
+});
+
+export type ChangePositionFeaturesInput = z.infer<
+    typeof changePositionFeaturesSchema
+>;
+
 // Create an account for an existing employee.
 export async function createUserAccount(input: CreateUserInput) {
     // 1. The employee must exist, be active, and not have an account yet.
@@ -99,6 +145,17 @@ export async function createUserAccount(input: CreateUserInput) {
                         select: {
                             position_UUID: true,
                             position_name: true,
+                            features: {
+                                where: { feature: { is_active: true } },
+                                select: {
+                                    feature: {
+                                        select: {
+                                            feature_UUID: true,
+                                            feature_name: true,
+                                        },
+                                    },
+                                },
+                            },
                         },
                     },
                 },
@@ -157,6 +214,17 @@ const accountSummary = {
                 select: {
                     position_UUID: true,
                     position_name: true,
+                    features: {
+                        where: { feature: { is_active: true } },
+                        select: {
+                            feature: {
+                                select: {
+                                    feature_UUID: true,
+                                    feature_name: true,
+                                },
+                            },
+                        },
+                    },
                 },
             },
         },
@@ -169,5 +237,194 @@ export async function listUsers() {
     return prisma.userAccount.findMany({
         orderBy: { username: "asc" },
         select: accountSummary,
+    });
+}
+
+export async function updateUserAccount(
+    account_UUID: string,
+    input: UpdateUserInput,
+) {
+    const account = await prisma.userAccount.findUnique({
+        where: { account_UUID },
+        select: {
+            account_UUID: true,
+            emp_UUID: true,
+            employee: { select: { position_UUID: true } },
+        },
+    });
+    if (!account) throw new HttpError(404, "User account not found");
+
+    if (input.username) {
+        const usernameTaken = await prisma.userAccount.findFirst({
+            where: {
+                username: input.username,
+                NOT: { account_UUID },
+            },
+            select: { account_UUID: true },
+        });
+        if (usernameTaken)
+            throw new HttpError(409, "Username is already taken");
+    }
+
+    if (input.position_UUID) {
+        await changeEmployeePosition(account_UUID, {
+            position_UUID: input.position_UUID,
+        });
+    }
+
+    const targetPositionUUID =
+        input.position_UUID ?? account.employee.position_UUID;
+    if (input.feature_UUIDs) {
+        await replacePositionFeatures(targetPositionUUID, {
+            feature_UUIDs: input.feature_UUIDs,
+        });
+    }
+
+    if (input.username !== undefined || input.account_status !== undefined) {
+        return prisma.userAccount.update({
+            where: { account_UUID },
+            data: {
+                ...(input.username !== undefined
+                    ? { username: input.username }
+                    : {}),
+                ...(input.account_status !== undefined
+                    ? { account_status: input.account_status }
+                    : {}),
+            },
+            select: accountSummary,
+        });
+    }
+
+    return prisma.userAccount.findUnique({
+        where: { account_UUID },
+        select: accountSummary,
+    });
+}
+
+export async function deactivateUserAccount(account_UUID: string) {
+    return updateUserAccount(account_UUID, { account_status: "Inactive" });
+}
+
+export async function changeEmployeePosition(
+    account_UUID: string,
+    input: ChangePositionInput,
+) {
+    const account = await prisma.userAccount.findUnique({
+        where: { account_UUID },
+        select: { emp_UUID: true },
+    });
+    if (!account) throw new HttpError(404, "User account not found");
+
+    const position = await prisma.position.findUnique({
+        where: { position_UUID: input.position_UUID },
+        select: { position_UUID: true, is_active: true },
+    });
+    if (!position) throw new HttpError(404, "Position not found");
+    if (!position.is_active) {
+        throw new HttpError(400, "Cannot assign an inactive position");
+    }
+
+    await prisma.employee.update({
+        where: { emp_UUID: account.emp_UUID },
+        data: { position_UUID: position.position_UUID },
+    });
+
+    return prisma.userAccount.findUnique({
+        where: { account_UUID },
+        select: accountSummary,
+    });
+}
+
+export async function listAccountManagementAccess() {
+    const [positions, features] = await Promise.all([
+        prisma.position.findMany({
+            where: { is_active: true },
+            orderBy: { position_name: "asc" },
+            select: {
+                position_UUID: true,
+                position_name: true,
+                features: {
+                    select: {
+                        feature_UUID: true,
+                    },
+                },
+            },
+        }),
+        prisma.systemFeature.findMany({
+            where: { is_active: true },
+            orderBy: { feature_name: "asc" },
+            select: {
+                feature_UUID: true,
+                feature_name: true,
+                description: true,
+            },
+        }),
+    ]);
+
+    return { positions, features };
+}
+
+export async function replacePositionFeatures(
+    position_UUID: string,
+    input: ChangePositionFeaturesInput,
+) {
+    const position = await prisma.position.findUnique({
+        where: { position_UUID },
+        select: { position_UUID: true, is_active: true },
+    });
+    if (!position) throw new HttpError(404, "Position not found");
+    if (!position.is_active) {
+        throw new HttpError(
+            400,
+            "Cannot change features for an inactive position",
+        );
+    }
+
+    const uniqueFeatureUUIDs = [...new Set(input.feature_UUIDs)];
+    if (uniqueFeatureUUIDs.length === 0) {
+        throw new HttpError(400, "A position must have at least one feature");
+    }
+
+    const features = await prisma.systemFeature.findMany({
+        where: {
+            feature_UUID: { in: uniqueFeatureUUIDs },
+            is_active: true,
+        },
+        select: { feature_UUID: true },
+    });
+    if (features.length !== uniqueFeatureUUIDs.length) {
+        throw new HttpError(400, "One or more feature permissions are invalid");
+    }
+
+    await prisma.$transaction([
+        prisma.positionFeatureAccess.deleteMany({
+            where: { position_UUID },
+        }),
+        prisma.positionFeatureAccess.createMany({
+            data: uniqueFeatureUUIDs.map((feature_UUID) => ({
+                position_UUID,
+                feature_UUID,
+            })),
+        }),
+    ]);
+
+    return prisma.position.findUnique({
+        where: { position_UUID },
+        select: {
+            position_UUID: true,
+            position_name: true,
+            features: {
+                where: { feature: { is_active: true } },
+                select: {
+                    feature: {
+                        select: {
+                            feature_UUID: true,
+                            feature_name: true,
+                            description: true,
+                        },
+                    },
+                },
+            },
+        },
     });
 }
