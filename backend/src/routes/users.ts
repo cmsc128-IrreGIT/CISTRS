@@ -81,27 +81,34 @@ usersRouter.patch("/:account_UUID", async (req, res, next) => {
             });
             return;
         }
-        const account = await updateUserAccount(req.params.account_UUID, input);
-        if (
-            input.username !== undefined ||
-            input.account_status !== undefined
-        ) {
+        const result = await updateUserAccount(
+            req.params.account_UUID,
+            input,
+        );
+        const { account, changes } = result;
+        if (changes.username || changes.account_status) {
+            const statusChanged = changes.account_status;
             await recordAuditEvent(req.user!, {
                 record_type: "UserAccount",
                 record_id: req.params.account_UUID,
                 action:
-                    input.account_status === "Inactive"
+                    statusChanged && input.account_status === "Inactive"
                         ? "DEACTIVATE"
-                        : input.account_status === "Active"
+                        : statusChanged && input.account_status === "Active"
                           ? "REACTIVATE"
                           : "UPDATE",
                 summary:
-                    input.account_status === "Inactive"
+                    statusChanged && input.account_status === "Inactive"
                         ? `Deactivated user account ${account.username}`
-                        : `Updated user account ${account.username}`,
+                        : statusChanged && input.account_status === "Active"
+                          ? `Reactivated user account ${account.username}`
+                          : statusChanged &&
+                              input.account_status === "Locked"
+                            ? `Locked user account ${account.username}`
+                            : `Updated user account ${account.username}`,
             });
         }
-        if (input.position_UUID !== undefined) {
+        if (changes.position) {
             await recordAuditEvent(req.user!, {
                 record_type: "Employee",
                 record_id: account.employee.emp_UUID,
@@ -109,7 +116,7 @@ usersRouter.patch("/:account_UUID", async (req, res, next) => {
                 summary: `Changed position for ${account.username}`,
             });
         }
-        if (input.feature_UUIDs !== undefined) {
+        if (changes.feature_access) {
             await recordAuditEvent(req.user!, {
                 record_type: "PositionFeatureAccess",
                 record_id: account.employee.position.position_UUID,
@@ -140,20 +147,30 @@ usersRouter.patch("/:account_UUID/status", async (req, res, next) => {
             });
             return;
         }
-        const account = await updateUserAccount(req.params.account_UUID, input);
-        await recordAuditEvent(req.user!, {
-            record_type: "UserAccount",
-            record_id: req.params.account_UUID,
-            action:
-                input.account_status === "Inactive"
-                    ? "DEACTIVATE"
-                    : "REACTIVATE",
-            summary:
-                input.account_status === "Inactive"
-                    ? `Deactivated user account ${account.username}`
-                    : `Updated account status for ${account.username}`,
-        });
-        res.json(account);
+        const result = await updateUserAccount(
+            req.params.account_UUID,
+            input,
+        );
+        if (result.changes.account_status) {
+            const status = input.account_status;
+            await recordAuditEvent(req.user!, {
+                record_type: "UserAccount",
+                record_id: req.params.account_UUID,
+                action:
+                    status === "Inactive"
+                        ? "DEACTIVATE"
+                        : status === "Active"
+                          ? "REACTIVATE"
+                          : "UPDATE",
+                summary:
+                    status === "Inactive"
+                        ? `Deactivated user account ${result.account.username}`
+                        : status === "Active"
+                          ? `Reactivated user account ${result.account.username}`
+                          : `Locked user account ${result.account.username}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -168,14 +185,16 @@ usersRouter.patch("/:account_UUID/deactivate", async (req, res, next) => {
             });
             return;
         }
-        const account = await deactivateUserAccount(req.params.account_UUID);
-        await recordAuditEvent(req.user!, {
-            record_type: "UserAccount",
-            record_id: req.params.account_UUID,
-            action: "DEACTIVATE",
-            summary: `Deactivated user account ${account.username}`,
-        });
-        res.json(account);
+        const result = await deactivateUserAccount(req.params.account_UUID);
+        if (result.changes.account_status) {
+            await recordAuditEvent(req.user!, {
+                record_type: "UserAccount",
+                record_id: req.params.account_UUID,
+                action: "DEACTIVATE",
+                summary: `Deactivated user account ${result.account.username}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -186,17 +205,19 @@ usersRouter.patch("/:account_UUID/deactivate", async (req, res, next) => {
 usersRouter.patch("/:account_UUID/position", async (req, res, next) => {
     try {
         const input = parseOrThrow(changePositionSchema, req.body);
-        const account = await changeEmployeePosition(
+        const result = await changeEmployeePosition(
             req.params.account_UUID,
             input,
         );
-        await recordAuditEvent(req.user!, {
-            record_type: "Employee",
-            record_id: account.employee.emp_UUID,
-            action: "UPDATE",
-            summary: `Changed position for user account ${account.username}`,
-        });
-        res.json(account);
+        if (result.changed) {
+            await recordAuditEvent(req.user!, {
+                record_type: "Employee",
+                record_id: result.account.employee.emp_UUID,
+                action: "UPDATE",
+                summary: `Changed position for user account ${result.account.username}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -207,16 +228,18 @@ usersRouter.patch("/:account_UUID/position", async (req, res, next) => {
 usersRouter.patch("/:account_UUID/features", async (req, res, next) => {
     try {
         const input = parseOrThrow(changePositionFeaturesSchema, req.body);
-        const account = await updateUserAccount(req.params.account_UUID, {
+        const result = await updateUserAccount(req.params.account_UUID, {
             feature_UUIDs: input.feature_UUIDs,
         });
-        await recordAuditEvent(req.user!, {
-            record_type: "PositionFeatureAccess",
-            record_id: account.employee.position.position_UUID,
-            action: "UPDATE",
-            summary: `Updated feature permissions for position ${account.employee.position.position_name}`,
-        });
-        res.json(account);
+        if (result.changes.feature_access) {
+            await recordAuditEvent(req.user!, {
+                record_type: "PositionFeatureAccess",
+                record_id: result.account.employee.position.position_UUID,
+                action: "UPDATE",
+                summary: `Updated feature permissions for position ${result.account.employee.position.position_name}`,
+            });
+        }
+        res.json(result.account);
     } catch (error) {
         next(error);
     }
@@ -230,17 +253,19 @@ usersRouter.put(
     async (req, res, next) => {
         try {
             const input = parseOrThrow(changePositionFeaturesSchema, req.body);
-            const position = await replacePositionFeatures(
+            const result = await replacePositionFeatures(
                 req.params.position_UUID,
                 input,
             );
-            await recordAuditEvent(req.user!, {
-                record_type: "PositionFeatureAccess",
-                record_id: req.params.position_UUID,
-                action: "UPDATE",
-                summary: `Updated feature permissions for position ${position.position_name}`,
-            });
-            res.json(position);
+            if (result.changed) {
+                await recordAuditEvent(req.user!, {
+                    record_type: "PositionFeatureAccess",
+                    record_id: req.params.position_UUID,
+                    action: "UPDATE",
+                    summary: `Updated feature permissions for position ${result.position.position_name}`,
+                });
+            }
+            res.json(result.position);
         } catch (error) {
             next(error);
         }
@@ -253,17 +278,19 @@ usersRouter.patch(
     async (req, res, next) => {
         try {
             const input = parseOrThrow(changePositionFeaturesSchema, req.body);
-            const position = await replacePositionFeatures(
+            const result = await replacePositionFeatures(
                 req.params.position_UUID,
                 input,
             );
-            await recordAuditEvent(req.user!, {
-                record_type: "PositionFeatureAccess",
-                record_id: req.params.position_UUID,
-                action: "UPDATE",
-                summary: `Updated feature permissions for position ${position.position_name}`,
-            });
-            res.json(position);
+            if (result.changed) {
+                await recordAuditEvent(req.user!, {
+                    record_type: "PositionFeatureAccess",
+                    record_id: req.params.position_UUID,
+                    action: "UPDATE",
+                    summary: `Updated feature permissions for position ${result.position.position_name}`,
+                });
+            }
+            res.json(result.position);
         } catch (error) {
             next(error);
         }

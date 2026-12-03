@@ -18,6 +18,10 @@ const timestamp_format = new Intl.DateTimeFormat("en", {
     timeStyle: "short",
 });
 
+function format_record_type(record_type: string) {
+    return record_type.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+}
+
 export default function AuditHistoryPage() {
     const [page, set_page] = useState(1);
     const [page_size, set_page_size] = useState(page_size_default);
@@ -154,11 +158,9 @@ export default function AuditHistoryPage() {
                                     id: "record",
                                     header: "Affected record",
                                     render: (row) => (
-                                        <span className="break-all">
-                                            <strong>{row.record_type}</strong>
-                                            <br />
-                                            <code>{row.record_id}</code>
-                                        </span>
+                                        <strong>
+                                            {format_record_type(row.record_type)}
+                                        </strong>
                                     ),
                                 },
                                 {

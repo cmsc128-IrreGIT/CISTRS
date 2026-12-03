@@ -15,10 +15,10 @@ const event_page = {
     records: [
         {
             audit_UUID: "audit-1",
-            record_type: "Aircraft",
-            record_id: "aircraft-1",
-            action: "STATUS_CHANGE",
-            summary: "Updated aircraft status",
+            record_type: "PositionFeatureAccess",
+            record_id: "83000000-0000-4000-8000-000000000002",
+            action: "UPDATE",
+            summary: "Updated feature permissions for position Accountable Manager",
             actor_emp_UUID: "employee-1",
             actor_account_UUID: "account-1",
             actor_username: "admin",
@@ -47,18 +47,24 @@ describe("audit history", () => {
         render_page();
 
         expect(
-            await screen.findByText("Updated aircraft status"),
+            await screen.findByText(
+                "Updated feature permissions for position Accountable Manager",
+            ),
         ).toBeInTheDocument();
         expect(screen.getByText("System Admin")).toBeInTheDocument();
-        expect(screen.getByText("STATUS_CHANGE")).toBeInTheDocument();
+        expect(screen.getByText("UPDATE")).toBeInTheDocument();
+        expect(screen.getByText("Position Feature Access")).toBeInTheDocument();
+        expect(
+            screen.queryByText("83000000-0000-4000-8000-000000000002"),
+        ).not.toBeInTheDocument();
 
         fireEvent.change(screen.getByRole("searchbox"), {
-            target: { value: "aircraft" },
+            target: { value: "position" },
         });
 
         await waitFor(() => {
             expect(list_audit_events_mock).toHaveBeenLastCalledWith(
-                { q: "aircraft", limit: 5, offset: 0 },
+                { q: "position", limit: 5, offset: 0 },
                 expect.any(AbortSignal),
             );
         });
