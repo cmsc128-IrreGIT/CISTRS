@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { aircraftDocumentsRouter } from "./aircraft_documents.js";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
 import { createImageFileRouter, imageUpload } from "../lib/imageUpload.js";
 import { recordAuditEvent } from "../services/audit.service.js";
@@ -19,6 +20,8 @@ import {
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Aircraft).
 export const aircraftRouter = Router();
+
+aircraftRouter.use(aircraftDocumentsRouter);
 
 // Mounted in server.ts BEFORE requireAuth (see the comment there).
 export const aircraftPhotoFileRouter = createImageFileRouter("aircraft");
