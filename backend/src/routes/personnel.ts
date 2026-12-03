@@ -1,4 +1,9 @@
 import { Router } from "express";
+import {
+    createImageFileRouter,
+    discardUploadedImage,
+    imageUpload,
+} from "../lib/imageUpload.js";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
 import { upload } from "../lib/upload.js";
 import { recordAuditEvent } from "../services/audit.service.js";
@@ -8,6 +13,7 @@ import {
     createLicense,
     createLicenseSchema,
     deleteLicense,
+    deleteEmployeePhoto,
     getEmployee,
     getLicense,
     listEmployees,
@@ -16,6 +22,9 @@ import {
     listLicenses,
     updateEmployee,
     updateEmployeeSchema,
+    saveEmployeePhoto,
+    type CreateEmployeeInput,
+    type UpdateEmployeeInput,
     updateLicense,
     updateLicenseSchema,
     type UpdateLicenseInput,
@@ -51,6 +60,23 @@ import {
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Personnel).
 export const personnelRouter = Router();
+export const profilePhotoFileRouter = createImageFileRouter("profile");
+const profile_photo_upload = imageUpload("profile");
+
+function normalizeEmployeeBody(body: unknown) {
+    if (!body || typeof body !== "object") return body;
+    const values = { ...(body as Record<string, unknown>) };
+    for (const field of [
+        "m_name",
+        "suffix",
+        "blood_type",
+        "photo",
+        "supervisor_emp_UUID",
+    ]) {
+        if (values[field] === "") values[field] = null;
+    }
+    return values;
+}
 
 // -----------------------------------------------------------------------------
 // BE-26: create
@@ -59,18 +85,37 @@ export const personnelRouter = Router();
 // body: { emp_number, f_name, l_name, date_of_birth, sex, date_hired, department,
 //         base_UUID, emp_status_UUID, position_UUID, personnel_category_UUID,
 //         m_name?, suffix?, blood_type?, photo?, record_status?, supervisor_emp_UUID? }
+// Also accepts multipart/form-data with the same fields and an optional image
+// in the "photo" field.
 // Pilots are employees whose personnel_category is "Pilot".
-personnelRouter.post("/employees", async (req, res) => {
-    const input = parseOrThrow(createEmployeeSchema, req.body);
-    const employee = await createEmployee(input, req.user!.emp_UUID);
-    await recordAuditEvent(req.user!, {
-        record_type: "Employee",
-        record_id: employee.emp_UUID,
-        action: "CREATE",
-        summary: `Created employee record ${employee.emp_number}`,
-    });
-    res.status(201).json(employee);
-});
+personnelRouter.post(
+    "/employees",
+    profile_photo_upload.single("photo"),
+    async (req, res) => {
+        let input: CreateEmployeeInput;
+        try {
+            input = parseOrThrow(
+                createEmployeeSchema,
+                normalizeEmployeeBody(req.body),
+            );
+        } catch (error) {
+            discardUploadedImage(req.file);
+            throw error;
+        }
+        const employee = await createEmployee(
+            input,
+            req.user!.emp_UUID,
+            req.file,
+        );
+        await recordAuditEvent(req.user!, {
+            record_type: "Employee",
+            record_id: employee.emp_UUID,
+            action: "CREATE",
+            summary: `Created employee record ${employee.emp_number}`,
+        });
+        res.status(201).json(employee);
+    },
+);
 
 // -----------------------------------------------------------------------------
 // BE-27: retrieve
@@ -97,25 +142,86 @@ personnelRouter.get("/employees/:emp_UUID", async (req, res) => {
 // PATCH /api/personnel/employees/:emp_UUID
 // body: any subset of the create fields (null clears m_name, suffix, blood_type,
 //       photo and supervisor_emp_UUID)
-personnelRouter.patch("/employees/:emp_UUID", async (req, res) => {
+// Also accepts multipart/form-data with an image in the "photo" field.
+personnelRouter.patch(
+    "/employees/:emp_UUID",
+    profile_photo_upload.single("photo"),
+    async (req, res) => {
+        let emp_UUID: string;
+        let input: UpdateEmployeeInput;
+        try {
+            emp_UUID = parseUuid(req.params.emp_UUID, "employee ID");
+            const normalized_body = normalizeEmployeeBody(req.body);
+            if (
+                req.file &&
+                normalized_body &&
+                typeof normalized_body === "object" &&
+                Object.keys(normalized_body).length === 0
+            ) {
+                (normalized_body as Record<string, unknown>).photo =
+                    req.file.filename;
+            }
+            input = parseOrThrow(updateEmployeeSchema, normalized_body);
+        } catch (error) {
+            discardUploadedImage(req.file);
+            throw error;
+        }
+        const employee = await updateEmployee(
+            emp_UUID,
+            input,
+            req.user!.emp_UUID,
+            req.file,
+        );
+        await recordAuditEvent(req.user!, {
+            record_type: "Employee",
+            record_id: emp_UUID,
+            action:
+                input.record_status === "Inactive"
+                    ? "DEACTIVATE"
+                    : input.record_status === "Active"
+                      ? "REACTIVATE"
+                      : "UPDATE",
+            summary:
+                input.record_status === "Inactive"
+                    ? `Deactivated employee record ${employee.emp_number}`
+                    : `Updated employee record ${employee.emp_number}`,
+        });
+        res.json(employee);
+    },
+);
+
+personnelRouter.put(
+    "/employees/:emp_UUID/photo",
+    profile_photo_upload.single("photo"),
+    async (req, res) => {
+        let emp_UUID: string;
+        try {
+            emp_UUID = parseUuid(req.params.emp_UUID, "employee ID");
+        } catch (error) {
+            discardUploadedImage(req.file);
+            throw error;
+        }
+        const employee = await saveEmployeePhoto(emp_UUID, req.file);
+        await recordAuditEvent(req.user!, {
+            record_type: "Employee",
+            record_id: emp_UUID,
+            action: "UPDATE",
+            summary: `Updated profile photo for employee ${employee.emp_number}`,
+        });
+        res.json(employee);
+    },
+);
+
+personnelRouter.delete("/employees/:emp_UUID/photo", async (req, res) => {
     const emp_UUID = parseUuid(req.params.emp_UUID, "employee ID");
-    const input = parseOrThrow(updateEmployeeSchema, req.body);
-    const employee = await updateEmployee(emp_UUID, input, req.user!.emp_UUID);
+    const result = await deleteEmployeePhoto(emp_UUID);
     await recordAuditEvent(req.user!, {
         record_type: "Employee",
         record_id: emp_UUID,
-        action:
-            input.record_status === "Inactive"
-                ? "DEACTIVATE"
-                : input.record_status === "Active"
-                  ? "REACTIVATE"
-                  : "UPDATE",
-        summary:
-            input.record_status === "Inactive"
-                ? `Deactivated employee record ${employee.emp_number}`
-                : `Updated employee record ${employee.emp_number}`,
+        action: "DELETE",
+        summary: `Removed profile photo for employee ${emp_UUID}`,
     });
-    res.json(employee);
+    res.json(result);
 });
 
 // -----------------------------------------------------------------------------
