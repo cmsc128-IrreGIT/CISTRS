@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from "express";
+import multer from "multer";
 import { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
 
@@ -9,6 +10,18 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
             message: error.message,
             ...(error.details ? { details: error.details } : {}),
         });
+        return;
+    }
+
+    // Upload problems from multer (size limit, unexpected field, ...).
+    if (error instanceof multer.MulterError) {
+        const message =
+            error.code === "LIMIT_FILE_SIZE"
+                ? "The file is too large. Choose a smaller file."
+                : error.code === "LIMIT_UNEXPECTED_FILE"
+                  ? "Unexpected file field. Upload the image in the expected field."
+                  : "The file could not be uploaded.";
+        res.status(400).json({ message });
         return;
     }
 

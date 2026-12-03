@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { imageUpload } from "../lib/imageUpload.js";
 import { parseOrThrow } from "../lib/validate.js";
 import { recordAuditEvent } from "../services/audit.service.js";
 import {
@@ -26,20 +27,48 @@ import {
 // through GET /api/lookups, GET /api/lookups/aircraft and GET /api/inventory/locations.
 export const adminRouter = Router();
 
+const aircraft_photo_upload = imageUpload("aircraft");
+
+// multipart/form-data sends every field as a string, so convert the numeric
+// aircraft field back to a number before validation. JSON bodies are untouched.
+function normalizeAircraftBody(body: unknown) {
+    if (!body || typeof body !== "object") return body;
+    const values = { ...(body as Record<string, unknown>) };
+    if (typeof values.current_hours === "string") {
+        const raw = values.current_hours.trim();
+        if (raw === "") delete values.current_hours;
+        else values.current_hours = Number(raw);
+    }
+    return values;
+}
+
 // POST /api/admin/aircraft
 // body: { registration, aircraft_type_UUID, aircraft_status_UUID, current_hours? }
+// Also accepts multipart/form-data with the same fields plus an optional
+// "photo" image, so the Add Aircraft form can upload the photo in one request.
 // -> the aircraft status object (same shape as GET /api/aircraft)
-adminRouter.post("/aircraft", async (req, res) => {
-    const input = parseOrThrow(createAircraftSchema, req.body);
-    const aircraft = await createAircraft(input);
-    await recordAuditEvent(req.user!, {
-        record_type: "Aircraft",
-        record_id: aircraft.aircraft_UUID,
-        action: "CREATE",
-        summary: `Created aircraft ${aircraft.registration}`,
-    });
-    res.status(201).json(aircraft);
-});
+adminRouter.post(
+    "/aircraft",
+    aircraft_photo_upload.single("photo"),
+    async (req, res) => {
+        const input = parseOrThrow(
+            createAircraftSchema,
+            normalizeAircraftBody(req.body),
+        );
+        const aircraft = await createAircraft(
+            input,
+            req.file,
+            req.user!.emp_UUID,
+        );
+        await recordAuditEvent(req.user!, {
+            record_type: "Aircraft",
+            record_id: aircraft.aircraft_UUID,
+            action: "CREATE",
+            summary: `Created aircraft ${aircraft.registration}`,
+        });
+        res.status(201).json(aircraft);
+    },
+);
 
 // POST /api/admin/flight-statuses   body: { status_name, description? }
 adminRouter.post("/flight-statuses", async (req, res) => {
