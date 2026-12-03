@@ -24,9 +24,12 @@ import { listLocations } from "../services/inventory/locations.service.js";
 import {
     createPart,
     createPartSchema,
+    decommissionPart,
+    decommissionPartSchema,
     getPart,
     listParts,
     listPartsQuerySchema,
+    reactivatePart,
     updatePart,
     updatePartSchema,
 } from "../services/inventory/parts.service.js";
@@ -38,6 +41,26 @@ import {
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Inventory).
 export const inventoryRouter = Router();
+
+function requireInventoryManager(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+) {
+    const position = req.user?.position.position_name ?? "";
+    const administrator =
+        /\b(admin|administrator|accountable manager|president|ceo)\b/i.test(
+            position,
+        );
+    const mechanic = /\b(mechanic|maintenance)\b/i.test(position);
+    if (mechanic && !administrator) {
+        res.status(403).json({
+            message: "You do not have permission to manage inventory",
+        });
+        return;
+    }
+    next();
+}
 
 // -----------------------------------------------------------------------------
 // Locations (picker data for initial_stock, set stock, assign / return)
@@ -102,6 +125,25 @@ inventoryRouter.patch("/parts/:part_UUID", async (req, res) => {
     });
     res.json(part);
 });
+
+inventoryRouter.post(
+    "/parts/:part_UUID/decommission",
+    requireInventoryManager,
+    async (req, res) => {
+        const part_UUID = parseUuid(req.params.part_UUID, "part ID");
+        const { reason } = parseOrThrow(decommissionPartSchema, req.body);
+        res.json(await decommissionPart(part_UUID, req.user!, reason));
+    },
+);
+
+inventoryRouter.post(
+    "/parts/:part_UUID/reactivate",
+    requireInventoryManager,
+    async (req, res) => {
+        const part_UUID = parseUuid(req.params.part_UUID, "part ID");
+        res.json(await reactivatePart(part_UUID, req.user!));
+    },
+);
 
 // -----------------------------------------------------------------------------
 // BE-06: quantity and availability

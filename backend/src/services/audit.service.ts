@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
 import { prisma } from "../lib/prisma.js";
 import type { AuthUser } from "../middleware/auth.js";
@@ -42,8 +43,9 @@ export type AuditQuery = z.infer<typeof auditQuerySchema>;
 export async function recordAuditEvent(
     actor: AuditActor,
     event: AuditEventInput,
+    db: Pick<Prisma.TransactionClient, "auditEvent"> = prisma,
 ) {
-    return prisma.auditEvent.create({
+    return db.auditEvent.create({
         data: {
             ...event,
             actor_emp_UUID: actor.emp_UUID,

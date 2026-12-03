@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
-import { locationAvailability, partAvailability } from "./shared.js";
+import { recordAuditEvent, type AuditActor } from "../audit.service.js";
+import { lockPart, locationAvailability, partAvailability } from "./shared.js";
 
 // =============================================================================
 // Inventory parts service
@@ -67,6 +68,8 @@ function toPartResponse(part: PartWithRelations) {
         unit_of_measure: part.unit_of_measure,
         min_stock_level: part.min_stock_level,
         description: part.description,
+        decommissioned_at: part.decommissioned_at,
+        decommission_reason: part.decommission_reason,
         total_quantity,
         is_low_stock: total_quantity < part.min_stock_level,
         availability: partAvailability(total_quantity, part.min_stock_level),
@@ -242,4 +245,101 @@ export async function updatePart(part_UUID: string, input: UpdatePartInput) {
 
     // Return the same shape as retrieval.
     return getPart(part_UUID);
+}
+
+export const decommissionPartSchema = z
+    .object({
+        reason: z
+            .string()
+            .trim()
+            .min(1, "A decommission reason is required")
+            .max(500, "Reason must be at most 500 characters"),
+    })
+    .strict();
+export type DecommissionPartInput = z.infer<typeof decommissionPartSchema>;
+
+export async function decommissionPart(
+    part_UUID: string,
+    actor: AuditActor,
+    reason: string,
+) {
+    return prisma.$transaction(async (tx) => {
+        const part = await lockPart(tx, part_UUID);
+        if (part.decommissioned_at) {
+            throw new HttpError(409, "Part is already decommissioned");
+        }
+
+        const now = new Date();
+        const result = await tx.part.updateMany({
+            where: { part_UUID, decommissioned_at: null },
+            data: {
+                decommissioned_at: now,
+                decommissioned_by: actor.emp_UUID,
+                decommission_reason: reason,
+            },
+        });
+        if (result.count !== 1) {
+            throw new HttpError(409, "Part lifecycle changed. Please retry.");
+        }
+
+        await recordAuditEvent(
+            actor,
+            {
+                record_type: "Part",
+                record_id: part_UUID,
+                action: "DEACTIVATE",
+                summary: `Decommissioned inventory part ${part.part_number}: ${reason}`,
+            },
+            tx,
+        );
+
+        const updated = await tx.part.findUnique({
+            where: { part_UUID },
+            include: partInclude,
+        });
+        if (!updated) throw new HttpError(404, "Part not found");
+        return toPartResponse(updated);
+    });
+}
+
+export async function reactivatePart(
+    part_UUID: string,
+    actor: AuditActor,
+) {
+    return prisma.$transaction(async (tx) => {
+        const part = await lockPart(tx, part_UUID);
+        if (!part.decommissioned_at) {
+            throw new HttpError(409, "Part is already active");
+        }
+
+        const result = await tx.part.updateMany({
+            where: { part_UUID, decommissioned_at: { not: null } },
+            data: {
+                decommissioned_at: null,
+                decommissioned_by: null,
+                decommission_reason: null,
+            },
+        });
+        if (result.count !== 1) {
+            throw new HttpError(409, "Part lifecycle changed. Please retry.");
+        }
+
+        await recordAuditEvent(
+            actor,
+            {
+                record_type: "Part",
+                record_id: part_UUID,
+                action: "REACTIVATE",
+                summary: `Reactivated inventory part ${part.part_number}`,
+            },
+            tx,
+        );
+
+        const updated = await tx.part.findUnique({
+            where: { part_UUID },
+            include: partInclude,
+        });
+        if (!updated) throw new HttpError(404, "Part not found");
+        return toPartResponse(updated);
+    });
 }
