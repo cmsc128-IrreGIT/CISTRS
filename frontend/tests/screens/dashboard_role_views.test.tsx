@@ -10,6 +10,13 @@ import {
     get_inventory,
     get_inventory_history,
 } from "../../src/features/inventory/services/inventory_services";
+import { aircraft_document_service } from "../../src/features/aircraft/services/aircraft_document_service";
+vi.mock(
+    "../../src/features/aircraft/services/aircraft_document_service",
+    () => ({
+        aircraft_document_service: { recent: vi.fn().mockResolvedValue([]) },
+    }),
+);
 const state = vi.hoisted(() => ({
     position: "Test position",
     features: [
@@ -425,4 +432,114 @@ it("links the dashboard to Restock Requests and counts only open restock preview
     expect(
         screen.getByText("1 open restock request in this session."),
     ).toBeInTheDocument();
+});
+
+it("shows aircraft document activity to the accountable manager without inventory access", async () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Aircraft", "Availability", "Notifications"];
+    const common = {
+        document_UUID: "document-1",
+        aircraft_UUID: "aircraft-1",
+        registration: "RP-C200B",
+        actor_username: "adrian.reyes",
+        actor_name: "Adrian Reyes",
+    };
+    vi.mocked(aircraft_document_service.recent).mockResolvedValueOnce([
+        {
+            ...common,
+            audit_UUID: "audit-1",
+            action: "CREATE",
+            changed_at: "2026-12-04T01:00:00Z",
+        },
+        {
+            ...common,
+            audit_UUID: "audit-3",
+            action: "DELETE",
+            changed_at: "2026-12-04T03:00:00Z",
+        },
+        {
+            ...common,
+            audit_UUID: "audit-2",
+            action: "UPDATE",
+            changed_at: "2026-12-04T02:00:00Z",
+        },
+    ]);
+    show();
+    const table = within(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    );
+    const removed = await table.findByRole("link", {
+        name: "Aircraft document removed",
+    });
+    expect(removed).toHaveAttribute(
+        "href",
+        "/aircraft/aircraft-1?tab=documents",
+    );
+    expect(
+        table.getByRole("link", { name: "Aircraft document updated" }),
+    ).toHaveAttribute("href", "/aircraft/aircraft-1?tab=documents");
+    expect(
+        table.getByRole("link", { name: "Aircraft document uploaded" }),
+    ).toHaveAttribute("href", "/aircraft/aircraft-1?tab=documents");
+    expect(table.getAllByRole("link").map((link) => link.textContent)).toEqual([
+        "Aircraft document removed",
+        "Aircraft document updated",
+        "Aircraft document uploaded",
+    ]);
+    const row = within(
+        table.getByRole("row", { name: /Aircraft document removed/ }),
+    );
+    expect(row.getByText("RP-C200B")).toBeInTheDocument();
+    expect(row.getByText("Adrian Reyes")).toBeInTheDocument();
+    expect(get_inventory).not.toHaveBeenCalled();
+});
+
+it("does not request aircraft document activity without Aircraft access", () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Availability"];
+    show();
+    expect(aircraft_document_service.recent).not.toHaveBeenCalled();
+});
+
+it("can retry failed aircraft document activity independently", async () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Aircraft", "Availability"];
+    vi.mocked(aircraft_document_service.recent)
+        .mockRejectedValueOnce(new Error("Network failure"))
+        .mockResolvedValueOnce([
+            {
+                audit_UUID: "audit-retry",
+                document_UUID: "document-1",
+                aircraft_UUID: "aircraft-1",
+                registration: "RP-C200B",
+                action: "CREATE",
+                actor_username: "adrian.reyes",
+                actor_name: "Adrian Reyes",
+                changed_at: "2026-12-04T01:00:00Z",
+            },
+        ]);
+    show();
+    const retry = await screen.findByRole("button", {
+        name: "Retry document activity",
+    });
+    expect(
+        screen.getByRole("heading", { name: "Recent activity" }),
+    ).toBeInTheDocument();
+
+    expect(
+        screen.getByText("No recent activity recorded."),
+    ).toBeInTheDocument();
+
+    await userEvent.setup().click(retry);
+
+    expect(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    ).toBeInTheDocument();
+    expect(
+        await screen.findByRole("link", { name: "Aircraft document uploaded" }),
+    ).toBeInTheDocument();
+    expect(
+        screen.queryByRole("button", { name: "Retry document activity" }),
+    ).not.toBeInTheDocument();
+    expect(aircraft_document_service.recent).toHaveBeenCalledTimes(2);
 });
