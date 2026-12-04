@@ -14,6 +14,9 @@ import { entry_date } from "../utils/logbook_entries";
 type PreparedExport = Awaited<
     ReturnType<typeof logbook_service.prepare_export>
 >;
+type FieldName = "aircraft" | "from" | "to";
+type FieldErrors = Partial<Record<FieldName, string>>;
+const date_order_error = "End date must be on or after the start date.";
 
 type ExportState =
     | { stage: "criteria" | "preparing" | "empty" }
@@ -65,8 +68,20 @@ export default function LogbookExportDialog({
         };
     });
     const [state, set_state] = useState<ExportState>({ stage: "criteria" });
-    const [date_error, set_date_error] = useState("");
+    const [field_errors, set_field_errors] = useState<FieldErrors>({});
     const to_date_ref = useRef<HTMLButtonElement>(null);
+
+    function change_date(name: "from" | "to", date: string) {
+        set_settings((current) => ({ ...current, [name]: date }));
+        set_field_errors((current) => ({
+            ...current,
+            [name]: undefined,
+            to:
+                name === "to" || current.to === date_order_error
+                    ? undefined
+                    : current.to,
+        }));
+    }
 
     async function prepare() {
         set_state({ stage: "preparing" });
@@ -102,12 +117,29 @@ export default function LogbookExportDialog({
 
     function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (settings.from > settings.to) {
-            set_date_error("End date must be on or after the start date.");
-            to_date_ref.current?.focus();
+        const next_errors: FieldErrors = {};
+        const today = today_local();
+        if (
+            settings.aircraft &&
+            !aircraft_options.some(
+                (row) => row.registration === settings.aircraft,
+            )
+        ) {
+            next_errors.aircraft = "Select an available aircraft.";
+        }
+        if (!settings.from || settings.from > today) {
+            next_errors.from = "Choose a start date that is today or earlier.";
+        }
+        if (!settings.to || settings.to > today) {
+            next_errors.to = "Choose an end date that is today or earlier.";
+        } else if (!next_errors.from && settings.from > settings.to) {
+            next_errors.to = date_order_error;
+        }
+        set_field_errors(next_errors);
+        if (Object.keys(next_errors).length) {
+            if (next_errors.to) to_date_ref.current?.focus();
             return;
         }
-        set_date_error("");
         void prepare();
     }
 
@@ -131,19 +163,26 @@ export default function LogbookExportDialog({
                             transactions as a CSV file.
                         </p>
                         <div className="grid gap-3 sm:grid-cols-2">
-                            <FormField label="Aircraft">
+                            <FormField
+                                label="Aircraft"
+                                error={field_errors.aircraft}
+                            >
                                 {(props) => (
                                     <select
                                         {...props}
                                         className={input_style}
                                         value={settings.aircraft}
-                                        onChange={(event) =>
+                                        onChange={(event) => {
+                                            set_field_errors((current) => ({
+                                                ...current,
+                                                aircraft: undefined,
+                                            }));
                                             set_settings({
                                                 ...settings,
                                                 aircraft:
                                                     event.currentTarget.value,
-                                            })
-                                        }
+                                            });
+                                        }}
                                     >
                                         <option value="">All aircraft</option>
                                         {aircraft_options.map(
@@ -162,7 +201,11 @@ export default function LogbookExportDialog({
                                     </select>
                                 )}
                             </FormField>
-                            <FormField label="From date" required>
+                            <FormField
+                                label="From date"
+                                required
+                                error={field_errors.from}
+                            >
                                 {(props) => (
                                     <DatePicker
                                         {...props}
@@ -171,20 +214,16 @@ export default function LogbookExportDialog({
                                         className={input_style}
                                         value={settings.from}
                                         max_date={today_local()}
-                                        on_change={(date) => {
-                                            set_date_error("");
-                                            set_settings({
-                                                ...settings,
-                                                from: date,
-                                            });
-                                        }}
+                                        on_change={(date) =>
+                                            change_date("from", date)
+                                        }
                                     />
                                 )}
                             </FormField>
                             <FormField
                                 label="To date"
                                 required
-                                error={date_error}
+                                error={field_errors.to}
                             >
                                 {(props) => (
                                     <DatePicker
@@ -195,13 +234,9 @@ export default function LogbookExportDialog({
                                         value={settings.to}
                                         max_date={today_local()}
                                         trigger_ref={to_date_ref}
-                                        on_change={(date) => {
-                                            set_date_error("");
-                                            set_settings({
-                                                ...settings,
-                                                to: date,
-                                            });
-                                        }}
+                                        on_change={(date) =>
+                                            change_date("to", date)
+                                        }
                                     />
                                 )}
                             </FormField>
