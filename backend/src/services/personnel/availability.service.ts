@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
+import { FEATURE } from "../../config/permissions.js";
+import type { AuthUser } from "../../middleware/auth.js";
 import { dateField, toDbDate, uuidField } from "../common/fields.js";
 
 // =============================================================================
@@ -50,6 +52,44 @@ export const updateAvailabilitySchema = z
 
 export type UpdateAvailabilityInput = z.infer<typeof updateAvailabilitySchema>;
 
+// Management requires an explicit administrative feature in addition to Availability.
+// An administrator-style dashboard or position name alone is not authorization.
+type AvailabilityActor = Pick<AuthUser, "emp_UUID" | "features">;
+
+function canManageAvailability(actor: AvailabilityActor) {
+    return (
+        actor.features.includes(FEATURE.Availability) &&
+        actor.features.includes(FEATURE.UserAccounts)
+    );
+}
+
+function assertCanReadAvailability(actor: AvailabilityActor) {
+    if (
+        !actor.features.includes(FEATURE.Personnel) &&
+        !actor.features.includes(FEATURE.Availability)
+    ) {
+        throw new HttpError(
+            403,
+            "You do not have permission to view availability",
+        );
+    }
+}
+
+function assertCanWriteAvailability(
+    actor: AvailabilityActor,
+    emp_UUID: string,
+) {
+    if (!actor.features.includes(FEATURE.Availability)) {
+        throw new HttpError(
+            403,
+            "You do not have permission to record availability",
+        );
+    }
+    if (actor.emp_UUID !== emp_UUID && !canManageAvailability(actor)) {
+        throw new HttpError(403, "You can only record your own availability");
+    }
+}
+
 const availabilitySelect = {
     availability_UUID: true,
     emp_UUID: true,
@@ -64,9 +104,18 @@ function toAvailabilityResponse(
     record: Prisma.EmployeeAvailabilityGetPayload<{
         select: typeof availabilitySelect;
     }>,
+    actor: AvailabilityActor,
 ) {
     return {
         ...record,
+        // Keep existing Personnel access to notes. Availability-only users see
+        // colleagues' statuses, but not their private notes.
+        notes:
+            actor.emp_UUID === record.emp_UUID ||
+            actor.features.includes(FEATURE.Personnel) ||
+            canManageAvailability(actor)
+                ? record.notes
+                : null,
         date: record.date.toISOString().slice(0, 10),
     };
 }
@@ -97,8 +146,9 @@ async function assertEmployeeExists(emp_UUID: string) {
 
 export async function createAvailability(
     input: CreateAvailabilityInput,
-    _actor_emp_UUID: string,
+    actor: AvailabilityActor,
 ) {
+    assertCanWriteAvailability(actor, input.emp_UUID);
     await assertEmployeeExists(input.emp_UUID);
 
     // Check for existing record on same date
@@ -127,7 +177,7 @@ export async function createAvailability(
         select: availabilitySelect,
     });
 
-    return toAvailabilityResponse(created);
+    return toAvailabilityResponse(created, actor);
 }
 
 // -----------------------------------------------------------------------------
@@ -144,7 +194,14 @@ export const listAvailabilityQuerySchema = z.object({
 
 export type ListAvailabilityQuery = z.infer<typeof listAvailabilityQuerySchema>;
 
-export async function listAvailability(query: ListAvailabilityQuery) {
+export async function listAvailability(
+    query: ListAvailabilityQuery,
+    actor: AvailabilityActor,
+) {
+    assertCanReadAvailability(actor);
+    if (query.from && query.to && query.from > query.to) {
+        throw new HttpError(400, "from cannot be after to");
+    }
     const where: Prisma.EmployeeAvailabilityWhereInput = {};
 
     if (query.emp_UUID) {
@@ -161,23 +218,31 @@ export async function listAvailability(query: ListAvailabilityQuery) {
         prisma.employeeAvailability.count({ where }),
         prisma.employeeAvailability.findMany({
             where,
-            orderBy: { date: "asc" },
+            orderBy: [{ date: "asc" }, { availability_UUID: "asc" }],
             select: availabilitySelect,
             skip: query.offset,
             take: query.limit,
         }),
     ]);
 
-    return { total, records: records.map(toAvailabilityResponse) };
+    return {
+        total,
+        records: records.map((record) => toAvailabilityResponse(record, actor)),
+    };
 }
 
 // -----------------------------------------------------------------------------
 // GET SINGLE
 // GET /api/personnel/availability/:availability_UUID
 
-export async function getAvailability(availability_UUID: string) {
+export async function getAvailability(
+    availability_UUID: string,
+    actor: AvailabilityActor,
+) {
+    assertCanReadAvailability(actor);
     return toAvailabilityResponse(
         await findAvailabilityOr404(availability_UUID),
+        actor,
     );
 }
 
@@ -188,18 +253,18 @@ export async function getAvailability(availability_UUID: string) {
 export async function updateAvailability(
     availability_UUID: string,
     input: UpdateAvailabilityInput,
-    _actor_emp_UUID: string,
+    actor: AvailabilityActor,
 ) {
     const existing = await findAvailabilityOr404(availability_UUID);
 
-    // If updating status, no additional validation needed
+    assertCanWriteAvailability(actor, existing.emp_UUID);
 
     const data: Prisma.EmployeeAvailabilityUncheckedUpdateInput = {
         ...input,
     };
 
     if (Object.keys(data).length === 0) {
-        return toAvailabilityResponse(existing);
+        return toAvailabilityResponse(existing, actor);
     }
 
     const updated = await prisma.employeeAvailability.update({
@@ -208,7 +273,7 @@ export async function updateAvailability(
         select: availabilitySelect,
     });
 
-    return toAvailabilityResponse(updated);
+    return toAvailabilityResponse(updated, actor);
 }
 
 // -----------------------------------------------------------------------------
@@ -217,8 +282,14 @@ export async function updateAvailability(
 
 export async function deleteAvailability(
     availability_UUID: string,
-    _actor_emp_UUID: string,
+    actor: AvailabilityActor,
 ) {
+    if (!canManageAvailability(actor)) {
+        throw new HttpError(
+            403,
+            "Only administrators can clear availability records",
+        );
+    }
     await findAvailabilityOr404(availability_UUID);
     await prisma.employeeAvailability.delete({ where: { availability_UUID } });
     return { deleted: true };
