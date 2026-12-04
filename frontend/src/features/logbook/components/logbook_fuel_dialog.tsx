@@ -1,7 +1,8 @@
-import { CalendarDays } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../../../shared/api/client";
+import DatePicker from "../../../shared/components/forms/date_picker";
+import { today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import FormDialog from "../../../shared/components/ui/form_dialog";
@@ -10,10 +11,14 @@ import type { PersonnelEmployeeResponse } from "../../personnel/types/personnel_
 import { logbook_service } from "../services/logbook_service";
 import type {
     LogbookEmployee,
+    LogbookFuelDraft,
     LogbookFuelInput,
     LogbookFuelTransaction,
 } from "../types/logbook_types";
 import { employee_name } from "../utils/logbook_entries";
+
+type FieldName = keyof LogbookFuelDraft;
+type FieldErrors = Partial<Record<FieldName, string>>;
 
 export default function LogbookFuelDialog({
     sector_UUID,
@@ -32,6 +37,7 @@ export default function LogbookFuelDialog({
     const [loading, set_loading] = useState(true);
     const [saving, set_saving] = useState(false);
     const [error, set_error] = useState("");
+    const [field_errors, set_field_errors] = useState<FieldErrors>({});
     const [values, set_values] = useState({
         issued_to: transaction?.issued_to.emp_UUID ?? "",
         transaction_date: transaction?.transaction_date ?? flight_date,
@@ -79,9 +85,33 @@ export default function LogbookFuelDialog({
         };
     }, [transaction]);
 
+    function change_value(name: FieldName, value: string) {
+        set_values((current) => ({ ...current, [name]: value }));
+        set_field_errors((current) => ({ ...current, [name]: undefined }));
+    }
+
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (saving) return;
         set_error("");
+        const next_errors: FieldErrors = {};
+        if (!values.issued_to) next_errors.issued_to = "Select an employee.";
+        if (
+            !values.transaction_date ||
+            values.transaction_date > today_local()
+        ) {
+            next_errors.transaction_date =
+                "Transaction date must be today or an earlier date.";
+        }
+        if (!values.transaction_type.trim()) {
+            next_errors.transaction_type = "Enter a transaction type.";
+        }
+        const quantity = event.currentTarget.elements.namedItem("quantity_gal");
+        if (quantity instanceof HTMLInputElement && !quantity.validity.valid) {
+            next_errors.quantity_gal = quantity.validationMessage;
+        }
+        set_field_errors(next_errors);
+        if (Object.keys(next_errors).length) return;
         const body: LogbookFuelInput = {
             issued_to: values.issued_to,
             transaction_date: values.transaction_date,
@@ -118,7 +148,7 @@ export default function LogbookFuelDialog({
             on_close={on_close}
             is_busy={saving}
         >
-            <form onSubmit={submit}>
+            <form onSubmit={submit} noValidate>
                 <div className="grid gap-3 p-4 sm:grid-cols-2 sm:px-5">
                     {error && (
                         <p
@@ -128,7 +158,11 @@ export default function LogbookFuelDialog({
                             {error}
                         </p>
                     )}
-                    <FormField label="Issued to" required>
+                    <FormField
+                        label="Issued to"
+                        required
+                        error={field_errors.issued_to}
+                    >
                         {(props) => (
                             <select
                                 {...props}
@@ -136,10 +170,10 @@ export default function LogbookFuelDialog({
                                 value={values.issued_to}
                                 disabled={loading || saving}
                                 onChange={(event) =>
-                                    set_values({
-                                        ...values,
-                                        issued_to: event.currentTarget.value,
-                                    })
+                                    change_value(
+                                        "issued_to",
+                                        event.currentTarget.value,
+                                    )
                                 }
                                 className={INVENTORY_FORM_INPUT}
                             >
@@ -159,33 +193,31 @@ export default function LogbookFuelDialog({
                             </select>
                         )}
                     </FormField>
-                    <FormField label="Transaction date" required>
+                    <FormField
+                        label="Transaction date"
+                        required
+                        error={field_errors.transaction_date}
+                    >
                         {(props) => (
-                            <div className="relative">
-                                <input
-                                    {...props}
-                                    type="date"
-                                    required
-                                    value={values.transaction_date}
-                                    disabled={saving}
-                                    onChange={(event) =>
-                                        set_values({
-                                            ...values,
-                                            transaction_date:
-                                                event.currentTarget.value,
-                                        })
-                                    }
-                                    className={`${INVENTORY_FORM_INPUT} pr-10`}
-                                />
-                                <CalendarDays
-                                    size={16}
-                                    aria-hidden="true"
-                                    className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-600"
-                                />
-                            </div>
+                            <DatePicker
+                                {...props}
+                                name="transaction_date"
+                                label="Transaction date"
+                                value={values.transaction_date}
+                                max_date={today_local()}
+                                disabled={saving}
+                                on_change={(date) =>
+                                    change_value("transaction_date", date)
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
                         )}
                     </FormField>
-                    <FormField label="Transaction type" required>
+                    <FormField
+                        label="Transaction type"
+                        required
+                        error={field_errors.transaction_type}
+                    >
                         {(props) => (
                             <input
                                 {...props}
@@ -194,20 +226,24 @@ export default function LogbookFuelDialog({
                                 value={values.transaction_type}
                                 disabled={saving}
                                 onChange={(event) =>
-                                    set_values({
-                                        ...values,
-                                        transaction_type:
-                                            event.currentTarget.value,
-                                    })
+                                    change_value(
+                                        "transaction_type",
+                                        event.currentTarget.value,
+                                    )
                                 }
                                 className={INVENTORY_FORM_INPUT}
                             />
                         )}
                     </FormField>
-                    <FormField label="Quantity (gal)" required>
+                    <FormField
+                        label="Quantity (gal)"
+                        required
+                        error={field_errors.quantity_gal}
+                    >
                         {(props) => (
                             <input
                                 {...props}
+                                name="quantity_gal"
                                 type="number"
                                 min="0.01"
                                 step="0.01"
@@ -215,10 +251,10 @@ export default function LogbookFuelDialog({
                                 value={values.quantity_gal}
                                 disabled={saving}
                                 onChange={(event) =>
-                                    set_values({
-                                        ...values,
-                                        quantity_gal: event.currentTarget.value,
-                                    })
+                                    change_value(
+                                        "quantity_gal",
+                                        event.currentTarget.value,
+                                    )
                                 }
                                 className={INVENTORY_FORM_INPUT}
                             />
