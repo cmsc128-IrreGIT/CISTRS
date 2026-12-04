@@ -136,6 +136,9 @@ it.each([
 it.each([
     [["Personnel", "Availability"], "/personnel"],
     [["Availability"], "/personnel"],
+    [["Personnel"], "/personnel"],
+    [["Inventory"], "/personnel"],
+    [["Dashboard"], "/personnel"],
 ] as const)(
     "keeps one Personnel sidebar entry with %j access",
     (features, href) => {
@@ -432,10 +435,16 @@ it("links the dashboard to Restock Requests and counts only open restock preview
 function availability_test_date(offset = 0) {
     const date = new Date();
     date.setDate(date.getDate() + offset);
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 10);
 }
 
-function availability_test_record(employee: string, date: string, status: "Available" | "Unavailable") {
+function availability_test_record(
+    employee: string,
+    date: string,
+    status: "Available" | "Unavailable",
+) {
     return {
         availability_UUID: `${employee}-${date}`,
         emp_UUID: employee,
@@ -455,17 +464,26 @@ it.each(["First Officer", "Accountable Manager", "Inventory Officer"])(
         const today = availability_test_date();
         const future = availability_test_date(1);
         const list = vi.spyOn(availability_service, "list").mockResolvedValue({
-            items: [availability_test_record("e", today, "Unavailable"), availability_test_record("e", future, "Available")],
+            items: [
+                availability_test_record("e", today, "Unavailable"),
+                availability_test_record("e", future, "Available"),
+            ],
             total: 2,
             page: 1,
             limit: 200,
         });
         try {
             show();
-            const card = await screen.findByRole("link", { name: /My availability.*Unavailable/ });
+            const card = await screen.findByRole("link", {
+                name: /My availability.*Unavailable/,
+            });
             expect(card).toHaveAttribute("href", "/personnel/availability");
-            expect(list).toHaveBeenCalledWith(expect.objectContaining({ emp_UUID: "e" }));
-            expect(screen.queryByRole("link", { name: /^Personnel availability/ })).not.toBeInTheDocument();
+            expect(list).toHaveBeenCalledWith(
+                expect.objectContaining({ emp_UUID: "e" }),
+            );
+            expect(
+                screen.queryByRole("link", { name: /^Personnel availability/ }),
+            ).not.toBeInTheDocument();
         } finally {
             list.mockRestore();
         }
@@ -477,17 +495,31 @@ it("shows staff availability counts for today in the administrator Overview", as
     state.features = ["Dashboard", "Availability", "User Accounts"];
     const today = availability_test_date();
     const list = vi.spyOn(availability_service, "list").mockResolvedValue({
-        items: [availability_test_record("e", today, "Available"), availability_test_record("other", today, "Unavailable"), availability_test_record("other", availability_test_date(1), "Available")],
+        items: [
+            availability_test_record("e", today, "Available"),
+            availability_test_record("other", today, "Unavailable"),
+            availability_test_record(
+                "other",
+                availability_test_date(1),
+                "Available",
+            ),
+        ],
         total: 3,
         page: 1,
         limit: 200,
     });
     try {
         show();
-        const card = await screen.findByRole("link", { name: /Personnel availability.*1 available.*1 unavailable/i });
+        const card = await screen.findByRole("link", {
+            name: /Personnel availability.*1 available.*1 unavailable/i,
+        });
         expect(card).toHaveAttribute("href", "/personnel/availability");
-        expect(list).toHaveBeenCalledWith(expect.objectContaining({ emp_UUID: undefined }));
-        expect(screen.queryByRole("link", { name: /^My availability/ })).not.toBeInTheDocument();
+        expect(list).toHaveBeenCalledWith(
+            expect.objectContaining({ emp_UUID: undefined }),
+        );
+        expect(
+            screen.queryByRole("link", { name: /^My availability/ }),
+        ).not.toBeInTheDocument();
     } finally {
         list.mockRestore();
     }
@@ -496,11 +528,17 @@ it("shows staff availability counts for today in the administrator Overview", as
 it("does not request availability for an account without either read permission", async () => {
     state.position = "Inventory Officer";
     state.features = ["Dashboard"];
-    const list = vi.spyOn(availability_service, "list").mockResolvedValue({ items: [], total: 0, page: 1, limit: 200 });
+    const list = vi
+        .spyOn(availability_service, "list")
+        .mockResolvedValue({ items: [], total: 0, page: 1, limit: 200 });
     try {
         show();
-        expect(screen.queryByRole("link", { name: /^My availability/ })).not.toBeInTheDocument();
-        expect(screen.queryByRole("link", { name: /^Personnel availability/ })).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("link", { name: /^My availability/ }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("link", { name: /^Personnel availability/ }),
+        ).not.toBeInTheDocument();
         expect(list).not.toHaveBeenCalled();
     } finally {
         list.mockRestore();

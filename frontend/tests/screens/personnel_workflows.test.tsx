@@ -62,7 +62,9 @@ function mount(
     path: string,
     account: string,
     role = "Administrator",
-    features = ["Personnel"],
+    features = role === "Administrator"
+        ? ["Personnel", "User Accounts"]
+        : ["Personnel"],
     employee_id = "staff-1",
 ) {
     type MockAvailability = {
@@ -79,6 +81,14 @@ function mount(
     const fetch_employees = vi.fn(
         async (input: RequestInfo | URL, init?: RequestInit) => {
             const url = new URL(String(input), "http://localhost");
+            if (url.pathname.endsWith("/personnel/recordable-staff"))
+                return Response.json(
+                    features.includes("User Accounts")
+                        ? employees
+                        : employees.filter(
+                              (employee) => employee.emp_UUID === employee_id,
+                          ),
+                );
             if (!url.pathname.includes("/personnel/availability"))
                 return Response.json(employees);
             const method = init?.method ?? "GET";
@@ -212,27 +222,16 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it("filters live staff and shows pilot-only Flight Hours to a read-only viewer", async () => {
-    mount("/personnel", "viewer", "Pilot");
+it("filters live staff and shows pilot-only Flight Hours to the administrator", async () => {
+    mount("/personnel", "admin-flight-hours");
     const user = userEvent.setup();
     await screen.findByRole("link", { name: "View Demo Pilot" });
-    expect(
-        screen.queryByRole("link", { name: "Add personnel" }),
-    ).not.toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Captain" })).toBeInTheDocument();
-    expect(
-        within(screen.getByLabelText("Department")).queryByRole("option", {
-            name: "Flight Operations",
-        }),
-    ).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Department"), "Pilot");
     expect(
         screen.queryByRole("link", { name: "View Demo Technician" }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "View Demo Pilot" }));
-    expect(
-        screen.queryByRole("link", { name: "Edit personnel" }),
-    ).not.toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Licenses" }));
     expect(screen.getByText("P-100")).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Flight Hours" }));
@@ -288,47 +287,59 @@ it("displays and uploads an employee profile photo for personnel managers", asyn
     );
 });
 
-it("shows staff availability in the read-only directory without an Action column", async () => {
-    const fetch_employees = mount(
-        "/personnel",
-        "inventory-staff",
-        "Inventory Officer",
-        ["Inventory"],
-    );
-    const table = within(
-        await screen.findByRole("table", { name: "Personnel directory" }),
-    );
-    expect(fetch_employees).toHaveBeenCalledWith(
-        expect.stringContaining("/personnel/directory"),
-        expect.anything(),
-    );
-    expect(fetch_employees).not.toHaveBeenCalledWith(
-        expect.stringContaining("/personnel/employees"),
-        expect.anything(),
-    );
-    expect(
-        table.getByRole("columnheader", { name: "Availability" }),
-    ).toBeInTheDocument();
-    expect(table.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
-        "Access restricted",
-    );
-    expect(fetch_employees).not.toHaveBeenCalledWith(
-        expect.stringContaining("/personnel/availability"),
-        expect.anything(),
-    );
-    expect(
-        table.queryByRole("columnheader", { name: "Action" }),
-    ).not.toBeInTheDocument();
-    expect(
-        table.queryByRole("link", { name: /View Demo/ }),
-    ).not.toBeInTheDocument();
-    expect(
-        screen.queryByRole("link", { name: "Add personnel" }),
-    ).not.toBeInTheDocument();
-    expect(
-        screen.queryByRole("link", { name: "Availability" }),
-    ).not.toBeInTheDocument();
-});
+it.each([
+    [["Inventory"]],
+    [["Availability"]],
+    [["Personnel"]],
+    [["Dashboard"]],
+    [[]],
+])(
+    "shows the read-only Directory without private details for non-admin features %j",
+    async (features) => {
+        const fetch_employees = mount(
+            "/personnel",
+            "directory-viewer",
+            "Staff",
+            features,
+            "pilot-1",
+        );
+        const table = within(
+            await screen.findByRole("table", { name: "Personnel directory" }),
+        );
+        expect(
+            table.getByRole("row", { name: /Demo Pilot/ }),
+        ).toBeInTheDocument();
+        expect(
+            table.getByRole("row", { name: /Demo Technician/ }),
+        ).toBeInTheDocument();
+        expect(
+            table.queryByRole("columnheader", { name: "Action" }),
+        ).not.toBeInTheDocument();
+        expect(
+            table.queryByRole("link", { name: /View Demo/ }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("link", { name: "Add personnel" }),
+        ).not.toBeInTheDocument();
+        expect(fetch_employees).toHaveBeenCalledWith(
+            expect.stringContaining("/personnel/directory"),
+            expect.anything(),
+        );
+        expect(fetch_employees).not.toHaveBeenCalledWith(
+            expect.stringContaining("/personnel/employees"),
+            expect.anything(),
+        );
+        if (features.includes("Availability")) {
+            expect(
+                screen.getByRole("link", { name: "Availability" }),
+            ).toBeInTheDocument();
+        } else {
+            expect(
+                screen.queryByRole("link", { name: "Availability" }),
+            ).not.toBeInTheDocument();
+        }
+    },
+);
 
 it("shows only the signed-in employee in Availability for non-admins", async () => {
     const fetch_employees = mount(
@@ -352,7 +363,7 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
         screen.getByRole("heading", { name: /My availability/ }),
     ).toBeInTheDocument();
     expect(fetch_employees).toHaveBeenCalledWith(
-        expect.stringContaining("/personnel/directory"),
+        expect.stringContaining("/personnel/recordable-staff"),
         expect.anything(),
     );
     expect(fetch_employees).not.toHaveBeenCalledWith(
@@ -648,13 +659,24 @@ it("filters personnel documents and shows the browser-session save and dismissal
     expect(fetch_employees).toHaveBeenCalledTimes(1);
 });
 
-it("keeps documents read-only for viewers without management access", async () => {
-    mount("/personnel/pilot-1/documents", "documents-viewer", "Pilot");
-    expect(await screen.findByText("Pilot license")).toBeInTheDocument();
-    expect(
-        screen.queryByRole("button", { name: "Add document" }),
-    ).not.toBeInTheDocument();
-});
+it.each([
+    "/personnel/pilot-1",
+    "/personnel/pilot-1/documents",
+    "/personnel/pilot-1/edit",
+    "/personnel/new",
+])(
+    "blocks private Personnel navigation for non-admin Personnel viewers: %s",
+    async (path) => {
+        const fetch_employees = mount(
+            path,
+            "quality-private",
+            "Quality Manager",
+            ["Personnel"],
+        );
+        expect(await screen.findByText("Access denied")).toBeInTheDocument();
+        expect(fetch_employees).not.toHaveBeenCalled();
+    },
+);
 
 it("updates the matching availability record for a different date", async () => {
     const fetch_employees = mount(

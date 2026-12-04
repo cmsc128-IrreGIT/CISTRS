@@ -210,6 +210,7 @@ async function main() {
         await call("GET", "/personnel/employees", 403, pilot);
         await call("GET", "/personnel/employees", 403, manager);
         await call("GET", "/personnel/directory", 200, pilot);
+        await call("GET", "/personnel/recordable-staff", 200, pilot);
         await call("POST", base, 403, pilot, {
             ...fields,
             emp_UUID: managerMe.emp_UUID,

@@ -1,0 +1,307 @@
+// PER-03 integration test. Run from backend: npx tsx scripts/personnel-directory-test.ts
+// Creates a uniquely named local test database, seeds it, starts an isolated API,
+// and drops only that test database after the API has stopped.
+import "dotenv/config";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { Client } from "pg";
+
+type Me = { emp_UUID: string; features: string[] };
+type Staff = {
+    emp_UUID: string;
+    emp_number: string;
+    f_name: string;
+    l_name: string;
+    position?: { position_name: string };
+};
+
+async function freePort(): Promise<number> {
+    const listener = createServer();
+    return new Promise((resolvePort, reject) => {
+        listener.once("error", reject);
+        listener.listen(0, "127.0.0.1", () => {
+            const address = listener.address();
+            if (!address || typeof address === "string") {
+                listener.close();
+                reject(new Error("Could not obtain a test port"));
+                return;
+            }
+            listener.close((error) =>
+                error ? reject(error) : resolvePort(address.port),
+            );
+        });
+    });
+}
+
+async function stopServer(server: ChildProcess) {
+    if (server.exitCode !== null || server.signalCode !== null || !server.pid)
+        return;
+    await new Promise<void>((done, reject) => {
+        server.once("exit", () => done());
+        server.once("error", reject);
+        server.kill();
+    });
+}
+
+async function main() {
+    const source = new URL(process.env.DATABASE_URL ?? "");
+    const password = process.env.SEED_DEFAULT_PASSWORD;
+    assert.ok(password, "SEED_DEFAULT_PASSWORD must be set in backend/.env");
+    assert.ok(
+        ["localhost", "127.0.0.1"].includes(source.hostname),
+        "Local PostgreSQL only",
+    );
+    assert.ok(["postgresql:", "postgres:"].includes(source.protocol));
+    const database = `cistrs_per03_test_${randomUUID().replaceAll("-", "")}`;
+    const testUrl = new URL(source);
+    testUrl.pathname = `/${database}`;
+    // Always use the public schema in the newly created database.
+    testUrl.searchParams.delete("schema");
+    const adminDb = new Client({ connectionString: source.toString() });
+    let created = false;
+    let connected = false;
+    let server: ChildProcess | undefined;
+    try {
+        await adminDb.connect();
+        connected = true;
+        // The identifier is generated internally from a UUID, not user input.
+        await adminDb.query(`CREATE DATABASE "${database}"`);
+        created = true;
+        console.log(`Created isolated database: ${database}`);
+        const port = await freePort();
+        const env = {
+            ...process.env,
+            DATABASE_URL: testUrl.toString(),
+            PORT: String(port),
+            NOTIFICATION_JOBS: "off",
+        };
+        execFileSync(
+            process.execPath,
+            [
+                resolve("node_modules/prisma/build/index.js"),
+                "migrate",
+                "deploy",
+            ],
+            { env, stdio: "inherit" },
+        );
+        execFileSync(
+            process.execPath,
+            ["--import", "tsx", "src/seeder/seed.ts"],
+            { env, stdio: "inherit" },
+        );
+        server = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
+            env,
+            stdio: "inherit",
+        });
+        const api = `http://127.0.0.1:${port}/api`;
+        let ready = false;
+        for (let i = 0; i < 80; i++) {
+            if (server.exitCode !== null || server.signalCode !== null)
+                throw new Error("Test API exited unexpectedly");
+            try {
+                const response = await fetch(`${api}/health`, {
+                    signal: AbortSignal.timeout(1000),
+                });
+                if (response.ok) {
+                    ready = true;
+                    break;
+                }
+            } catch {
+                /* Wait for the isolated API to start. */
+            }
+            await delay(250);
+        }
+        assert.ok(ready, "Test API did not start");
+        async function call<T = unknown>(
+            method: string,
+            path: string,
+            expected: number,
+            token?: string,
+            body?: unknown,
+        ): Promise<T> {
+            const response = await fetch(`${api}${path}`, {
+                method,
+                headers: {
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    ...(body !== undefined
+                        ? { "Content-Type": "application/json" }
+                        : {}),
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+                signal: AbortSignal.timeout(10000),
+            });
+            const result: unknown = await response.json();
+            assert.equal(
+                response.status,
+                expected,
+                `${method} ${path}: ${JSON.stringify(result)}`,
+            );
+            console.log(`PASS ${method} ${path} -> ${expected}`);
+            return result as T;
+        }
+        async function login(username: string) {
+            return (
+                await call<{ token: string }>(
+                    "POST",
+                    "/auth/login",
+                    200,
+                    undefined,
+                    { username, password },
+                )
+            ).token;
+        }
+        const admin = await login("adrian.reyes");
+        const manager = await login("marissa.santos");
+        const pilot = await login("angela.cruz");
+        const quality = await login("patricia.flores");
+        const inventory = await login("joshua.garcia");
+        const mechanic = await login("ramon.villanueva");
+        const pilotMe = await call<Me>("GET", "/auth/me", 200, pilot);
+        const managerMe = await call<Me>("GET", "/auth/me", 200, manager);
+        const qualityMe = await call<Me>("GET", "/auth/me", 200, quality);
+        assert.ok(qualityMe.features.includes("Personnel"));
+        assert.ok(pilotMe.features.includes("Availability"));
+        assert.ok(managerMe.features.includes("Availability"));
+        const directory = "/personnel/directory";
+        const lookup = "/personnel/staff-lookup";
+        const roster = "/personnel/recordable-staff";
+        for (const endpoint of [directory, lookup, roster]) {
+            await call("GET", endpoint, 401);
+        }
+        // All authenticated accounts may browse basic work information, but private
+        // employee profiles, documents and writes remain administrator-only.
+        for (const token of [
+            admin,
+            quality,
+            pilot,
+            manager,
+            inventory,
+            mechanic,
+        ]) {
+            const employees = await call<Staff[]>("GET", directory, 200, token);
+            assert.ok(employees.length > 1);
+            assert.ok(
+                employees.some((row) => row.emp_UUID === pilotMe.emp_UUID),
+            );
+            for (const row of employees) {
+                for (const field of [
+                    "contacts",
+                    "date_of_birth",
+                    "blood_type",
+                    "licenses",
+                    "documents",
+                    "photo",
+                ]) {
+                    assert.ok(!(field in row), `Directory leaked ${field}`);
+                }
+            }
+            await call("GET", directory + "?category=Pilot", 200, token);
+        }
+        await call("GET", "/personnel/employees", 200, admin);
+        for (const token of [quality, pilot, manager, inventory, mechanic]) {
+            await call("GET", "/personnel/employees", 403, token);
+            await call(
+                "GET",
+                `/personnel/employees/${pilotMe.emp_UUID}`,
+                403,
+                token,
+            );
+            await call(
+                "GET",
+                `/personnel/employees/${pilotMe.emp_UUID}/licenses`,
+                403,
+                token,
+            );
+            await call(
+                "GET",
+                `/personnel/documents?emp_UUID=${pilotMe.emp_UUID}`,
+                403,
+                token,
+            );
+            await call(
+                "PATCH",
+                `/personnel/employees/${pilotMe.emp_UUID}`,
+                403,
+                token,
+                { department: "Not authorized" },
+            );
+        }
+        // My Profile remains separate from the administrator-only Directory detail page.
+        await call(
+            "GET",
+            `/personnel/employees/${qualityMe.emp_UUID}`,
+            200,
+            quality,
+        ); // Logbook crew/fuel and maintenance assignment can use a minimal lookup.
+        for (const token of [admin, quality, pilot, mechanic]) {
+            const employees = await call<Staff[]>("GET", lookup, 200, token);
+            assert.ok(employees.length > 1);
+            for (const row of employees) {
+                assert.ok(
+                    row.emp_UUID && row.emp_number && row.f_name && row.l_name,
+                );
+                for (const field of [
+                    "department",
+                    "base",
+                    "contacts",
+                    "date_of_birth",
+                    "blood_type",
+                    "licenses",
+                    "documents",
+                ]) {
+                    assert.ok(!(field in row), `Lookup leaked ${field}`);
+                }
+            }
+        }
+        await call("GET", lookup, 403, inventory);
+        await call("GET", lookup, 403, manager);
+        // Availability-only employees can still record their own availability.
+        for (const [token, actor] of [
+            [pilot, pilotMe],
+            [manager, managerMe],
+        ] as const) {
+            const own = await call<Staff[]>("GET", roster, 200, token);
+            assert.deepEqual(
+                own.map((row) => row.emp_UUID),
+                [actor.emp_UUID],
+            );
+            const attemptedOverride = await call<Staff[]>(
+                "GET",
+                `${roster}?emp_UUID=${qualityMe.emp_UUID}`,
+                200,
+                token,
+            );
+            assert.deepEqual(
+                attemptedOverride.map((row) => row.emp_UUID),
+                [actor.emp_UUID],
+            );
+            await call("GET", "/personnel/availability", 200, token);
+        }
+        const all = await call<Staff[]>("GET", roster, 200, admin);
+        assert.ok(all.length > 1);
+        assert.ok(all.some((row) => row.emp_UUID === pilotMe.emp_UUID));
+        for (const token of [quality, inventory, mechanic]) {
+            await call("GET", roster, 403, token);
+        }
+        console.log("\nAll PER-03 integration checks passed.");
+    } finally {
+        try {
+            if (server) await stopServer(server);
+            if (created) {
+                await adminDb.query(`DROP DATABASE "${database}"`);
+                console.log(`Removed isolated test database: ${database}`);
+            }
+        } finally {
+            if (connected) await adminDb.end();
+        }
+    }
+}
+
+main().catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+});
