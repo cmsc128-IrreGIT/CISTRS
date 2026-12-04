@@ -92,8 +92,7 @@ export default function PersonnelPage() {
                 <PersonnelStatus
                     availability
                     status={
-                        !directory.full_access &&
-                        !directory.can_view_availability
+                        !directory.can_read_availability
                             ? "Access restricted"
                             : directory.availability_error
                               ? "Unavailable to load"

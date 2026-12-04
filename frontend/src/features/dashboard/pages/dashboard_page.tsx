@@ -71,7 +71,10 @@ export default function DashboardPage() {
         features.includes("Personnel") || can_view_availability;
     const summary = useDashboardSummary(
         uses_inventory,
-        (uses_availability || config.metrics.includes("availability")) && can_read_availability ? user?.emp_UUID : undefined,
+        (uses_availability || config.metrics.includes("availability")) &&
+            can_read_availability
+            ? user?.emp_UUID
+            : undefined,
         config.metrics.includes("staff_availability"),
     );
     const reminders = usePilotReminders(
@@ -216,6 +219,7 @@ export default function DashboardPage() {
         },
         availability: {
             label: "My availability",
+            inline_value: true,
             value: (
                 <StatusBadge
                     tone={
@@ -228,7 +232,9 @@ export default function DashboardPage() {
                 >
                     {summary.availability_state.loading
                         ? "Loading..."
-                        : summary.availability_state.error || !summary.availability_state.enabled ? "Unable to load"
+                        : summary.availability_state.error ||
+                            !summary.availability_state.enabled
+                          ? "Unable to load"
                           : availability || "Not recorded"}
                 </StatusBadge>
             ),
@@ -237,10 +243,19 @@ export default function DashboardPage() {
         },
         staff_availability: {
             label: "Personnel availability",
-            value: summary.availability_state.loading ? "Loading…" : summary.availability_state.error ? "Unable to load" : (
-                <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
-                    <span className="font-medium text-emerald-700">{summary.staff_availability_counts.available} available</span>
-                    <span className="font-medium text-red-700">{summary.staff_availability_counts.unavailable} unavailable</span>
+            value: summary.availability_state.loading ? (
+                "Loading…"
+            ) : summary.availability_state.error ? (
+                "Unable to load"
+            ) : (
+                <div className="inline-flex flex-nowrap items-center gap-2 whitespace-nowrap text-xs">
+                    <span className="font-medium text-emerald-700">
+                        {summary.staff_availability_counts.available} available
+                    </span>
+                    <span className="font-medium text-red-700">
+                        {summary.staff_availability_counts.unavailable}{" "}
+                        unavailable
+                    </span>
                 </div>
             ),
             hint: "Recorded today",

@@ -185,7 +185,7 @@ export default function LogbookForm({
 
     useEffect(() => {
         let active = true;
-        api<PersonnelEmployeeResponse[]>("/personnel/directory")
+        api<PersonnelEmployeeResponse[]>("/personnel/staff-lookup")
             .then((rows) => {
                 if (active) set_directory(rows.map(to_employee));
             })

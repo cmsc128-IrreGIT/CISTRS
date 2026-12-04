@@ -7,6 +7,7 @@ import {
     update_personnel,
     list_personnel,
     list_staff_directory,
+    list_recordable_staff,
 } from "../services/personnel_service";
 import type { PersonnelInput, PersonnelRecord } from "../types/personnel_types";
 import { latest_availability } from "../utils/personnel_records";
@@ -16,19 +17,28 @@ export function usePersonnelRecords(
     enabled = true,
     full_access = true,
     can_read_availability = full_access,
+    availability_employee_id?: string,
+    personal_roster = false,
 ) {
     const [records, set_records] = useState<PersonnelRecord[]>();
     const [error, set_error] = useState<Error>();
     const [attempt, set_attempt] = useState(0);
+    // Only the personal register uses employee-scoped availability; the Directory
+    // retains the authorized staff-wide status view from PER-02.
     const availability = useAvailability(
         enabled && can_read_availability,
         account_id,
+        availability_employee_id,
     );
 
     useEffect(() => {
         if (!enabled) return;
         const controller = new AbortController();
-        (full_access ? list_personnel : list_staff_directory)(controller.signal)
+        (full_access
+            ? list_personnel
+            : personal_roster
+              ? list_recordable_staff
+              : list_staff_directory)(controller.signal)
             .then((response) => {
                 if (!controller.signal.aborted) set_records(response);
             })
@@ -42,7 +52,7 @@ export function usePersonnelRecords(
                 }
             });
         return () => controller.abort();
-    }, [account_id, attempt, enabled, full_access]);
+    }, [account_id, attempt, enabled, full_access, personal_roster]);
 
     const rows = records ?? [];
 
@@ -104,6 +114,7 @@ export type PersonnelDirectoryContext = ReturnType<
     can_manage: boolean;
     full_access: boolean;
     can_view_availability: boolean;
+    can_read_availability: boolean;
 };
 
 export function usePersonnelDirectory() {

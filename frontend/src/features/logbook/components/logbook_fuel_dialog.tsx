@@ -42,7 +42,7 @@ export default function LogbookFuelDialog({
 
     useEffect(() => {
         let active = true;
-        api<PersonnelEmployeeResponse[]>("/personnel/directory")
+        api<PersonnelEmployeeResponse[]>("/personnel/staff-lookup")
             .then((rows) => {
                 if (!active) return;
                 const records: LogbookEmployee[] = rows.map(

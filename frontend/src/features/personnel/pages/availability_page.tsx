@@ -133,7 +133,7 @@ function AvailabilityRegister({
     // Reuse the workspace's authorized staff and availability data.
     const directory = usePersonnelDirectory();
     // The register is personal unless the account can manage availability.
-    // The shared directory still retains its authorized staff-wide data.
+    // The Directory remains shared; non-admin recording uses the personal roster.
     const personnel = directory.rows
         .filter(({ id }) => can_manage || id === employee_id)
         .map(({ id, name, position }) => ({

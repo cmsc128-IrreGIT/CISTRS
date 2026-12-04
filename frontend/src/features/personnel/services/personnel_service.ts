@@ -96,6 +96,15 @@ export async function list_staff_directory(signal?: AbortSignal) {
     return employees.map(normalize_personnel);
 }
 
+// An availability-only account needs recordable employees, not the Directory.
+export async function list_recordable_staff(signal?: AbortSignal) {
+    const employees = await api<PersonnelEmployeeResponse[]>(
+        "/personnel/recordable-staff",
+        { signal },
+    );
+    return employees.map(normalize_personnel);
+}
+
 export async function list_personnel(signal?: AbortSignal) {
     const employees = await api<PersonnelEmployeeResponse[]>(
         "/personnel/employees",

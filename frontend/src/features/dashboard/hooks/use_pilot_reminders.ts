@@ -24,15 +24,12 @@ export default function usePilotReminders(employee_id?: string) {
 
         async function load(id: string) {
             try {
-                const employees = await api<Employee[]>(
-                    "/personnel/employees",
-                    {
-                        signal: controller.signal,
-                    },
+                // The reminder belongs to the signed-in employee, not the entire staff list.
+                const employee = await api<Employee>(
+                    `/personnel/employees/${encodeURIComponent(id)}`,
+                    { signal: controller.signal },
                 );
-                const licences =
-                    employees.find((employee) => employee.emp_UUID === id)
-                        ?.licenses ?? [];
+                const licences = employee.licenses ?? [];
                 if (!controller.signal.aborted)
                     set_result({
                         employee_id: id,
