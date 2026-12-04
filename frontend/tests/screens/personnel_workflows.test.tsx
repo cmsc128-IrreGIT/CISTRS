@@ -63,16 +63,85 @@ function mount(
     account: string,
     role = "Administrator",
     features = ["Personnel"],
+    employee_id = "staff-1",
 ) {
+    type MockAvailability = {
+        availability_UUID: string;
+        emp_UUID: string;
+        date: string;
+        status: "Available" | "Unavailable";
+        notes: string | null;
+        created_at: string;
+        updated_at: string;
+    };
+    const availability: MockAvailability[] = [];
+    let next_id = 1;
     const fetch_employees = vi.fn(
-        async (_input: RequestInfo | URL, _init?: RequestInit) =>
-            Response.json(employees),
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = new URL(String(input), "http://localhost");
+            if (!url.pathname.includes("/personnel/availability"))
+                return Response.json(employees);
+            const method = init?.method ?? "GET";
+            if (method === "POST") {
+                const values = JSON.parse(String(init?.body)) as Pick<
+                    MockAvailability,
+                    "emp_UUID" | "date" | "status" | "notes"
+                >;
+                const timestamp = new Date().toISOString();
+                const saved = {
+                    ...values,
+                    availability_UUID: `availability-${next_id++}`,
+                    created_at: timestamp,
+                    updated_at: timestamp,
+                };
+                availability.push(saved);
+                return Response.json(saved, { status: 201 });
+            }
+            if (method === "PATCH" || method === "DELETE") {
+                const id = url.pathname.split("/").pop();
+                const index = availability.findIndex(
+                    (row) => row.availability_UUID === id,
+                );
+                if (index < 0)
+                    return Response.json(
+                        { message: "Record not found" },
+                        { status: 404 },
+                    );
+                if (method === "DELETE") {
+                    availability.splice(index, 1);
+                    return Response.json({ deleted: true });
+                }
+                const changes = JSON.parse(
+                    String(init?.body),
+                ) as Partial<MockAvailability>;
+                availability[index] = {
+                    ...availability[index],
+                    ...changes,
+                    updated_at: new Date().toISOString(),
+                };
+                return Response.json(availability[index]);
+            }
+            const employee = url.searchParams.get("emp_UUID");
+            const from = url.searchParams.get("from");
+            const to = url.searchParams.get("to");
+            const matched = availability.filter(
+                (row) =>
+                    (!employee || row.emp_UUID === employee) &&
+                    (!from || row.date >= from) &&
+                    (!to || row.date <= to),
+            );
+            const offset = Number(url.searchParams.get("offset") ?? 0);
+            const limit = Number(url.searchParams.get("limit") ?? 100);
+            return Response.json(matched.slice(offset, offset + limit), {
+                headers: { "X-Total-Count": String(matched.length) },
+            });
+        },
     );
     vi.stubGlobal("fetch", fetch_employees);
     const session = {
         user: {
             account_UUID: account,
-            emp_UUID: "staff-1",
+            emp_UUID: employee_id,
             username: "demo",
             roles: [role],
             features,
@@ -109,11 +178,11 @@ function mount(
                             path="/personnel/:personnel_id/documents"
                             element={<PersonnelDocumentsPage />}
                         />
+                        <Route
+                            path="/personnel/availability"
+                            element={<AvailabilityPage />}
+                        />
                     </Route>
-                    <Route
-                        path="/personnel/availability"
-                        element={<AvailabilityPage />}
-                    />
                     <Route path="/403" element={<p>Access denied</p>} />
                 </Routes>
             </AuthContext>
@@ -241,7 +310,11 @@ it("shows staff availability in the read-only directory without an Action column
         table.getByRole("columnheader", { name: "Availability" }),
     ).toBeInTheDocument();
     expect(table.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
-        "Not recorded",
+        "Access restricted",
+    );
+    expect(fetch_employees).not.toHaveBeenCalledWith(
+        expect.stringContaining("/personnel/availability"),
+        expect.anything(),
     );
     expect(
         table.queryByRole("columnheader", { name: "Action" }),
@@ -257,12 +330,13 @@ it("shows staff availability in the read-only directory without an Action column
     ).not.toBeInTheDocument();
 });
 
-it("loads real staff records for Availability-only recorders", async () => {
+it("shows only the signed-in employee in Availability for non-admins", async () => {
     const fetch_employees = mount(
         "/personnel/availability",
         "availability-recorder",
         "Records Staff",
         ["Availability"],
+        "pilot-1",
     );
     const register = within(
         await screen.findByRole("table", { name: "Personnel availability" }),
@@ -271,7 +345,11 @@ it("loads real staff records for Availability-only recorders", async () => {
         register.getByRole("row", { name: /Demo Pilot/ }),
     ).toBeInTheDocument();
     expect(
-        register.getByRole("row", { name: /Demo Technician/ }),
+        register.queryByRole("row", { name: /Demo Technician/ }),
+    ).not.toBeInTheDocument();
+    expect(register.getAllByRole("row")).toHaveLength(2);
+    expect(
+        screen.getByRole("heading", { name: /My availability/ }),
     ).toBeInTheDocument();
     expect(fetch_employees).toHaveBeenCalledWith(
         expect.stringContaining("/personnel/directory"),
@@ -287,6 +365,58 @@ it("loads real staff records for Availability-only recorders", async () => {
     expect(screen.getByRole("link", { name: "Directory" })).toHaveAttribute(
         "href",
         "/personnel",
+    );
+    const person = userEvent.setup();
+    await person.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    const dialog = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    const personnel = dialog.getByRole("combobox", { name: /Personnel/ });
+    expect(personnel).toHaveValue("pilot-1");
+    expect(personnel).toBeDisabled();
+    expect(
+        within(personnel).queryByRole("option", { name: "Demo Technician" }),
+    ).not.toBeInTheDocument();
+    expect(
+        dialog.queryByRole("option", { name: "Not recorded" }),
+    ).not.toBeInTheDocument();
+    expect(
+        register.queryByRole("columnheader", { name: "Actions" }),
+    ).not.toBeInTheDocument();
+    await person.selectOptions(
+        dialog.getByRole("combobox", { name: /Availability/ }),
+        "Unavailable",
+    );
+    await person.click(
+        dialog.getByRole("button", { name: "Save availability" }),
+    );
+    await waitFor(() =>
+        expect(
+            register.getByRole("row", { name: /Demo Pilot/ }),
+        ).toHaveTextContent("Unavailable"),
+    );
+    const create = fetch_employees.mock.calls.find(
+        ([input, init]) =>
+            String(input).includes("/personnel/availability") &&
+            init?.method === "POST",
+    );
+    expect(JSON.parse(String(create?.[1]?.body))).toMatchObject({
+        emp_UUID: "pilot-1",
+        status: "Unavailable",
+    });
+    await person.click(screen.getByRole("link", { name: "Directory" }));
+    const directory = within(
+        await screen.findByRole("table", { name: "Personnel directory" }),
+    );
+    expect(
+        directory.getByRole("row", { name: /Demo Technician/ }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+        expect(
+            directory.getByRole("row", { name: /Demo Pilot/ }),
+        ).toHaveTextContent("Unavailable"),
     );
 });
 
@@ -406,6 +536,7 @@ it("shows a saved availability record on the matching live personnel profile", a
     mount("/personnel/availability", "availability-admin", "Administrator", [
         "Personnel",
         "Availability",
+        "User Accounts",
     ]);
     const user = userEvent.setup();
     const register = within(
@@ -431,18 +562,20 @@ it("shows a saved availability record on the matching live personnel profile", a
         "Unavailable",
     );
     await user.click(dialog.getByRole("button", { name: "Save availability" }));
-    expect(
-        within(register.getByRole("row", { name: /Demo Pilot/ })).getByText(
-            "Unavailable",
-        ),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+        expect(
+            within(register.getByRole("row", { name: /Demo Pilot/ })).getByText(
+                "Unavailable",
+            ),
+        ).toBeInTheDocument(),
+    );
 
     await user.click(screen.getByRole("link", { name: "Directory" }));
     await user.click(
         await screen.findByRole("link", { name: "View Demo Pilot" }),
     );
     expect(screen.getByText("Last recorded availability")).toBeInTheDocument();
-    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(await screen.findByText("Unavailable")).toBeInTheDocument();
 });
 
 it("filters personnel documents and shows the browser-session save and dismissal states", async () => {
@@ -521,4 +654,299 @@ it("keeps documents read-only for viewers without management access", async () =
     expect(
         screen.queryByRole("button", { name: "Add document" }),
     ).not.toBeInTheDocument();
+});
+
+it("updates the matching availability record for a different date", async () => {
+    const fetch_employees = mount(
+        "/personnel/availability",
+        "availability-date-update",
+        "Accountable Manager",
+        ["Availability"],
+        "pilot-1",
+    );
+    const person = userEvent.setup();
+    await screen.findByRole("table", { name: "Personnel availability" });
+    const date = "2090-06-15";
+    await person.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    let dialog = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    expect(dialog.getByRole("combobox", { name: /Personnel/ })).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText(/Date/), {
+        target: { value: date },
+    });
+    await person.selectOptions(
+        dialog.getByRole("combobox", { name: /Availability/ }),
+        "Available",
+    );
+    await person.click(
+        dialog.getByRole("button", { name: "Save availability" }),
+    );
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("dialog", { name: "Record availability" }),
+        ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+        expect(
+            screen.getByRole("row", { name: /Demo Pilot/ }),
+        ).toHaveTextContent("Available"),
+    );
+
+    fireEvent.change(screen.getByLabelText("Date"), {
+        target: { value: "2090-06-16" },
+    });
+    expect(screen.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
+        "Not recorded",
+    );
+    await person.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    dialog = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    fireEvent.change(dialog.getByLabelText(/Date/), {
+        target: { value: date },
+    });
+    await person.selectOptions(
+        dialog.getByRole("combobox", { name: /Availability/ }),
+        "Unavailable",
+    );
+    await person.click(
+        dialog.getByRole("button", { name: "Save availability" }),
+    );
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("dialog", { name: "Record availability" }),
+        ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+        expect(
+            screen.getByRole("row", { name: /Demo Pilot/ }),
+        ).toHaveTextContent("Unavailable"),
+    );
+    const mutations = fetch_employees.mock.calls.filter(
+        ([input, init]) =>
+            String(input).includes("/personnel/availability") &&
+            ["POST", "PATCH"].includes(init?.method ?? ""),
+    );
+    expect(mutations.map(([, init]) => init?.method)).toEqual([
+        "POST",
+        "PATCH",
+    ]);
+    expect(String(mutations[1][0])).toContain(
+        "/personnel/availability/availability-1",
+    );
+    expect(JSON.parse(String(mutations[1][1]?.body))).toMatchObject({
+        status: "Unavailable",
+    });
+});
+
+it("refreshes staff availability for the administrator when the window regains focus", async () => {
+    const fetch_employees = mount(
+        "/personnel/availability",
+        "availability-observer",
+        "Administrator",
+        ["Personnel", "Availability", "User Accounts"],
+        "pilot-1",
+    );
+    await screen.findByRole("table", { name: "Personnel availability" });
+    const date = (screen.getByLabelText("Date") as HTMLInputElement).value;
+    expect(
+        screen.getByRole("row", { name: /Demo Technician/ }),
+    ).toHaveTextContent("Not recorded");
+    const original = fetch_employees.getMockImplementation()!;
+    fetch_employees.mockImplementation(async (input, init) => {
+        if (
+            String(input).includes("/personnel/availability") &&
+            (!init?.method || init.method === "GET")
+        ) {
+            return Response.json(
+                [
+                    {
+                        availability_UUID: "external-availability",
+                        emp_UUID: "tech-1",
+                        date,
+                        status: "Unavailable",
+                        notes: null,
+                        created_at: new Date().toISOString(),
+                        updated_at: new Date().toISOString(),
+                    },
+                ],
+                { headers: { "X-Total-Count": "1" } },
+            );
+        }
+        return original(input, init);
+    });
+    const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("visible");
+    try {
+        fireEvent.focus(window);
+        await waitFor(() =>
+            expect(
+                screen.getByRole("row", { name: /Demo Technician/ }),
+            ).toHaveTextContent("Unavailable"),
+        );
+    } finally {
+        visibility.mockRestore();
+    }
+});
+
+it("refreshes personal availability for a non-admin when the window regains focus", async () => {
+    const fetch_employees = mount(
+        "/personnel/availability",
+        "availability-own-observer",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    await screen.findByRole("table", { name: "Personnel availability" });
+    const date = (screen.getByLabelText("Date") as HTMLInputElement).value;
+    expect(screen.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
+        "Not recorded",
+    );
+    const original = fetch_employees.getMockImplementation()!;
+    fetch_employees.mockImplementation(async (input, init) => {
+        if (
+            String(input).includes("/personnel/availability") &&
+            (!init?.method || init.method === "GET")
+        ) {
+            return Response.json(
+                [
+                    {
+                        availability_UUID: "external-availability",
+                        emp_UUID: "pilot-1",
+                        date,
+                        status: "Unavailable",
+                        notes: null,
+                        created_at: new Date().toISOString(),
+                        updated_at: new Date().toISOString(),
+                    },
+                ],
+                { headers: { "X-Total-Count": "1" } },
+            );
+        }
+        return original(input, init);
+    });
+    const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("visible");
+    try {
+        fireEvent.focus(window);
+        await waitFor(() =>
+            expect(
+                screen.getByRole("row", { name: /Demo Pilot/ }),
+            ).toHaveTextContent("Unavailable"),
+        );
+    } finally {
+        visibility.mockRestore();
+    }
+});
+
+it("keeps the availability form open after a failed save and allows retry", async () => {
+    const fetch_employees = mount(
+        "/personnel/availability",
+        "availability-save-error",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    const person = userEvent.setup();
+    await screen.findByRole("table", { name: "Personnel availability" });
+    const original = fetch_employees.getMockImplementation()!;
+    let reject = true;
+    fetch_employees.mockImplementation(async (input, init) => {
+        if (
+            reject &&
+            String(input).includes("/personnel/availability") &&
+            init?.method === "POST"
+        ) {
+            reject = false;
+            return Response.json(
+                { message: "Unable to save availability" },
+                { status: 500 },
+            );
+        }
+        return original(input, init);
+    });
+    await person.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    const dialog = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    await person.selectOptions(
+        dialog.getByRole("combobox", { name: /Availability/ }),
+        "Unavailable",
+    );
+    await person.click(
+        dialog.getByRole("button", { name: "Save availability" }),
+    );
+    expect(
+        await screen.findByText("Unable to save availability"),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("combobox", { name: /Availability/ })).toHaveValue(
+        "Unavailable",
+    );
+    expect(screen.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
+        "Not recorded",
+    );
+    await waitFor(() =>
+        expect(
+            dialog.getByRole("button", { name: "Save availability" }),
+        ).toBeEnabled(),
+    );
+    await person.click(
+        dialog.getByRole("button", { name: "Save availability" }),
+    );
+    await waitFor(() =>
+        expect(
+            screen.getByRole("row", { name: /Demo Pilot/ }),
+        ).toHaveTextContent("Unavailable"),
+    );
+});
+
+it("shows availability retrieval errors and recovers on retry", async () => {
+    const fetch_employees = mount(
+        "/personnel/availability",
+        "availability-list-error",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    await screen.findByRole("table", { name: "Personnel availability" });
+    const original = fetch_employees.getMockImplementation()!;
+    let reject = true;
+    fetch_employees.mockImplementation(async (input, init) => {
+        if (
+            reject &&
+            String(input).includes("/personnel/availability") &&
+            (!init?.method || init.method === "GET")
+        ) {
+            reject = false;
+            return Response.json(
+                { message: "Availability unavailable" },
+                { status: 500 },
+            );
+        }
+        return original(input, init);
+    });
+    await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Refresh availability" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Failed to load availability");
+    expect(
+        screen.getByRole("button", { name: "Record availability" }),
+    ).toBeDisabled();
+    await userEvent
+        .setup()
+        .click(within(alert).getByRole("button", { name: "Retry" }));
+    await screen.findByRole("table", { name: "Personnel availability" });
+    expect(
+        screen.getByRole("button", { name: "Record availability" }),
+    ).toBeEnabled();
 });
