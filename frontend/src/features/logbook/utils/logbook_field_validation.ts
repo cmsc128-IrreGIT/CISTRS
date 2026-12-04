@@ -155,7 +155,7 @@ export function validate_fuel_fields(
         !fuel_unit
     ) {
         next_errors.fuel_unit =
-            "Enter a fuel unit when fuel quantities are recorded.";
+            "Select a fuel unit when fuel quantities are recorded.";
     }
     if (
         fuel_departure != null &&
