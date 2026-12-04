@@ -12,6 +12,8 @@ import {
 import {
     getAircraftStatus,
     listAircraftStatuses,
+    listAircraftStatusHistory,
+    listRecentAircraftStatusHistory,
     listAircraftWithStatus,
     recordAircraftStatus,
     recordAircraftStatusSchema,
@@ -52,6 +54,17 @@ aircraftRouter.get("/", async (_req, res) => {
 aircraftRouter.get("/:aircraft_UUID/status", async (req, res) => {
     const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
     res.json(await getAircraftStatus(aircraft_UUID));
+});
+
+// AIR-03: GET /api/aircraft/:aircraft_UUID/status-history
+// The existing Aircraft feature permission also protects this route.
+aircraftRouter.get("/status-history", async (_req, res) => {
+    res.json(await listRecentAircraftStatusHistory());
+});
+
+aircraftRouter.get("/:aircraft_UUID/status-history", async (req, res) => {
+    const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
+    res.json(await listAircraftStatusHistory(aircraft_UUID));
 });
 
 // -----------------------------------------------------------------------------
@@ -109,13 +122,11 @@ aircraftRouter.delete("/:aircraft_UUID/photo", async (req, res) => {
 aircraftRouter.post("/:aircraft_UUID/status", async (req, res) => {
     const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
     const input = parseOrThrow(recordAircraftStatusSchema, req.body);
-    const aircraft = await recordAircraftStatus(aircraft_UUID, input);
-    await recordAuditEvent(req.user!, {
-        record_type: "Aircraft",
-        record_id: aircraft_UUID,
-        action: "STATUS_CHANGE",
-        summary: `Recorded aircraft status and hours for ${aircraft_UUID}`,
-    });
+    const aircraft = await recordAircraftStatus(
+        aircraft_UUID,
+        input,
+        req.user!,
+    );
     res.status(201).json(aircraft);
 });
 
@@ -127,13 +138,11 @@ aircraftRouter.post("/:aircraft_UUID/status", async (req, res) => {
 aircraftRouter.patch("/:aircraft_UUID/status", async (req, res) => {
     const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
     const input = parseOrThrow(updateAircraftStatusSchema, req.body);
-    const aircraft = await updateAircraftStatus(aircraft_UUID, input);
-    await recordAuditEvent(req.user!, {
-        record_type: "Aircraft",
-        record_id: aircraft_UUID,
-        action: "STATUS_CHANGE",
-        summary: `Updated aircraft status and hours for ${aircraft_UUID}`,
-    });
+    const aircraft = await updateAircraftStatus(
+        aircraft_UUID,
+        input,
+        req.user!,
+    );
     res.json(aircraft);
 });
 

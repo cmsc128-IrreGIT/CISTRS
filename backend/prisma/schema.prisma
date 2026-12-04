@@ -496,11 +496,31 @@ model Aircraft {
   flight_sectors       FlightSector[]
   fuel_transactions    FuelTransaction[]
   photo                AircraftPhoto?
+  status_history       AircraftStatusHistory[]
   compliance_records   AircraftComplianceRecord[]
 
   @@index([aircraft_status_UUID])
   @@index([aircraft_type_UUID])
   @@map("aircraft")
+}
+
+model AircraftStatusHistory {
+  history_UUID         String   @id @default(uuid()) @db.Uuid
+  aircraft_UUID        String   @db.Uuid
+  previous_status_UUID String   @db.Uuid
+  previous_status_name String
+  new_status_UUID      String   @db.Uuid
+  new_status_name      String
+  actor_emp_UUID       String   @db.Uuid
+  actor_account_UUID   String   @db.Uuid
+  actor_username       String
+  actor_name           String
+  changed_at           DateTime @default(now()) @db.Timestamptz(6)
+
+  aircraft Aircraft @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Restrict)
+
+  @@index([aircraft_UUID, changed_at(sort: Desc), history_UUID])
+  @@map("aircraft_status_history")
 }
 
 // One photo per aircraft. file_path stores the API URL of the stored image.
