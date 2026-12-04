@@ -19,6 +19,7 @@ import { button_styles } from "../../../shared/styles/button_styles";
 import DataTable from "../../../shared/components/ui/data_table";
 import Pagination from "../../../shared/components/ui/pagination";
 import StatusBadge from "../../../shared/components/ui/status_badge";
+import useRecordHighlight from "../../../shared/hooks/use_record_highlight";
 import useTablePagination from "../../../shared/hooks/use_table_pagination";
 import { workspace_tab_style } from "../../../shared/styles/tab_styles";
 import useAircraft from "../../aircraft/hooks/use_aircraft";
@@ -58,6 +59,7 @@ export default function MaintenancePage({
     const [params, set_params] = useSearchParams();
     const { maintenance_id: route_id } = useParams();
     const navigate = useNavigate();
+    const highlight = useRecordHighlight();
     const tab = tabs.some((row) => row.id === params.get("tab"))
         ? params.get("tab")!
         : "overview";
@@ -170,9 +172,14 @@ export default function MaintenancePage({
                     : row.task_reference + " " + (row.description ?? ""),
             ].some((text) => text.toLowerCase().includes(term)),
     );
+    const target_row_index = highlight
+        ? rows.findIndex((row) => maintenance_id(row) === highlight.id)
+        : -1;
     const { visible_rows, footer } = useTablePagination(
         rows,
         JSON.stringify([tab, registration, search, status]),
+        undefined,
+        target_row_index,
     );
     function close_editor() {
         set_editor(null);
@@ -181,6 +188,9 @@ export default function MaintenancePage({
             next.delete("kind");
             void navigate(`/maintenance${next.size ? `?${next}` : ""}`, {
                 replace: true,
+                state: route_record
+                    ? { highlight_record: maintenance_id(route_record) }
+                    : undefined,
             });
         }
     }
@@ -418,108 +428,116 @@ export default function MaintenancePage({
                                 record below.
                             </p>
                         )}
-                        <DataTable
-                            inventory
-                            caption={
-                                tab === "overview"
-                                    ? "Maintenance records"
-                                    : tab === "ad-records"
-                                      ? "AD records"
-                                      : "CPCP tasks"
-                            }
-                            rows={visible_rows}
-                            get_row_key={maintenance_id}
-                            empty_title="No maintenance records found"
-                            columns={[
-                                {
-                                    id: "aircraft",
-                                    header: "Aircraft",
-                                    render: (row) => row.aircraft.registration,
-                                },
-                                {
-                                    id: "reference",
-                                    header: "Reference / subject",
-                                    render: (row) =>
-                                        "ad_UUID" in row ? (
-                                            <>
-                                                <p className="font-semibold">
-                                                    {row.faa_ad_number}
-                                                </p>
-                                                <p className="text-xs text-slate-600">
-                                                    {row.subject}
-                                                </p>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <p className="font-semibold">
-                                                    {row.task_reference}
-                                                </p>
-                                                <p className="text-xs text-slate-600">
-                                                    {row.description}
-                                                </p>
-                                            </>
-                                        ),
-                                },
-                                {
-                                    id: "date",
-                                    header: "Next due date",
-                                    render: (row) =>
-                                        ("ad_UUID" in row
-                                            ? row.next_due_date
-                                            : row.due_date) || "Not scheduled",
-                                },
-                                {
-                                    id: "hours",
-                                    header: "Due hours",
-                                    render: (row) =>
-                                        ("ad_UUID" in row
-                                            ? row.next_due_hours
-                                            : row.due_hours) ?? "Not scheduled",
-                                },
-                                {
-                                    id: "status",
-                                    header: "Due status",
-                                    render: (row) => (
-                                        <StatusBadge
-                                            tone={
-                                                row.overdue
-                                                    ? "danger"
-                                                    : row.due_status ===
-                                                        "Current"
-                                                      ? "success"
-                                                      : "neutral"
-                                            }
-                                        >
-                                            {row.due_status}
-                                        </StatusBadge>
-                                    ),
-                                },
-                                {
-                                    id: "action",
-                                    header: "Action",
-                                    render: (row) => (
-                                        <div className="flex gap-4">
-                                            <button
-                                                type="button"
-                                                className="min-h-8 font-semibold text-link"
-                                                onClick={() =>
-                                                    set_editor({
-                                                        kind:
-                                                            "ad_UUID" in row
-                                                                ? "ad"
-                                                                : "cpcp",
-                                                        record: row,
-                                                        view: true,
-                                                    })
+                        <div className="min-w-0 [&_table]:min-w-[40rem] [&_table]:table-fixed [&_td]:px-2 [&_th]:px-2 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_th:nth-child(1)]:w-[11%] [&_th:nth-child(3)]:w-[15%] [&_th:nth-child(4)]:w-[13%] [&_th:nth-child(5)]:w-[15%] [&_th:nth-child(6)]:w-[14%]">
+                            <DataTable
+                                inventory
+                                caption={
+                                    tab === "overview"
+                                        ? "Maintenance records"
+                                        : tab === "ad-records"
+                                          ? "AD records"
+                                          : "CPCP tasks"
+                                }
+                                rows={visible_rows}
+                                get_row_key={maintenance_id}
+                                highlight_row={highlight}
+                                empty_title="No maintenance records found"
+                                columns={[
+                                    {
+                                        id: "aircraft",
+                                        header: "Aircraft",
+                                        cell_class_name: "wrap-anywhere",
+                                        render: (row) =>
+                                            row.aircraft.registration,
+                                    },
+                                    {
+                                        id: "reference",
+                                        header: "Reference / subject",
+                                        cell_class_name: "wrap-anywhere",
+                                        render: (row) =>
+                                            "ad_UUID" in row ? (
+                                                <>
+                                                    <p className="font-semibold">
+                                                        {row.faa_ad_number}
+                                                    </p>
+                                                    <p className="text-xs text-slate-600">
+                                                        {row.subject}
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <p className="font-semibold">
+                                                        {row.task_reference}
+                                                    </p>
+                                                    <p className="text-xs text-slate-600">
+                                                        {row.description}
+                                                    </p>
+                                                </>
+                                            ),
+                                    },
+                                    {
+                                        id: "date",
+                                        header: "Next due date",
+                                        render: (row) =>
+                                            ("ad_UUID" in row
+                                                ? row.next_due_date
+                                                : row.due_date) ||
+                                            "Not scheduled",
+                                    },
+                                    {
+                                        id: "hours",
+                                        header: "Due hours",
+                                        render: (row) =>
+                                            ("ad_UUID" in row
+                                                ? row.next_due_hours
+                                                : row.due_hours) ??
+                                            "Not scheduled",
+                                    },
+                                    {
+                                        id: "status",
+                                        header: "Due status",
+                                        render: (row) => (
+                                            <StatusBadge
+                                                tone={
+                                                    row.overdue
+                                                        ? "danger"
+                                                        : row.due_status ===
+                                                            "Current"
+                                                          ? "success"
+                                                          : "neutral"
                                                 }
                                             >
-                                                View details
-                                            </button>
-                                        </div>
-                                    ),
-                                },
-                            ]}
-                        />
+                                                {row.due_status}
+                                            </StatusBadge>
+                                        ),
+                                    },
+                                    {
+                                        id: "action",
+                                        header: "Action",
+                                        render: (row) => (
+                                            <div className="flex gap-4">
+                                                <button
+                                                    type="button"
+                                                    className="min-h-8 font-semibold text-link"
+                                                    onClick={() =>
+                                                        set_editor({
+                                                            kind:
+                                                                "ad_UUID" in row
+                                                                    ? "ad"
+                                                                    : "cpcp",
+                                                            record: row,
+                                                            view: true,
+                                                        })
+                                                    }
+                                                >
+                                                    View details
+                                                </button>
+                                            </div>
+                                        ),
+                                    },
+                                ]}
+                            />
+                        </div>
                         <Pagination {...footer} item_label="record" />
                     </>
                 )}
