@@ -2,6 +2,8 @@ import { Router } from "express";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
 import { createImageFileRouter, imageUpload } from "../lib/imageUpload.js";
 import { recordAuditEvent } from "../services/audit.service.js";
+import { requireFeature } from "../middleware/auth.js";
+import { FEATURE } from "../config/permissions.js";
 import {
     deleteAircraftPhoto,
     getAircraftPhoto,
@@ -16,6 +18,14 @@ import {
     updateAircraftStatus,
     updateAircraftStatusSchema,
 } from "../services/aircraft.service.js";
+import {
+    listAircraftCompliance,
+    listRecentAircraftComplianceActivity,
+    createAircraftCompliance,
+    updateAircraftCompliance,
+    createComplianceSchema,
+    updateComplianceSchema,
+} from "../services/aircraft_compliance.service.js";
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Aircraft).
 export const aircraftRouter = Router();
@@ -126,3 +136,65 @@ aircraftRouter.patch("/:aircraft_UUID/status", async (req, res) => {
     });
     res.json(aircraft);
 });
+
+// -----------------------------------------------------------------------------
+// AIR-04: Aircraft compliance
+
+// GET /api/aircraft/:aircraft_UUID/compliance
+// GET /api/aircraft/compliance/activity (Aircraft access only)
+aircraftRouter.get("/compliance/activity", async (_req, res) => {
+    res.json(await listRecentAircraftComplianceActivity());
+});
+
+aircraftRouter.get("/:aircraft_UUID/compliance", async (req, res) => {
+    const aircraft_UUID = parseUuid(req.params.aircraft_UUID, "aircraft ID");
+
+    res.json(await listAircraftCompliance(aircraft_UUID));
+});
+
+// POST /api/aircraft/:aircraft_UUID/compliance
+aircraftRouter.post(
+    "/:aircraft_UUID/compliance",
+    requireFeature(FEATURE.AircraftComplianceManagement),
+    async (req, res) => {
+        const aircraft_UUID = parseUuid(
+            req.params.aircraft_UUID,
+            "aircraft ID",
+        );
+        const input = parseOrThrow(createComplianceSchema, req.body);
+
+        const record = await createAircraftCompliance(
+            aircraft_UUID,
+            input,
+            req.user!,
+        );
+
+        res.status(201).json(record);
+    },
+);
+
+// PATCH /api/aircraft/:aircraft_UUID/compliance/:compliance_UUID
+aircraftRouter.patch(
+    "/:aircraft_UUID/compliance/:compliance_UUID",
+    requireFeature(FEATURE.AircraftComplianceManagement),
+    async (req, res) => {
+        const aircraft_UUID = parseUuid(
+            req.params.aircraft_UUID,
+            "aircraft ID",
+        );
+        const compliance_UUID = parseUuid(
+            req.params.compliance_UUID,
+            "compliance record ID",
+        );
+        const input = parseOrThrow(updateComplianceSchema, req.body);
+
+        const record = await updateAircraftCompliance(
+            aircraft_UUID,
+            compliance_UUID,
+            input,
+            req.user!,
+        );
+
+        res.json(record);
+    },
+);
