@@ -36,6 +36,7 @@ import {
 } from "../config/dashboard_config";
 import useDashboardSummary from "../hooks/use_dashboard_summary";
 import useRecentComplianceActivity from "../hooks/use_recent_compliance_activity";
+import useRecentDocumentActivity from "../hooks/use_recent_document_activity";
 import usePilotReminders from "../hooks/use_pilot_reminders";
 import "../dashboard.css";
 
@@ -64,6 +65,9 @@ export default function DashboardPage() {
     const show_aircraft_activity =
         workspace === "administrator" && features.includes("Aircraft");
     const compliance_activity = useRecentComplianceActivity(
+        show_aircraft_activity ? user?.emp_UUID : undefined,
+    );
+    const document_activity = useRecentDocumentActivity(
         show_aircraft_activity ? user?.emp_UUID : undefined,
     );
     const request_previews = useInventoryRequestPreviews();
@@ -575,6 +579,24 @@ export default function DashboardPage() {
             reference: row.registration,
             processed_by: row.actor_name || row.actor_username,
         })),
+        ...document_activity.rows.map((row) => ({
+            id: `aircraft-document-${row.audit_UUID}`,
+            date: row.changed_at,
+            activity: (
+                <Link
+                    to={`/aircraft/${row.aircraft_UUID}?tab=documents`}
+                    className="text-link"
+                >
+                    {row.action === "CREATE"
+                        ? "Aircraft document uploaded"
+                        : row.action === "UPDATE"
+                          ? "Aircraft document updated"
+                          : "Aircraft document removed"}
+                </Link>
+            ),
+            reference: row.registration,
+            processed_by: row.actor_name || row.actor_username,
+        })),
     ].sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
     const activity_loading =
         config.activity === "maintenance"
@@ -644,28 +666,52 @@ export default function DashboardPage() {
                 <RecentActivityTable
                     rows={activity_rows}
                     notice={
-                        compliance_activity.loading ? (
-                            <p
-                                className="mb-2 text-sm text-slate-600"
-                                role="status"
-                            >
-                                Loading compliance activity...
-                            </p>
-                        ) : compliance_activity.error ? (
-                            <div
-                                role="alert"
-                                className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
-                            >
-                                Compliance activity could not be loaded.
-                                <button
-                                    type="button"
-                                    className="font-semibold text-link"
-                                    onClick={compliance_activity.reload}
+                        <>
+                            {compliance_activity.loading ? (
+                                <p
+                                    className="mb-2 text-sm text-slate-600"
+                                    role="status"
                                 >
-                                    Retry compliance activity
-                                </button>
-                            </div>
-                        ) : undefined
+                                    Loading compliance activity...
+                                </p>
+                            ) : compliance_activity.error ? (
+                                <div
+                                    role="alert"
+                                    className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
+                                >
+                                    Compliance activity could not be loaded.
+                                    <button
+                                        type="button"
+                                        className="font-semibold text-link"
+                                        onClick={compliance_activity.reload}
+                                    >
+                                        Retry compliance activity
+                                    </button>
+                                </div>
+                            ) : null}
+                            {document_activity.loading ? (
+                                <p
+                                    className="mb-2 text-sm text-slate-600"
+                                    role="status"
+                                >
+                                    Loading document activity...
+                                </p>
+                            ) : document_activity.error ? (
+                                <div
+                                    role="alert"
+                                    className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
+                                >
+                                    Document activity could not be loaded.
+                                    <button
+                                        type="button"
+                                        className="font-semibold text-link"
+                                        onClick={document_activity.reload}
+                                    >
+                                        Retry document activity
+                                    </button>
+                                </div>
+                            ) : null}
+                        </>
                     }
                     history_to={
                         config.activity !== "inventory" ||
