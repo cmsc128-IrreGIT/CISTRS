@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { ApiError } from "../../../shared/api/client";
+import DatePicker from "../../../shared/components/forms/date_picker";
+import { today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import DetailsList from "../../../shared/components/ui/details_list";
@@ -20,6 +22,7 @@ type ExportState =
 
 const input_style =
     "min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[#1d4ed8] aria-invalid:border-red-500";
+
 const titles = {
     criteria: "Export logbook records",
     preparing: "Preparing your report",
@@ -54,7 +57,7 @@ export default function LogbookExportDialog({
             .map((row) => row.flight_date)
             .filter(Boolean)
             .sort();
-        const today = new Date().toISOString().slice(0, 10);
+        const today = today_local();
         return {
             aircraft: selected_aircraft,
             from: selected_from_date || dates[0] || today,
@@ -63,6 +66,7 @@ export default function LogbookExportDialog({
     });
     const [state, set_state] = useState<ExportState>({ stage: "criteria" });
     const [date_error, set_date_error] = useState("");
+    const to_date_ref = useRef<HTMLButtonElement>(null);
 
     async function prepare() {
         set_state({ stage: "preparing" });
@@ -100,8 +104,7 @@ export default function LogbookExportDialog({
         event.preventDefault();
         if (settings.from > settings.to) {
             set_date_error("End date must be on or after the start date.");
-            const field = event.currentTarget.elements.namedItem("to");
-            if (field instanceof HTMLInputElement) field.focus();
+            to_date_ref.current?.focus();
             return;
         }
         set_date_error("");
@@ -161,17 +164,18 @@ export default function LogbookExportDialog({
                             </FormField>
                             <FormField label="From date" required>
                                 {(props) => (
-                                    <input
+                                    <DatePicker
                                         {...props}
                                         name="from"
-                                        type="date"
+                                        label="From date"
                                         className={input_style}
                                         value={settings.from}
-                                        onChange={(event) => {
+                                        max_date={today_local()}
+                                        on_change={(date) => {
                                             set_date_error("");
                                             set_settings({
                                                 ...settings,
-                                                from: event.currentTarget.value,
+                                                from: date,
                                             });
                                         }}
                                     />
@@ -183,17 +187,19 @@ export default function LogbookExportDialog({
                                 error={date_error}
                             >
                                 {(props) => (
-                                    <input
+                                    <DatePicker
                                         {...props}
                                         name="to"
-                                        type="date"
+                                        label="To date"
                                         className={input_style}
                                         value={settings.to}
-                                        onChange={(event) => {
+                                        max_date={today_local()}
+                                        trigger_ref={to_date_ref}
+                                        on_change={(date) => {
                                             set_date_error("");
                                             set_settings({
                                                 ...settings,
-                                                to: event.currentTarget.value,
+                                                to: date,
                                             });
                                         }}
                                     />

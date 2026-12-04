@@ -4,6 +4,8 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../../../shared/api/client";
+import DatePicker from "../../../shared/components/forms/date_picker";
+import { today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import DetailsList from "../../../shared/components/ui/details_list";
@@ -51,10 +53,6 @@ function as_number(value: string) {
     return value.trim() ? Number(value) : null;
 }
 
-function today_utc() {
-    return new Date().toISOString().slice(0, 10);
-}
-
 function to_employee(value: PersonnelEmployeeResponse): LogbookEmployee {
     return {
         emp_UUID: value.emp_UUID,
@@ -93,8 +91,12 @@ export default function LogbookForm({
     const [loading_employees, set_loading_employees] = useState(true);
     const [saving, set_saving] = useState(false);
     const [error, set_error] = useState("");
+    const [flight_event_dates, set_flight_event_dates] = useState<
+        Record<string, string>
+    >({});
     const save_pending = useRef(false);
     const step_heading = useRef<HTMLHeadingElement>(null);
+    const flight_date_ref = useRef<HTMLButtonElement>(null);
     const [
         { step, values, fuel_drafts, review_payload },
         set_draft,
@@ -272,11 +274,14 @@ export default function LogbookForm({
             return;
         }
         set_error("");
-        if (step === 0 && values.flight_date > today_utc()) {
+        if (step === 0 && !values.flight_date) {
+            set_error("Enter a flight date.");
+            flight_date_ref.current?.focus();
+            return;
+        }
+        if (step === 0 && values.flight_date > today_local()) {
             set_error("Flight date cannot be in the future.");
-            event.currentTarget
-                .querySelector<HTMLInputElement>('[name="flight_date"]')
-                ?.focus();
+            flight_date_ref.current?.focus();
             return;
         }
         const active_fields = event.currentTarget.querySelectorAll<
@@ -598,7 +603,7 @@ export default function LogbookForm({
                             }
                             max={
                                 name === "flight_date"
-                                    ? today_utc()
+                                    ? today_local()
                                     : name === "pax_count"
                                       ? 999
                                       : name === "flight_time"
@@ -630,13 +635,20 @@ export default function LogbookForm({
             >
                 <FormField label={`${label} date (UTC)`}>
                     {(props) => (
-                        <input
+                        <DatePicker
                             {...props}
-                            aria-label={`${label} date`}
+                            label={`${label} date`}
                             name={`${name}_date`}
-                            type="date"
-                            defaultValue={parts.date}
+                            value={flight_event_dates[name] ?? parts.date}
+                            max_date={today_local()}
+                            on_change={(date) =>
+                                set_flight_event_dates((current) => ({
+                                    ...current,
+                                    [name]: date,
+                                }))
+                            }
                             className={`${INVENTORY_FORM_INPUT} min-w-0`}
+                            clearable
                         />
                     )}
                 </FormField>
@@ -753,7 +765,23 @@ export default function LogbookForm({
                             </select>
                         )}
                     </FormField>
-                    {text_control("flight_date", "Flight date", "date", true)}
+                    <FormField label="Flight date" required>
+                        {(props) => (
+                            <DatePicker
+                                id={props.id}
+                                name="flight_date"
+                                label="Flight date"
+                                required={props.required}
+                                className={INVENTORY_FORM_INPUT}
+                                value={values.flight_date}
+                                max_date={today_local()}
+                                on_change={(value) =>
+                                    set_value("flight_date", value)
+                                }
+                                trigger_ref={flight_date_ref}
+                            />
+                        )}
+                    </FormField>
                     {text_control("route", "Route", "text", true)}
                     {select_control(
                         "flight_status_UUID",
@@ -812,11 +840,8 @@ export default function LogbookForm({
                             </select>
                         )}
                     </FormField>
-                    {flight_datetime_control(
-                        "std",
-                        "Scheduled departure (STD)",
-                    )}
-                    {flight_datetime_control("sta", "Scheduled arrival (STA)")}
+                    {flight_datetime_control("std", "Scheduled departure")}
+                    {flight_datetime_control("sta", "Scheduled arrival")}
                     {flight_datetime_control("off_block", "Off-block")}
                     {flight_datetime_control("airborne", "Airborne")}
                     {flight_datetime_control("touchdown", "Touchdown")}
@@ -946,22 +971,21 @@ export default function LogbookForm({
                                                 required
                                             >
                                                 {(props) => (
-                                                    <input
+                                                    <DatePicker
                                                         {...props}
-                                                        type="date"
-                                                        required
+                                                        name={`fuel_${index}_date`}
+                                                        label="Transaction date"
+                                                        max_date={today_local()}
                                                         disabled={saving}
                                                         value={
                                                             row?.transaction_date ??
                                                             ""
                                                         }
-                                                        onChange={(event) =>
+                                                        on_change={(date) =>
                                                             change_fuel(
                                                                 index,
                                                                 "transaction_date",
-                                                                event
-                                                                    .currentTarget
-                                                                    .value,
+                                                                date,
                                                             )
                                                         }
                                                         className={

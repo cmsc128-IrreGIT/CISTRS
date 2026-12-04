@@ -1,7 +1,8 @@
-import { CalendarDays } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../../../shared/api/client";
+import DatePicker from "../../../shared/components/forms/date_picker";
+import { today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import FormDialog from "../../../shared/components/ui/form_dialog";
@@ -82,6 +83,13 @@ export default function LogbookFuelDialog({
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         set_error("");
+        if (
+            !values.transaction_date ||
+            values.transaction_date > today_local()
+        ) {
+            set_error("Enter a transaction date that is today or earlier.");
+            return;
+        }
         const body: LogbookFuelInput = {
             issued_to: values.issued_to,
             transaction_date: values.transaction_date,
@@ -161,28 +169,21 @@ export default function LogbookFuelDialog({
                     </FormField>
                     <FormField label="Transaction date" required>
                         {(props) => (
-                            <div className="relative">
-                                <input
-                                    {...props}
-                                    type="date"
-                                    required
-                                    value={values.transaction_date}
-                                    disabled={saving}
-                                    onChange={(event) =>
-                                        set_values({
-                                            ...values,
-                                            transaction_date:
-                                                event.currentTarget.value,
-                                        })
-                                    }
-                                    className={`${INVENTORY_FORM_INPUT} pr-10`}
-                                />
-                                <CalendarDays
-                                    size={16}
-                                    aria-hidden="true"
-                                    className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-600"
-                                />
-                            </div>
+                            <DatePicker
+                                {...props}
+                                name="transaction_date"
+                                label="Transaction date"
+                                value={values.transaction_date}
+                                max_date={today_local()}
+                                disabled={saving}
+                                on_change={(date) =>
+                                    set_values((current) => ({
+                                        ...current,
+                                        transaction_date: date,
+                                    }))
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
                         )}
                     </FormField>
                     <FormField label="Transaction type" required>
