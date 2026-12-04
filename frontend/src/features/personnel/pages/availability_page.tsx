@@ -15,11 +15,10 @@ import { useAuth } from "../../auth/hooks/auth_context";
 import PersonnelTabs from "../components/personnel_tabs";
 import PersonnelStatus from "../components/personnel_status";
 import RecordAvailabilityDialog from "../components/record_availability_dialog";
-import useAvailability from "../hooks/use_availability";
 import { availability_service } from "../services/personnel_service";
 import { availability_statuses } from "../types/availability_types";
 import type { AvailabilityValues } from "../types/availability_types";
-import { usePersonnelRecords } from "../hooks/use_personnel_directory";
+import { usePersonnelDirectory } from "../hooks/use_personnel_directory";
 import { personnel_date } from "../utils/personnel_records";
 import { button_styles } from "../../../shared/styles/button_styles";
 
@@ -92,7 +91,10 @@ function local_today() {
 
 export default function AvailabilityPage() {
     const { user } = useAuth();
-    const directory_access = Boolean(user?.features.includes("Personnel"));
+    const can_manage = Boolean(
+        user?.features.includes("Availability") &&
+        user.features.includes("User Accounts"),
+    );
     const can_record = Boolean(user?.features.includes("Availability"));
     // The Availability tab is for recording. All other staff can see the
     // current status in the read-only Personnel directory.
@@ -101,20 +103,20 @@ export default function AvailabilityPage() {
     return (
         <AvailabilityRegister
             key={user?.account_UUID}
-            account_id={user?.account_UUID}
-            directory_access={directory_access}
+            employee_id={user?.emp_UUID}
+            can_manage={can_manage}
             can_record={can_record}
         />
     );
 }
 
 function AvailabilityRegister({
-    account_id,
-    directory_access,
+    employee_id,
+    can_manage,
     can_record,
 }: {
-    account_id?: string;
-    directory_access: boolean;
+    employee_id?: string;
+    can_manage: boolean;
     can_record: boolean;
 }) {
     const [today] = useState(local_today);
@@ -128,27 +130,27 @@ function AvailabilityRegister({
         name: string;
         date: string;
     } | null>(null);
-    // Use real employee records for both full Personnel users and Availability-only
-    // recorders. The latter access only the limited staff-directory endpoint.
-    const directory = usePersonnelRecords(
-        account_id ?? "",
-        Boolean(account_id),
-        directory_access,
+    // Reuse the workspace's authorized staff and availability data.
+    const directory = usePersonnelDirectory();
+    // The register is personal unless the account can manage availability.
+    // The shared directory still retains its authorized staff-wide data.
+    const personnel = directory.rows
+        .filter(({ id }) => can_manage || id === employee_id)
+        .map(({ id, name, position }) => ({
+            id,
+            name,
+            position,
+        }));
+    const recordable_people = personnel.filter(
+        ({ id }) => can_manage || id === employee_id,
     );
-    const personnel = directory.rows.map(({ id, name, position }) => ({
-        id,
-        name,
-        position,
-    }));
-    const {
-        records,
-        loading: availLoading,
-        error: availError,
-        refresh,
-    } = useAvailability();
+    const records = directory.availability_records;
+    const availLoading = directory.availability_loading;
+    const availError = directory.availability_error;
+    const refresh = directory.refresh_availability;
     const selected_date = date || today;
     async function remove_record() {
-        if (!removing || saving) return;
+        if (!can_manage || !removing || saving) return;
         const { id } = removing;
         set_removing(null);
         set_saving(true);
@@ -199,16 +201,33 @@ function AvailabilityRegister({
     );
 
     async function save(values: AvailabilityValues) {
-        if (saving) return;
+        if (
+            saving ||
+            !can_record ||
+            !recordable_people.some(({ id }) => id === values.personnel)
+        )
+            return;
+        if (values.status === "Not recorded") {
+            toast.error("Choose Available or Unavailable.");
+            return;
+        }
         set_saving(true);
         try {
-            // Check if record already exists for this personnel and date
-            const existing = daily_records.get(values.personnel);
-            // Only "Available" | "Unavailable" are valid for saving (not "Not recorded")
-            const saveStatus =
-                values.status === "Not recorded" ? "Available" : values.status;
+            // Read the exact employee and date immediately before saving.
+            const matching = await availability_service.list({
+                emp_UUID: values.personnel,
+                from: values.date,
+                to: values.date,
+                limit: 1,
+            });
+            const existing = matching.items.find(
+                (row) =>
+                    row.emp_UUID === values.personnel &&
+                    row.date === values.date,
+            );
+            const saveStatus = values.status;
             if (existing) {
-                await availability_service.update(existing.id, {
+                await availability_service.update(existing.availability_UUID, {
                     status: saveStatus,
                     notes: values.notes,
                 });
@@ -220,7 +239,7 @@ function AvailabilityRegister({
                     notes: values.notes,
                 });
             }
-            await refresh();
+            refresh();
             set_date(values.date);
             if (status && status !== values.status) set_status("");
             if (
@@ -253,8 +272,8 @@ function AvailabilityRegister({
             </h1>
             <Card>
                 <PersonnelTabs active="availability" />
-                <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
+                <div className="filter-toolbar mb-4 justify-between rounded-lg bg-slate-50 p-3">
+                    <div className="flex min-w-[min(100%,28rem)] max-w-3xl flex-[1_1_36rem] flex-wrap items-end gap-2">
                         <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                             Date
                             <input
@@ -297,12 +316,14 @@ function AvailabilityRegister({
                             </select>
                         </label>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="filter-toolbar-actions shrink-0">
                         {can_record && (
                             <Button
                                 className={button_styles("primary")}
                                 disabled={
-                                    !personnel.length ||
+                                    !recordable_people.length ||
+                                    availLoading ||
+                                    Boolean(availError) ||
                                     directory.loading ||
                                     Boolean(directory.error) ||
                                     saving
@@ -350,13 +371,16 @@ function AvailabilityRegister({
                 ) : (
                     <>
                         <h2 className="mb-3 font-semibold text-[#0b2238]">
-                            Staff availability · {personnel_date(selected_date)}
+                            {can_manage
+                                ? "Staff availability"
+                                : "My availability"}{" "}
+                            · {personnel_date(selected_date)}
                         </h2>
                         <DataTable
                             inventory
                             caption="Personnel availability"
                             columns={
-                                can_record && directory_access
+                                can_record && can_manage
                                     ? [
                                           ...availability_columns(true),
                                           {
@@ -403,13 +427,14 @@ function AvailabilityRegister({
             {can_record && is_open && (
                 <RecordAvailabilityDialog
                     date={selected_date}
-                    people={personnel}
+                    people={recordable_people}
+                    saving={saving}
                     records={records}
                     on_close={() => set_is_open(false)}
                     on_save={save}
                 />
             )}
-            {removing && (
+            {can_manage && removing && (
                 <ConfirmDialog
                     is_open
                     title="Clear availability"

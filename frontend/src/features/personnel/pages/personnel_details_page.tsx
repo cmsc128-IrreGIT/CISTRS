@@ -497,7 +497,13 @@ export default function PersonnelDetailsPage() {
                                             value: (
                                                 <PersonnelStatus
                                                     availability
-                                                    status={available?.status}
+                                                    status={
+                                                        directory.availability_error
+                                                            ? "Unavailable to load"
+                                                            : directory.availability_loading
+                                                              ? "Loading…"
+                                                              : available?.status
+                                                    }
                                                 />
                                             ),
                                         },

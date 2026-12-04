@@ -91,7 +91,16 @@ export default function PersonnelPage() {
             render: (row) => (
                 <PersonnelStatus
                     availability
-                    status={availability.get(row.id)?.status}
+                    status={
+                        !directory.full_access &&
+                        !directory.can_view_availability
+                            ? "Access restricted"
+                            : directory.availability_error
+                              ? "Unavailable to load"
+                              : directory.availability_loading
+                                ? "Loading…"
+                                : availability.get(row.id)?.status
+                    }
                 />
             ),
         },
@@ -128,6 +137,18 @@ export default function PersonnelPage() {
                     active="directory"
                     availability_visible={directory.can_view_availability}
                 />
+                {directory.availability_error && (
+                    <p role="alert" className="mb-3 text-sm text-red-700">
+                        Failed to load availability:{" "}
+                        {directory.availability_error}{" "}
+                        <Button
+                            variant="ghost"
+                            onClick={directory.refresh_availability}
+                        >
+                            Retry availability
+                        </Button>
+                    </p>
+                )}
                 <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
                     <div className="filter-toolbar-search grid gap-1.5">
                         <p

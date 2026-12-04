@@ -17,16 +17,20 @@ export default function RecordAvailabilityDialog({
     date,
     people,
     records,
+    saving = false,
     on_close,
     on_save,
 }: {
     date: string;
     people: { id: string; name: string }[];
     records: PreviewRecord[];
+    saving?: boolean;
     on_close: () => void;
     on_save: (values: AvailabilityValues) => void;
 }) {
-    const [staff_id, set_staff_id] = useState("");
+    const [staff_id, set_staff_id] = useState(
+        people.length === 1 ? people[0].id : "",
+    );
     const [selected_date, set_selected_date] = useState(date);
     const existing = records.find(
         (row) => row.personnel === staff_id && row.date === selected_date,
@@ -34,12 +38,14 @@ export default function RecordAvailabilityDialog({
 
     function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (saving) return;
         const data = new FormData(event.currentTarget);
         const person = people.find(({ id }) => id === staff_id);
         const status = availability_statuses.find(
             (option) => option === data.get("status"),
         );
-        if (!person || !selected_date || !status) return;
+        if (!person || !selected_date || !status || status === "Not recorded")
+            return;
         on_save({
             personnel: person.id,
             personnel_name: person.name,
@@ -65,6 +71,7 @@ export default function RecordAvailabilityDialog({
                                     <select
                                         {...props}
                                         value={staff_id}
+                                        disabled={people.length === 1 || saving}
                                         onChange={(event) =>
                                             set_staff_id(
                                                 event.currentTarget.value,
@@ -116,11 +123,16 @@ export default function RecordAvailabilityDialog({
                                         }
                                         className={`${field_style} appearance-none pr-9`}
                                     >
-                                        {availability_statuses.map((status) => (
-                                            <option key={status}>
-                                                {status}
-                                            </option>
-                                        ))}
+                                        {availability_statuses
+                                            .filter(
+                                                (status) =>
+                                                    status !== "Not recorded",
+                                            )
+                                            .map((status) => (
+                                                <option key={status}>
+                                                    {status}
+                                                </option>
+                                            ))}
                                     </select>
                                     <ChevronDown
                                         size={16}
@@ -155,6 +167,7 @@ export default function RecordAvailabilityDialog({
                     </Button>
                     <Button
                         type="submit"
+                        disabled={saving || !staff_id || !selected_date}
                         className="bg-[#0b2238]! hover:bg-[#193951]!"
                     >
                         Save availability

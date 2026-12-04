@@ -19,7 +19,12 @@ function DirectoryOutlet({
     full_access: boolean;
     can_view_availability: boolean;
 }) {
-    const directory = usePersonnelRecords(account_id, true, full_access);
+    const directory = usePersonnelRecords(
+        account_id,
+        true,
+        full_access,
+        full_access || can_view_availability,
+    );
     if (directory.denied) return <Navigate to="/403" replace />;
 
     if (directory.loading || directory.error) {

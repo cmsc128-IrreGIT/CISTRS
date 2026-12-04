@@ -15,11 +15,15 @@ export function usePersonnelRecords(
     account_id: string,
     enabled = true,
     full_access = true,
+    can_read_availability = full_access,
 ) {
     const [records, set_records] = useState<PersonnelRecord[]>();
     const [error, set_error] = useState<Error>();
     const [attempt, set_attempt] = useState(0);
-    const availability = useAvailability(full_access);
+    const availability = useAvailability(
+        enabled && can_read_availability,
+        account_id,
+    );
 
     useEffect(() => {
         if (!enabled) return;
@@ -79,6 +83,10 @@ export function usePersonnelRecords(
     return {
         rows,
         availability: latest_availability(availability.records),
+        availability_records: availability.records,
+        availability_loading: availability.loading,
+        availability_error: availability.error,
+        refresh_availability: availability.refresh,
         save,
         error,
         loading: enabled && !records && !error,
