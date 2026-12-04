@@ -13,6 +13,7 @@ import useAvailability from "../../personnel/hooks/use_availability";
 export default function useDashboardSummary(
     include_inventory = true,
     employee_id?: string,
+    include_staff_availability = false,
 ) {
     const inventory = useActiveInventory(include_inventory);
     const transactions = useInventoryHistory(include_inventory);
@@ -34,9 +35,14 @@ export default function useDashboardSummary(
         Boolean(user?.features.includes("Personnel")),
     );
     const availability_enabled = Boolean(
-        employee_id && user?.features.includes("Personnel"),
+        (employee_id || include_staff_availability) &&
+            (user?.features.includes("Personnel") || user?.features.includes("Availability")),
     );
-    const availability = useAvailability();
+    const availability = useAvailability(
+        availability_enabled,
+        user?.account_UUID,
+        include_staff_availability ? undefined : employee_id,
+    );
     const availability_state = {
         ...availability,
         enabled: availability_enabled,
@@ -77,6 +83,13 @@ export default function useDashboardSummary(
             row.personnel === employee_id &&
             new Date(`${row.date}T00:00:00`).getTime() === today.getTime(),
     );
+    const today_staff = include_staff_availability
+        ? availability.records.filter((row) => new Date(`${row.date}T00:00:00`).getTime() === today.getTime())
+        : [];
+    const staff_availability_counts = {
+        available: today_staff.filter((row) => row.status === "Available").length,
+        unavailable: today_staff.filter((row) => row.status === "Unavailable").length,
+    };
     const status_names = [
         ...new Set([
             ...aircraft_state.statuses.map((status) => status.status_name),
@@ -122,6 +135,7 @@ export default function useDashboardSummary(
         due_count,
         recent_logbook,
         current_availability,
+        staff_availability_counts,
         today,
     };
 }

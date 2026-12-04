@@ -67,10 +67,12 @@ export default function DashboardPage() {
     const uses_inventory = config.panels.includes("stock");
     const uses_availability = config.panels.includes("availability");
     const can_view_availability = features.includes("Availability");
-    const can_read_availability = features.includes("Personnel");
+    const can_read_availability =
+        features.includes("Personnel") || can_view_availability;
     const summary = useDashboardSummary(
         uses_inventory,
-        uses_availability && can_read_availability ? user?.emp_UUID : undefined,
+        (uses_availability || config.metrics.includes("availability")) && can_read_availability ? user?.emp_UUID : undefined,
+        config.metrics.includes("staff_availability"),
     );
     const reminders = usePilotReminders(
         (workspace === "pilot" || workspace === "pilot_mechanic") &&
@@ -226,9 +228,7 @@ export default function DashboardPage() {
                 >
                     {summary.availability_state.loading
                         ? "Loading..."
-                        : summary.availability_state.error ||
-                            !summary.availability_state.enabled
-                          ? "Unavailable"
+                        : summary.availability_state.error || !summary.availability_state.enabled ? "Unable to load"
                           : availability || "Not recorded"}
                 </StatusBadge>
             ),
@@ -237,6 +237,13 @@ export default function DashboardPage() {
         },
         staff_availability: {
             label: "Personnel availability",
+            value: summary.availability_state.loading ? "Loading…" : summary.availability_state.error ? "Unable to load" : (
+                <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
+                    <span className="font-medium text-emerald-700">{summary.staff_availability_counts.available} available</span>
+                    <span className="font-medium text-red-700">{summary.staff_availability_counts.unavailable} unavailable</span>
+                </div>
+            ),
+            hint: "Recorded today",
             icon: CalendarDays,
             to: "/personnel/availability",
         },
