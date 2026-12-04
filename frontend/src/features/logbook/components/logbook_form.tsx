@@ -10,6 +10,7 @@ import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import DetailsList from "../../../shared/components/ui/details_list";
 import { INVENTORY_FORM_INPUT } from "../../inventory/constants/inventory_form_constants";
+import { button_styles } from "../../../shared/styles/button_styles";
 import type { PersonnelEmployeeResponse } from "../../personnel/types/personnel_types";
 import type {
     LogbookEntry,
@@ -242,11 +243,27 @@ export default function LogbookForm({
 
     function set_value(key: keyof LogbookFormValues, value: string) {
         clear_field_error(key);
-        set_draft((current) => ({
-            ...current,
-            values: { ...current.values, [key]: value },
-            review_payload: null,
-        }));
+        const calculate_fuel =
+            key === "fuel_departure" || key === "fuel_arrival";
+        if (calculate_fuel) clear_field_error("fuel_used");
+
+        set_draft((current) => {
+            const next_values = { ...current.values, [key]: value };
+            if (calculate_fuel) {
+                const departure = as_number(next_values.fuel_departure);
+                const arrival = as_number(next_values.fuel_arrival);
+                next_values.fuel_used =
+                    departure !== null &&
+                    arrival !== null &&
+                    Number.isFinite(departure) &&
+                    Number.isFinite(arrival) &&
+                    arrival >= 0 &&
+                    departure >= arrival
+                        ? String(Number((departure - arrival).toFixed(2)))
+                        : "";
+            }
+            return { ...current, values: next_values, review_payload: null };
+        });
     }
 
     function add_fuel_entry() {
@@ -513,61 +530,98 @@ export default function LogbookForm({
         required = false,
         wide = false,
         multiline = false,
-    ) => (
-        <div className={wide ? "sm:col-span-2" : undefined} key={name}>
-            <FormField
-                label={label}
-                required={required}
-                error={field_errors[name]}
-            >
-                {(props) =>
-                    multiline ? (
-                        <textarea
-                            {...props}
-                            name={name}
-                            required={required}
-                            rows={1}
-                            maxLength={type === "text" ? 500 : undefined}
-                            value={values[name] as string}
-                            onChange={(event) =>
-                                set_value(name, event.currentTarget.value)
-                            }
-                            className={`${INVENTORY_FORM_INPUT} resize-y`}
-                        />
-                    ) : (
-                        <input
-                            {...props}
-                            name={name}
-                            type={type}
-                            required={required}
-                            min={type === "number" ? 0 : undefined}
-                            step={
-                                type === "number"
-                                    ? name === "pax_count"
-                                        ? "1"
-                                        : "0.01"
-                                    : undefined
-                            }
-                            max={
-                                name === "flight_date"
-                                    ? today_local()
-                                    : name === "pax_count"
-                                      ? 999
-                                      : name === "flight_time"
-                                        ? 9999.99
+    ) => {
+        const error = field_errors[name];
+        const actual_fuel_start =
+            name === "fuel_used"
+                ? (error?.indexOf("Actual fuel used") ?? -1)
+                : -1;
+        return (
+            <div className={wide ? "sm:col-span-2" : undefined} key={name}>
+                <FormField
+                    label={label}
+                    required={required}
+                    error={
+                        error && actual_fuel_start >= 0 ? (
+                            <>
+                                {error.slice(0, actual_fuel_start)}
+                                <span className="font-medium">
+                                    {error.slice(actual_fuel_start)}
+                                </span>
+                            </>
+                        ) : (
+                            error
+                        )
+                    }
+                    help={
+                        name === "fuel_used"
+                            ? "Calculated automatically based on the fuel you enter for departure and arrival."
+                            : undefined
+                    }
+                >
+                    {(props) =>
+                        name === "fuel_used" ? (
+                            <>
+                                <output
+                                    {...props}
+                                    className="flex min-h-10 items-center rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800"
+                                >
+                                    {values.fuel_used || "—"}
+                                </output>
+                                <input
+                                    type="hidden"
+                                    name={name}
+                                    value={values.fuel_used}
+                                />
+                            </>
+                        ) : multiline ? (
+                            <textarea
+                                {...props}
+                                name={name}
+                                required={required}
+                                rows={1}
+                                maxLength={type === "text" ? 500 : undefined}
+                                value={values[name] as string}
+                                onChange={(event) =>
+                                    set_value(name, event.currentTarget.value)
+                                }
+                                className={`${INVENTORY_FORM_INPUT} resize-y`}
+                            />
+                        ) : (
+                            <input
+                                {...props}
+                                name={name}
+                                type={type}
+                                required={required}
+                                min={type === "number" ? 0 : undefined}
+                                step={
+                                    type === "number"
+                                        ? name === "pax_count"
+                                            ? "1"
+                                            : "0.01"
                                         : undefined
-                            }
-                            value={values[name] as string}
-                            onChange={(event) =>
-                                set_value(name, event.currentTarget.value)
-                            }
-                            className={INVENTORY_FORM_INPUT}
-                        />
-                    )
-                }
-            </FormField>
-        </div>
-    );
+                                }
+                                max={
+                                    name === "flight_date"
+                                        ? today_local()
+                                        : name === "pax_count"
+                                          ? 999
+                                          : name === "flight_time"
+                                            ? 9999.99
+                                            : undefined
+                                }
+                                value={values[name] as string}
+                                onChange={(event) =>
+                                    set_value(name, event.currentTarget.value)
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
+                        )
+                    }
+                </FormField>
+            </div>
+        );
+    };
 
     const flight_datetime_control = (name: FlightEvent, label: string) => {
         const parts = to_input_parts(values[name] || null);
@@ -837,7 +891,12 @@ export default function LogbookForm({
                     )}
                     {text_control("fuel_arrival", "Fuel at arrival", "number")}
                     {text_control("fuel_used", "Fuel used", "number")}
-                    {text_control("fuel_unit", "Fuel unit")}
+                    {select_control("fuel_unit", "Fuel unit", [
+                        { id: "gal", name: "Gallons (Gal)" },
+                        ...(values.fuel_unit && values.fuel_unit !== "gal"
+                            ? [{ id: values.fuel_unit, name: values.fuel_unit }]
+                            : []),
+                    ])}
                     <div className="sm:col-span-2">
                         {!initial_values && (
                             <section
@@ -1064,10 +1123,10 @@ export default function LogbookForm({
                                                     )}
                                                 </FormField>
                                             </div>
-                                            <div className="sm:col-span-2 flex justify-start">
+                                            <div className="sm:col-span-2 flex justify-end">
                                                 <Button
                                                     type="button"
-                                                    variant="ghost"
+                                                    variant="secondary"
                                                     disabled={saving}
                                                     onClick={() => {
                                                         set_draft((current) => {
@@ -1348,7 +1407,7 @@ export default function LogbookForm({
                 <Link
                     to={cancel_to}
                     onClick={clear}
-                    className="mr-auto min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                    className={button_styles("secondary", "mr-auto")}
                 >
                     Cancel
                 </Link>
