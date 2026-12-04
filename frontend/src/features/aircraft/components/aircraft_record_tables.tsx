@@ -11,34 +11,7 @@ const document_types = [
 
 export { AircraftStatusHistory } from "./aircraft_status_history";
 
-export function AircraftCompliance() {
-    return (
-        <DataTable
-            bounded
-            inventory
-            caption="Aircraft compliance"
-            rows={document_types}
-            get_row_key={(row) => row.id}
-            columns={[
-                {
-                    id: "requirement",
-                    header: "Requirement",
-                    render: (row) => row.name,
-                },
-                {
-                    id: "expiry",
-                    header: "Expiry date",
-                    render: () => "Not recorded",
-                },
-                {
-                    id: "status",
-                    header: "Recorded status",
-                    render: () => "Not available",
-                },
-            ]}
-        />
-    );
-}
+export { AircraftCompliance } from "./aircraft_compliance";
 
 export function AircraftDocuments({ registration }: { registration: string }) {
     const [selected, set_selected] =

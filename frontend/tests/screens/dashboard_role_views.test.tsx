@@ -10,13 +10,11 @@ import {
     get_inventory,
     get_inventory_history,
 } from "../../src/features/inventory/services/inventory_services";
-import { aircraft_status_history_service } from "../../src/features/aircraft/services/aircraft_status_history_service";
+import { aircraft_compliance_service } from "../../src/features/aircraft/services/aircraft_compliance_service";
 vi.mock(
-    "../../src/features/aircraft/services/aircraft_status_history_service",
+    "../../src/features/aircraft/services/aircraft_compliance_service",
     () => ({
-        aircraft_status_history_service: {
-            recent: vi.fn().mockResolvedValue([]),
-        },
+        aircraft_compliance_service: { recent: vi.fn().mockResolvedValue([]) },
     }),
 );
 const state = vi.hoisted(() => ({
@@ -560,23 +558,29 @@ it("links the dashboard to Restock Requests and counts only open restock preview
     ).toBeInTheDocument();
 });
 
-it("shows aircraft status changes to the accountable manager without inventory access", async () => {
+it("shows compliance activity to the accountable manager without inventory access", async () => {
     state.position = "Accountable Manager";
     state.features = ["Dashboard", "Aircraft", "Availability", "Notifications"];
-    vi.mocked(aircraft_status_history_service.recent).mockResolvedValueOnce([
+    vi.mocked(aircraft_compliance_service.recent).mockResolvedValueOnce([
         {
-            history_UUID: "history-1",
+            audit_UUID: "audit-1",
             aircraft_UUID: "aircraft-1",
-            previous_status_UUID: "status-1",
-            previous_status_name: "Airworthy",
-            new_status_UUID: "status-2",
-            new_status_name: "In Maintenance",
-            actor_emp_UUID: "emp-1",
-            actor_account_UUID: "account-1",
+            registration: "RP-C208",
+            requirement: "Airworthiness",
+            action: "UPDATE",
             actor_username: "adrian.reyes",
             actor_name: "Adrian Reyes",
             changed_at: "2026-12-04T01:00:00Z",
-            aircraft: { registration: "RP-C208" },
+        },
+        {
+            audit_UUID: "audit-2",
+            aircraft_UUID: "aircraft-1",
+            registration: "RP-C208",
+            requirement: "Registration",
+            action: "CREATE",
+            actor_username: "marissa.santos",
+            actor_name: "Marissa Santos",
+            changed_at: "2026-12-03T01:00:00Z",
         },
     ]);
     show();
@@ -584,20 +588,23 @@ it("shows aircraft status changes to the accountable manager without inventory a
         await screen.findByRole("table", { name: "Recent activity" }),
     );
     const link = await table.findByRole("link", {
-        name: /Airworthy.*In Maintenance/,
+        name: "Airworthiness certificate updated",
     });
-    expect(link).toHaveAttribute(
-        "href",
-        "/aircraft/aircraft-1?tab=status-history",
+    expect(link).toHaveAttribute("href", "/aircraft/aircraft-1?tab=compliance");
+    expect(
+        table.getByRole("link", { name: "Registration certificate added" }),
+    ).toBeInTheDocument();
+    const row = within(
+        table.getByRole("row", { name: /Airworthiness certificate updated/ }),
     );
-    expect(table.getByText("RP-C208")).toBeInTheDocument();
-    expect(table.getByText("Adrian Reyes")).toBeInTheDocument();
+    expect(row.getByText("RP-C208")).toBeInTheDocument();
+    expect(row.getByText("Adrian Reyes")).toBeInTheDocument();
     expect(get_inventory).not.toHaveBeenCalled();
 });
 
-it("does not request aircraft history without Aircraft access", () => {
+it("does not request compliance activity without Aircraft access", () => {
     state.position = "Accountable Manager";
     state.features = ["Dashboard", "Availability"];
     show();
-    expect(aircraft_status_history_service.recent).not.toHaveBeenCalled();
+    expect(aircraft_compliance_service.recent).not.toHaveBeenCalled();
 });

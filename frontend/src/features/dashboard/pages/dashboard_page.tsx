@@ -35,7 +35,7 @@ import {
     get_dashboard_config,
 } from "../config/dashboard_config";
 import useDashboardSummary from "../hooks/use_dashboard_summary";
-import useRecentAircraftActivity from "../hooks/use_recent_aircraft_activity";
+import useRecentComplianceActivity from "../hooks/use_recent_compliance_activity";
 import usePilotReminders from "../hooks/use_pilot_reminders";
 import "../dashboard.css";
 
@@ -63,7 +63,7 @@ export default function DashboardPage() {
     );
     const show_aircraft_activity =
         workspace === "administrator" && features.includes("Aircraft");
-    const aircraft_activity = useRecentAircraftActivity(
+    const compliance_activity = useRecentComplianceActivity(
         show_aircraft_activity ? user?.emp_UUID : undefined,
     );
     const request_previews = useInventoryRequestPreviews();
@@ -560,18 +560,19 @@ export default function DashboardPage() {
     }[config.activity];
     const activity_rows = [
         ...activity.rows,
-        ...aircraft_activity.rows.map((row) => ({
-            id: `aircraft-status-${row.history_UUID}`,
+        ...compliance_activity.rows.map((row) => ({
+            id: `aircraft-compliance-${row.audit_UUID}`,
             date: row.changed_at,
             activity: (
                 <Link
-                    to={`/aircraft/${row.aircraft_UUID}?tab=status-history`}
+                    to={`/aircraft/${row.aircraft_UUID}?tab=compliance`}
                     className="text-link"
                 >
-                    {row.previous_status_name} {"\u2192"} {row.new_status_name}
+                    {row.requirement} certificate{" "}
+                    {row.action === "CREATE" ? "added" : "updated"}
                 </Link>
             ),
-            reference: row.aircraft.registration,
+            reference: row.registration,
             processed_by: row.actor_name || row.actor_username,
         })),
     ].sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
@@ -643,25 +644,25 @@ export default function DashboardPage() {
                 <RecentActivityTable
                     rows={activity_rows}
                     notice={
-                        aircraft_activity.loading ? (
+                        compliance_activity.loading ? (
                             <p
                                 className="mb-2 text-sm text-slate-600"
                                 role="status"
                             >
-                                Loading aircraft activity...
+                                Loading compliance activity...
                             </p>
-                        ) : aircraft_activity.error ? (
+                        ) : compliance_activity.error ? (
                             <div
                                 role="alert"
                                 className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
                             >
-                                Aircraft activity could not be loaded.
+                                Compliance activity could not be loaded.
                                 <button
                                     type="button"
                                     className="font-semibold text-link"
-                                    onClick={aircraft_activity.reload}
+                                    onClick={compliance_activity.reload}
                                 >
-                                    Retry aircraft activity
+                                    Retry compliance activity
                                 </button>
                             </div>
                         ) : undefined

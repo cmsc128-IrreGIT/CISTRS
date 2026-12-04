@@ -12,6 +12,7 @@ export const FEATURE = {
     Notifications: "Notifications",
     UserAccounts: "User Accounts",
     AuditTrail: "Audit Trail",
+    AircraftComplianceManagement: "Aircraft Compliance Management",
 } as const;
 
 export type FeatureName = (typeof FEATURE)[keyof typeof FEATURE];
