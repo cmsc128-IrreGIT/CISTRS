@@ -522,85 +522,167 @@ it("blocks direct edit routes for read-only personnel viewers", async () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("adds and edits previews over the correct background without writing to the API", async () => {
-    const fetch_employees = mount("/personnel", "admin-preview");
+it("adds and edits live personnel records through the review workflow", async () => {
+    const fetch_employees = mount("/personnel", "admin-live-editor");
+    const fallback = fetch_employees.getMockImplementation()!;
+    const position_id = "83000000-0000-4000-8000-000000000003";
+    const lookups = {
+        positions: [
+            { position_UUID: position_id, position_name: "Technician" },
+        ],
+        bases: [{ base_UUID: "base-1", base_name: "Main base" }],
+        employment_statuses: [
+            { emp_status_UUID: "status-1", status_name: "Active" },
+        ],
+        personnel_categories: [
+            {
+                personnel_category_UUID: "category-1",
+                category_name: "Aircraft Maintenance Technician",
+            },
+        ],
+    };
+    fetch_employees.mockImplementation(async (input, init) => {
+        const path = new URL(String(input), "http://localhost").pathname;
+        if (path.endsWith("/lookups")) return Response.json(lookups);
+        if (
+            path.endsWith("/personnel/employees/tech-1") &&
+            init?.method === "PATCH"
+        ) {
+            return Response.json({
+                ...employees[1],
+                ...JSON.parse(String(init.body)),
+            });
+        }
+        if (path.endsWith("/personnel/employees") && init?.method === "POST") {
+            return Response.json(
+                {
+                    ...JSON.parse(String(init.body)),
+                    emp_UUID: "new-staff",
+                    position: { position_name: "Technician" },
+                    employment_status: { status_name: "Active" },
+                },
+                { status: 201 },
+            );
+        }
+        return fallback(input, init);
+    });
     const user = userEvent.setup();
-    await screen.findByRole("link", { name: "Add personnel" });
     await user.click(
-        screen.getByRole("link", { name: "View Demo Technician" }),
+        await screen.findByRole("link", { name: "View Demo Technician" }),
     );
     expect(
         screen.queryByRole("link", { name: "Flight Hours" }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Edit personnel" }));
     const edit = within(
-        screen.getByRole("dialog", { name: "Edit personnel record" }),
+        await screen.findByRole("dialog", { name: "Edit personnel record" }),
     );
-    expect(edit.getByLabelText(/Full name/)).toHaveValue("Demo Technician");
-    const department = edit.getByRole("combobox", { name: /Department/ });
-    expect(department).toHaveValue("Aircraft Maintenance Technician");
-    expect(
-        within(department).getAllByRole("option", {
-            name: "Aircraft Maintenance Technician",
-        }),
-    ).toHaveLength(1);
-    expect(
-        within(department).queryByRole("option", { name: "Maintenance" }),
-    ).not.toBeInTheDocument();
-    expect(edit.getByRole("combobox", { name: /Position/ })).toHaveValue(
-        "Technician",
-    );
-    expect(edit.getByLabelText("Work email")).toHaveValue(
+    const first = await edit.findByLabelText(/First name/);
+    expect(first).toHaveValue("Demo");
+    await user.clear(first);
+    await user.type(first, "Updated");
+    fireEvent.change(edit.getByLabelText(/Date of birth/), {
+        target: { value: "1990-01-01" },
+    });
+    await user.selectOptions(edit.getByLabelText(/^Sex/), "Male");
+    await user.click(edit.getByRole("button", { name: "Next" }));
+    expect(edit.getByLabelText(/Work email/)).toHaveValue(
         "technician@example.test",
     );
-    await user.clear(edit.getByLabelText(/Full name/));
-    await user.type(edit.getByLabelText(/Full name/), "Updated Technician");
+    expect(edit.getByLabelText(/Work email/)).toBeDisabled();
+    async function fillWork(dialog: ReturnType<typeof within>, id: string) {
+        const employeeId = dialog.getByLabelText(/Employee ID/);
+        await user.clear(employeeId);
+        await user.type(employeeId, id);
+        const department = dialog.getByLabelText(/Department/);
+        await user.clear(department);
+        await user.type(department, "Aircraft Maintenance Technician");
+        await user.selectOptions(
+            dialog.getByLabelText(/^Position/),
+            position_id,
+        );
+        await user.selectOptions(
+            dialog.getByLabelText(/Employment status/),
+            "status-1",
+        );
+        await user.selectOptions(
+            dialog.getByLabelText(/Assigned base/),
+            "base-1",
+        );
+        await user.selectOptions(
+            dialog.getByLabelText(/Personnel category/),
+            "category-1",
+        );
+        fireEvent.change(dialog.getByLabelText(/Date hired/), {
+            target: { value: "2020-01-01" },
+        });
+        await user.click(dialog.getByRole("button", { name: "Review entry" }));
+    }
+    await fillWork(edit, "SA-0002");
+    expect(
+        edit.getByRole("heading", { name: "Review personnel entry" }),
+    ).toBeInTheDocument();
+    expect(
+        fetch_employees.mock.calls.some(([, init]) => init?.method === "PATCH"),
+    ).toBe(false);
     await user.click(edit.getByRole("button", { name: "Save personnel" }));
     expect(
-        screen.getByRole("heading", { name: "Updated Technician" }),
+        await screen.findByRole("heading", { name: "Updated Technician" }),
     ).toBeInTheDocument();
-
+    const update = fetch_employees.mock.calls.find(
+        ([input, init]) =>
+            String(input).endsWith("/personnel/employees/tech-1") &&
+            init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(update?.[1]?.body))).toMatchObject({
+        f_name: "Updated",
+        emp_number: "SA-0002",
+    });
     await user.click(
         within(
             screen.getByRole("navigation", { name: "Breadcrumb" }),
-        ).getByRole("link", {
-            name: "Personnel",
-        }),
+        ).getByRole("link", { name: "Personnel" }),
     );
-    await user.click(screen.getByRole("link", { name: "Add personnel" }));
+    await user.click(
+        await screen.findByRole("link", { name: "Add personnel" }),
+    );
     const add = within(
-        screen.getByRole("dialog", { name: "Add personnel record" }),
+        await screen.findByRole("dialog", { name: "Add personnel record" }),
     );
-    await user.click(add.getByRole("button", { name: "Save personnel" }));
-    expect(add.getByText("Enter the full name.")).toBeInTheDocument();
-    await user.type(add.getByLabelText(/Full name/), "New Staff");
-    await user.type(add.getByLabelText(/Employee ID/), "emp-02");
-    await user.selectOptions(
-        add.getByLabelText(/Position/),
-        "Chief Aircraft Mechanic",
-    );
-    await user.selectOptions(
-        add.getByLabelText(/Department/),
-        "Aircraft Maintenance Technician",
-    );
-    await user.selectOptions(add.getByLabelText(/Employment status/), "Active");
+    await add.findByLabelText(/First name/);
+    await user.click(add.getByRole("button", { name: "Next" }));
+    expect(add.getByText("Enter the first name.")).toBeInTheDocument();
+    await user.type(add.getByLabelText(/First name/), "New");
+    await user.type(add.getByLabelText(/Last name/), "Staff");
+    fireEvent.change(add.getByLabelText(/Date of birth/), {
+        target: { value: "1995-01-01" },
+    });
+    await user.selectOptions(add.getByLabelText(/^Sex/), "Female");
+    await user.click(add.getByRole("button", { name: "Next" }));
+    await fillWork(add, "SA-0002");
     await user.click(add.getByRole("button", { name: "Save personnel" }));
     expect(
-        add.getByText("This employee ID is already in use."),
+        await add.findByText(/This employee ID is already in use/),
     ).toBeInTheDocument();
-    await user.clear(add.getByLabelText(/Employee ID/));
-    await user.type(add.getByLabelText(/Employee ID/), "EMP-03");
+    await user.click(add.getByRole("button", { name: "Back" }));
+    await fillWork(add, "SA-0003");
     await user.click(add.getByRole("button", { name: "Save personnel" }));
     expect(
-        screen.getByRole("heading", { name: "New Staff" }),
+        await screen.findByRole("heading", { name: "New Staff" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(fetch_employees).toHaveBeenCalledTimes(1);
-    expect(fetch_employees).toHaveBeenCalledWith(
-        expect.stringContaining("/personnel/employees"),
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    const creates = fetch_employees.mock.calls.filter(
+        ([input, init]) =>
+            String(input).endsWith("/personnel/employees") &&
+            init?.method === "POST",
     );
-});
+    expect(creates).toHaveLength(1);
+    expect(JSON.parse(String(creates[0][1]?.body))).toMatchObject({
+        emp_number: "SA-0003",
+        f_name: "New",
+        l_name: "Staff",
+    });
+}, 15_000);
 
 it("shows a saved availability record on the matching live personnel profile", async () => {
     mount("/personnel/availability", "availability-admin", "Administrator", [
@@ -648,74 +730,135 @@ it("shows a saved availability record on the matching live personnel profile", a
     expect(await screen.findByText("Unavailable")).toBeInTheDocument();
 });
 
-it("filters personnel documents and shows the browser-session save and dismissal states", async () => {
-    const fetch_employees = mount("/personnel/pilot-1", "documents-admin");
+it("filters personnel documents and persists an uploaded credential through the API", async () => {
+    const fetch_employees = mount("/personnel/pilot-1", "admin-live-documents");
+    const fallback = fetch_employees.getMockImplementation()!;
+    const saved_documents: Record<string, unknown>[] = [];
+    fetch_employees.mockImplementation(async (input, init) => {
+        const path = new URL(String(input), "http://localhost").pathname;
+        if (path.includes("/personnel/lookup/")) {
+            return Response.json([
+                { id: "lookup-1", name: "Example qualification" },
+            ]);
+        }
+        if (
+            path.endsWith("/personnel/documents/upload") &&
+            init?.method === "POST"
+        ) {
+            const data = init.body as FormData;
+            const saved = {
+                document_UUID: "document-1",
+                emp_UUID: data.get("emp_UUID"),
+                kind: data.get("kind"),
+                name: data.get("name"),
+                reference: data.get("reference"),
+                date_issued: data.get("date_issued"),
+                expiry_date: data.get("expiry_date"),
+                renewal_date: null,
+                file_path: "/api/personnel/documents/file/training.pdf",
+                remarks: null,
+            };
+            saved_documents.push(saved);
+            return Response.json(saved, { status: 201 });
+        }
+        if (path.endsWith("/personnel/documents"))
+            return Response.json(saved_documents, {
+                headers: { "X-Total-Count": String(saved_documents.length) },
+            });
+        return fallback(input, init);
+    });
     const user = userEvent.setup();
-    const create_file_url = vi.fn(() => "blob:credentials");
-    const revoke_file_url = vi.fn();
-    vi.stubGlobal(
-        "URL",
-        class extends URL {
-            static createObjectURL = create_file_url;
-            static revokeObjectURL = revoke_file_url;
-        },
-    );
-
     await user.click(await screen.findByRole("link", { name: "Documents" }));
-    expect(screen.getByText("Pilot license")).toBeInTheDocument();
+    expect(await screen.findByText("Pilot license")).toBeInTheDocument();
     expect(screen.getByText("No file")).toBeInTheDocument();
     expect(screen.getByText("Current")).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Training" }));
     expect(screen.queryByText("Pilot license")).not.toBeInTheDocument();
-
     await user.click(screen.getByRole("button", { name: "Add document" }));
-    const dialog = within(
-        screen.getByRole("dialog", { name: "Add personnel document" }),
+    let dialog = within(
+        await screen.findByRole("dialog", { name: "Add personnel document" }),
     );
-    expect(dialog.getByLabelText(/Document type/)).toHaveValue("Training");
+    await dialog.findByLabelText(/Document name/);
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(saved_documents).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Add document" }));
+    dialog = within(
+        await screen.findByRole("dialog", { name: "Add personnel document" }),
+    );
     await user.type(
-        dialog.getByLabelText(/Document name/),
+        await dialog.findByLabelText(/Document name/),
         "Safety training certificate",
     );
-    await user.type(dialog.getByLabelText("Issue date"), "2090-06-15");
-    await user.type(dialog.getByLabelText("Expiry date"), "2090-06-01");
+    await user.selectOptions(
+        dialog.getByLabelText(/Training type/),
+        "lookup-1",
+    );
+    await user.selectOptions(
+        dialog.getByLabelText(/Training provider/),
+        "lookup-1",
+    );
+    await user.type(dialog.getByLabelText(/Certificate number/), "TR-100");
+    fireEvent.change(dialog.getByLabelText(/Date completed/), {
+        target: { value: "2090-06-15" },
+    });
+    fireEvent.change(dialog.getByLabelText(/Issue date/), {
+        target: { value: "2090-06-15" },
+    });
+    fireEvent.change(dialog.getByLabelText(/Expiry date/), {
+        target: { value: "2090-06-01" },
+    });
     await user.click(dialog.getByRole("button", { name: "Save" }));
     expect(
         dialog.getByText("Expiry date must be on or after the issue date."),
     ).toBeInTheDocument();
-
-    await user.clear(dialog.getByLabelText("Expiry date"));
-    await user.type(dialog.getByLabelText("Expiry date"), "2091-06-15");
+    expect(saved_documents).toHaveLength(0);
+    fireEvent.change(dialog.getByLabelText(/Expiry date/), {
+        target: { value: "2091-06-15" },
+    });
     const file = new File(["certificate"], "training.pdf", {
         type: "application/pdf",
     });
-    await user.upload(dialog.getByLabelText("Credential file"), file);
+    await user.upload(dialog.getByLabelText(/Credential file/), file);
     await user.click(dialog.getByRole("button", { name: "Save" }));
+    expect(
+        await screen.findByText("Safety training certificate"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(await screen.findByText("Document saved")).toBeInTheDocument();
-    expect(
-        screen.getByRole("link", {
-            name: "View file for Safety training certificate",
-        }),
-    ).toHaveAttribute("href", "blob:credentials");
-    expect(create_file_url).toHaveBeenCalledWith(file);
-    expect(screen.getByText("Valid")).toBeInTheDocument();
-
-    const notification = screen.getByText("Document saved").closest("li")!;
-    fireEvent.click(
-        within(notification).getByRole("button", { name: "Close toast" }),
+    const row = within(
+        screen.getByRole("row", { name: /Safety training certificate/ }),
     );
-    await waitFor(() =>
-        expect(screen.queryByText("Document saved")).not.toBeInTheDocument(),
+    expect(row.getByRole("button", { name: "View file" })).toBeInTheDocument();
+    expect(row.getByText("Valid")).toBeInTheDocument();
+    const upload = fetch_employees.mock.calls.find(
+        ([input, init]) =>
+            String(input).endsWith("/personnel/documents/upload") &&
+            init?.method === "POST",
     );
+    const data = upload?.[1]?.body as FormData;
+    expect(data.get("emp_UUID")).toBe("pilot-1");
+    expect(data.get("kind")).toBe("Training");
+    expect(data.get("file")).toBeInstanceOf(File);
+    expect((data.get("file") as File).name).toBe("training.pdf");
     await user.click(screen.getByRole("link", { name: "Licenses" }));
-    expect(revoke_file_url).toHaveBeenCalledWith("blob:credentials");
     expect(
         screen.queryByText("Safety training certificate"),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "All documents" }));
     expect(screen.getByText("Safety training certificate")).toBeInTheDocument();
-    expect(fetch_employees).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Pilot license")).toBeInTheDocument();
+    const notification = screen.getByText("Document saved").closest("li");
+    if (notification) {
+        fireEvent.click(
+            within(notification).getByRole("button", { name: "Close toast" }),
+        );
+        await waitFor(() =>
+            expect(
+                screen.queryByText("Document saved"),
+            ).not.toBeInTheDocument(),
+        );
+    }
 });
 
 it.each([

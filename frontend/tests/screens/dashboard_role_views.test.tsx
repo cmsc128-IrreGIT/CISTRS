@@ -439,12 +439,12 @@ it("keeps pilot navigation usable and retries failed records", async () => {
             );
         }
 
-        if (url.endsWith("/personnel/employees")) {
+        if (url.endsWith("/personnel/employees/e")) {
             reminder_requests += 1;
-
             if (reminder_requests === 1) {
                 throw new Error("Network failure");
             }
+            return Response.json({ emp_UUID: "e", licenses: [] });
         }
 
         return new Response(JSON.stringify([]));
