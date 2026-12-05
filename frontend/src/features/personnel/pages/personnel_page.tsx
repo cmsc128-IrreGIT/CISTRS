@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, Outlet, useSearchParams } from "react-router";
 import SearchInput from "../../../shared/components/forms/search_input";
@@ -110,9 +110,10 @@ export default function PersonnelPage() {
                 <Link
                     to={`/personnel/${encodeURIComponent(row.id)}`}
                     aria-label={`View ${row.name}`}
-                    className="font-medium text-link"
+                    className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-link"
                 >
                     View details
+                    <ChevronRight size={16} aria-hidden="true" />
                 </Link>
             ),
         },
