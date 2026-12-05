@@ -86,7 +86,8 @@ export default function DataTable<T>({
                             <tr
                                 key={get_row_key(row)}
                                 ref={
-                                    highlight_row?.id === get_row_key(row)
+                                    highlight_row &&
+                                    highlight_row.id === get_row_key(row)
                                         ? highlight_row.ref
                                         : undefined
                                 }
