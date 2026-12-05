@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../../../shared/api/client";
 import DatePicker from "../../../shared/components/forms/date_picker";
-import { today_local } from "../../../shared/utils/local_date";
+import { date_value, today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import DetailsList from "../../../shared/components/ui/details_list";
@@ -90,6 +90,10 @@ export default function LogbookForm({
     discard_ref,
     cancel_to = "/logbook",
 }: Props) {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const date_tomorrow = date_value(tomorrow);
+
     const [directory, set_directory] = useState<LogbookEmployee[]>([]);
     const [loading_employees, set_loading_employees] = useState(true);
     const [saving, set_saving] = useState(false);
@@ -344,6 +348,7 @@ export default function LogbookForm({
             read,
             today,
             next_errors,
+            date_tomorrow,
         );
         if (step === 1) {
             validate_event_order(timestamps, next_errors);
@@ -640,7 +645,7 @@ export default function LogbookForm({
                             label={`${label} date`}
                             name={`${name}_date`}
                             value={flight_event_dates[name] ?? parts.date}
-                            max_date={today_local()}
+                            max_date={date_tomorrow}
                             on_change={(date) => {
                                 clear_field_error(`${name}_date`);
                                 set_flight_event_dates((current) => ({
