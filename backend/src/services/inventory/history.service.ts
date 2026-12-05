@@ -108,6 +108,8 @@ export async function toTransactionResponses(rows: TransactionWithRelations[]) {
         created_at: row.created_at,
         remarks,
         reference: row.reference,
+        previous_values: row.previous_values,
+        updated_values: row.updated_values,
         aircraft: aircraft_UUID
             ? {
                   aircraft_UUID,

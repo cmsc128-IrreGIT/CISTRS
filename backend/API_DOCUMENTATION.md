@@ -14,7 +14,7 @@ endpoints, request bodies, response shapes, validation rules and error behaviour
 | Users                        | `GET /users` <br> `GET /users/eligible-employees` <br> `POST /users`                                                                                                                                                                                                                                                                                                                                                                                            |
 | Aircraft                     | `GET /aircraft/statuses` <br> `GET /aircraft` <br> `GET·POST·PATCH /aircraft/:id/status`                                                                                                                                                                                                                                                                                                                                                                        |
 | Personnel                    | `GET·POST /personnel/employees` <br> `GET·PATCH /personnel/employees/:id` <br> `GET /personnel/licenses/expiring` <br> `GET /personnel/directory`                                                                                                                                                                                                                                                                                                               |
-| Inventory                    | `GET /inventory/locations` <br> `GET·POST /inventory/parts` <br> `GET·PATCH /inventory/parts/:id` <br> `GET /inventory/parts/:id/stock` <br> `PUT /inventory/parts/:id/stock/:locationId` <br> `GET·POST /inventory/parts/:id/aircraft` <br> `POST /inventory/parts/:id/aircraft/:aircraftId/return` <br> `GET /inventory/aircraft/:id/parts` <br> `GET /inventory/transactions` <br> `GET /inventory/transactions/:id` <br> `GET /inventory/parts/:id/history` |
+| Inventory                    | `GET /inventory/locations` <br> `GET·POST /inventory/parts` <br> `GET·PATCH /inventory/parts/:id` <br> `GET /inventory/parts/:id/stock` <br> `PUT /inventory/parts/:id/stock/:locationId` <br> `GET·POST /inventory/parts/:id/aircraft` <br> `POST /inventory/parts/:id/aircraft/:aircraftId/return` <br> `GET /inventory/aircraft/:id/parts` <br> `GET /inventory/transactions` <br> `GET /inventory/transactions/:id` <br> `GET /inventory/parts/:id/history` <br> `GET /inventory/changes` |
 | Maintenance                  | `GET·POST /maintenance/ad-records` <br> `GET·PATCH /maintenance/ad-records/:id` <br> `GET·POST /maintenance/cpcp-tasks` <br> `GET·PATCH /maintenance/cpcp-tasks/:id` <br> `GET /maintenance/aircraft/:id`                                                                                                                                                                                                                                                       |
 | Logbook                      | `GET·POST /logbook/sectors` <br> `GET·PATCH /logbook/sectors/:id` <br> `POST /logbook/sectors/:id/fuel-transactions` <br> `GET·PATCH /logbook/fuel-transactions/:id` <br> `POST /logbook/export`                                                                                                                                                                                                                                                                |
 | Lookups                      | `GET /lookups` <br> `GET /lookups/aircraft`                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -811,6 +811,8 @@ Record:
     "created_at": "2026-11-10T08:00:00.000Z",
     "remarks": "Installed on left engine",
     "reference": "WORK-ORDER-42",
+    "previous_values": { "current_quantity": 5 },
+    "updated_values": { "current_quantity": 3 },
     "aircraft": { "aircraft_UUID": "…", "registration": "RP-C1234" },
     "status": {
         "status_UUID": "…",
@@ -835,7 +837,39 @@ Record:
 }
 ```
 
-`quantity_change` is signed (negative for issues). `reference` is `null` when no reference was supplied. `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
+`quantity_change` is signed (negative for issues). `reference` is `null` when no reference was supplied. `previous_values` and `updated_values` capture the location quantity before and after the movement; older transactions may have `null` snapshots. `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
+
+### Inventory record change history
+
+`GET /api/inventory/changes?part_UUID=&q=&action=&from=&to=&limit=&offset=` returns `{ "total", "records" }`, newest first. It combines inventory-part audit events and stock-ledger movements. Use `part_UUID` to show the change history for one item. Requires authentication, the `Inventory` feature, and the existing inventory-manager authorization gate.
+
+Each record includes `change_UUID`, `created_at`, `source` (`part` or `stock`), `action`, `part_UUID`, item name/number, `reference`, `actor_emp_UUID`, `actor_name`, and previous/updated values where available. Part events include snapshots of the relevant item fields; stock events include the location quantity before and after the movement. `previous_values` is `null` for creation events; older records created before snapshots were added may have null snapshots.
+
+For new update and stock-movement events, `summary` also describes the changed part values or the location quantity transition so existing history views can display the change without interpreting the snapshots.
+
+```json
+{
+    "total": 1,
+    "records": [
+        {
+            "change_UUID": "part:…",
+            "created_at": "2026-12-05T10:00:00.000Z",
+            "source": "part",
+            "action": "UPDATE",
+            "part_UUID": "…",
+            "part_name": "Oil Filter",
+            "part_number": "PN-1001",
+            "previous_values": { "part_name": "Oil Filter" },
+            "updated_values": { "part_name": "Oil Filter A" },
+            "actor_emp_UUID": "…",
+            "actor_name": "Joshua Garcia",
+            "actor_username": "joshua.garcia"
+        }
+    ]
+}
+```
+
+Change history is append-only. `GET` and `HEAD` are the only supported methods; attempts to create, update, or delete history records return `405`.
 
 ---
 

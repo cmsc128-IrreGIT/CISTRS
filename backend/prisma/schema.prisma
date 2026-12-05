@@ -67,6 +67,8 @@ model InventoryTransaction {
   created_at       DateTime        @default(now()) @db.Timestamptz(6)
   remarks          String?
   reference        String?
+  previous_values  Json?           @db.JsonB
+  updated_values   Json?           @db.JsonB
   status           InventoryStatus @relation(fields: [status_UUID], references: [status_UUID])
   updater          Employee        @relation("TransactionUpdatedBy", fields: [updated_by], references: [emp_UUID])
 
@@ -420,6 +422,8 @@ model AuditEvent {
   record_id          String
   action             String
   summary            String
+  previous_values    Json?    @db.JsonB
+  updated_values     Json?    @db.JsonB
   actor_emp_UUID     String   @db.Uuid
   actor_account_UUID String   @db.Uuid
   actor_username     String

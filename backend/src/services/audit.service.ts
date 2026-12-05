@@ -26,6 +26,8 @@ export type AuditEventInput = {
     record_id: string;
     action: AuditAction;
     summary: string;
+    previous_values?: Prisma.InputJsonValue;
+    updated_values?: Prisma.InputJsonValue;
 };
 
 export const auditQuerySchema = z.object({
@@ -129,6 +131,8 @@ export async function listAuditEvents(query: AuditQuery) {
                 record_id: true,
                 action: true,
                 summary: true,
+                previous_values: true,
+                updated_values: true,
                 actor_emp_UUID: true,
                 actor_account_UUID: true,
                 actor_username: true,

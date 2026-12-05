@@ -113,6 +113,8 @@ export async function setStock(
                     transaction_type: "ADJUSTMENT",
                     quantity_change: delta,
                     updated_by: emp_UUID,
+                    previous_values: { current_quantity: before },
+                    updated_values: { current_quantity: input.quantity },
                     reference: input.reference ?? null,
                     remarks:
                         input.remarks ??

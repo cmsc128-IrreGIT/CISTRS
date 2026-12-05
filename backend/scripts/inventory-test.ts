@@ -142,6 +142,40 @@ async function main() {
     check("initial stock total", created.json.total_quantity, 20);
     check("initial stock has one location", created.json.locations.length, 1);
 
+    const changeFeed = await call(
+        "GET",
+        `/api/inventory/changes?part_UUID=${encodeURIComponent(id)}`,
+        token,
+    );
+    check("inventory change history returns 200", changeFeed.status, 200);
+    const createChange = (changeFeed.json.records as Json[]).find(
+        (change) =>
+            change.source === "part" &&
+            change.action === "CREATE" &&
+            change.part_UUID === id,
+    );
+    check("part creation is logged", createChange?.action, "CREATE");
+    check(
+        "part creation stores updated values",
+        createChange?.updated_values?.part_name,
+        "Test Filter",
+    );
+    check(
+        "change actor is recorded",
+        createChange?.actor_username,
+        "joshua.garcia",
+    );
+    check(
+        "change timestamp is recorded",
+        typeof createChange?.created_at,
+        "string",
+    );
+    check(
+        "change history is read-only",
+        (await call("POST", "/api/inventory/changes", token, {})).status,
+        405,
+    );
+
     const ledger = await call("GET", "/api/inventory/transactions", token);
     const entry = (ledger.json as Json[]).find(
         (t) => t.status?.part?.part_UUID === id,
@@ -293,6 +327,26 @@ async function main() {
         JSON.stringify(supplier ? [supplier.organization_UUID] : []),
     );
     check("stock untouched", r.json.total_quantity, 20);
+    const partUpdates = await call(
+        "GET",
+        `/api/inventory/changes?part_UUID=${encodeURIComponent(id)}&action=UPDATE`,
+        token,
+    );
+    const nameUpdate = (partUpdates.json.records as Json[]).find(
+        (change) =>
+            change.source === "part" &&
+            change.updated_values?.part_name === "Renamed Filter",
+    );
+    check(
+        "part update stores previous value",
+        nameUpdate?.previous_values?.part_name,
+        "Test Filter",
+    );
+    check(
+        "part update stores updated value",
+        nameUpdate?.updated_values?.part_name,
+        "Renamed Filter",
+    );
 
     r = await call("PATCH", url, token, {
         category: "Aircraft Filters",
@@ -439,6 +493,27 @@ async function main() {
         "stock correction reason remains in history",
         referencedAdjustment?.remarks,
         "Counted during monthly reconciliation",
+    );
+    const stockChanges = await call(
+        "GET",
+        `/api/inventory/changes?q=${encodeURIComponent(tag)}&action=ADJUSTMENT`,
+        token,
+    );
+    const quantityChange = (stockChanges.json.records as Json[]).find(
+        (change) =>
+            change.source === "stock" &&
+            change.previous_values?.current_quantity === 20 &&
+            change.updated_values?.current_quantity === 5,
+    );
+    check(
+        "stock correction stores previous quantity",
+        quantityChange?.previous_values?.current_quantity,
+        20,
+    );
+    check(
+        "stock correction stores updated quantity",
+        quantityChange?.updated_values?.current_quantity,
+        5,
     );
     check(
         "availability follows quantity (below min)",

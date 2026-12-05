@@ -96,19 +96,6 @@ function normalizePartBody(body: unknown) {
     return values;
 }
 
-const partFieldLabels: Record<keyof UpdatePartInput, string> = {
-    part_number: "part number",
-    part_name: "part name",
-    unit_of_measure: "unit of measure",
-    min_stock_level: "minimum stock level",
-    description: "description",
-    category: "category",
-    expiry_date: "expiry date",
-    serial_number: "serial number",
-    supplier_UUIDs: "suppliers",
-    manufacturer_UUIDs: "manufacturers",
-};
-
 function requireInventoryManager(
     req: Request,
     res: Response,
@@ -172,13 +159,7 @@ inventoryRouter.post(
             discardUploadedImage(req.file);
             throw error;
         }
-        const part = await createPart(input, req.user!.emp_UUID, req.file);
-        await recordAuditEvent(req.user!, {
-            record_type: "Part",
-            record_id: part.part_UUID,
-            action: "CREATE",
-            summary: `Created inventory part ${part.part_number}`,
-        });
+        const part = await createPart(input, req.user!, req.file);
         res.status(201).json(part);
     },
 );
@@ -218,19 +199,12 @@ inventoryRouter.patch(
             discardUploadedImage(req.file);
             throw error;
         }
-        const { part, changed_fields } = await updatePart(
+        const { part } = await updatePart(
             part_UUID,
             input,
+            req.user!,
             req.file,
         );
-        if (changed_fields.length > 0 || req.file) {
-            await recordAuditEvent(req.user!, {
-                record_type: "Part",
-                record_id: part_UUID,
-                action: "UPDATE",
-                summary: `Updated inventory part ${part.part_number}: ${[...changed_fields.map((field) => partFieldLabels[field]), ...(req.file ? ["photo"] : [])].join(", ")}`,
-            });
-        }
         res.json(part);
     },
 );
@@ -247,13 +221,7 @@ inventoryRouter.put(
             discardUploadedImage(req.file);
             throw error;
         }
-        const part = await savePartPhoto(part_UUID, req.file);
-        await recordAuditEvent(req.user!, {
-            record_type: "Part",
-            record_id: part_UUID,
-            action: "UPDATE",
-            summary: `Updated photo for inventory part ${part.part_number}`,
-        });
+        const part = await savePartPhoto(part_UUID, req.file, req.user!);
         res.json(part);
     },
 );
@@ -263,13 +231,7 @@ inventoryRouter.delete(
     requireInventoryManager,
     async (req, res) => {
         const part_UUID = parseUuid(req.params.part_UUID, "part ID");
-        const result = await deletePartPhoto(part_UUID);
-        await recordAuditEvent(req.user!, {
-            record_type: "Part",
-            record_id: part_UUID,
-            action: "DELETE",
-            summary: `Removed photo for inventory part ${part_UUID}`,
-        });
+        const result = await deletePartPhoto(part_UUID, req.user!);
         res.json(result);
     },
 );

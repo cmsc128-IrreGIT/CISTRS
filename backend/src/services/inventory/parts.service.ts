@@ -117,6 +117,14 @@ function sameIds(current: string[], next: string[]) {
     );
 }
 
+function formatAuditValue(value: unknown) {
+    if (value === null) return "none";
+    if (Array.isArray(value)) return value.length ? value.join(", ") : "none";
+    if (typeof value === "object") return JSON.stringify(value) ?? "none";
+    if (typeof value === "string" && value.length === 0) return "empty";
+    return String(value);
+}
+
 // What to load with a part. Used by both list and detail.
 const partInclude = {
     inventory_status: { include: { location: true } },
@@ -199,7 +207,7 @@ export type CreatePartInput = z.infer<typeof createPartSchema>;
 
 export async function createPart(
     input: CreatePartInput,
-    emp_UUID: string,
+    actor: AuditActor,
     photo?: Express.Multer.File,
 ) {
     try {
@@ -273,11 +281,39 @@ export async function createPart(
                         status_UUID: status.status_UUID,
                         transaction_type: "RECEIPT",
                         quantity_change: quantity,
-                        updated_by: emp_UUID,
+                        updated_by: actor.emp_UUID,
+                        previous_values: { current_quantity: 0 },
+                        updated_values: { current_quantity: quantity },
                         remarks: "Initial stock on record creation",
                     },
                 });
             }
+
+            await recordAuditEvent(
+                actor,
+                {
+                    record_type: "Part",
+                    record_id: part.part_UUID,
+                    action: "CREATE",
+                    summary: `Created inventory part ${part.part_number} (${part.part_name})`,
+                    updated_values: {
+                        part_number: part.part_number,
+                        part_name: part.part_name,
+                        unit_of_measure: part.unit_of_measure,
+                        min_stock_level: part.min_stock_level,
+                        description: part.description,
+                        category: part.category,
+                        expiry_date: input.expiry_date ?? null,
+                        serial_number: part.serial_number,
+                        supplier_UUIDs: input.supplier_UUIDs ?? [],
+                        manufacturer_UUIDs: input.manufacturer_UUIDs ?? [],
+                        photo_url: part.photo_path
+                            ? getImageUrl("parts", part.photo_path)
+                            : null,
+                    },
+                },
+                tx,
+            );
 
             return part;
         });
@@ -293,19 +329,43 @@ export async function createPart(
 export async function savePartPhoto(
     part_UUID: string,
     photo: Express.Multer.File | undefined,
+    actor: AuditActor,
 ) {
     try {
-        assertImageFile(photo);
-        const existing = await prisma.part.findUnique({
-            where: { part_UUID },
-            select: { photo_path: true },
-        });
-        if (!existing) throw new HttpError(404, "Part not found");
+        const uploadedPhoto = photo;
+        assertImageFile(uploadedPhoto);
+        const { existing, updated } = await prisma.$transaction(async (tx) => {
+            await lockPart(tx, part_UUID);
+            const existing = await tx.part.findUnique({
+                where: { part_UUID },
+                select: { photo_path: true, part_number: true },
+            });
+            if (!existing) throw new HttpError(404, "Part not found");
 
-        const updated = await prisma.part.update({
-            where: { part_UUID },
-            data: { photo_path: photo.filename },
-            include: partInclude,
+            const updated = await tx.part.update({
+                where: { part_UUID },
+                data: { photo_path: uploadedPhoto.filename },
+                include: partInclude,
+            });
+            await recordAuditEvent(
+                actor,
+                {
+                    record_type: "Part",
+                    record_id: part_UUID,
+                    action: "UPDATE",
+                    summary: `Updated photo for inventory part ${existing.part_number}`,
+                    previous_values: {
+                        photo_url: existing.photo_path
+                            ? getImageUrl("parts", existing.photo_path)
+                            : null,
+                    },
+                    updated_values: {
+                        photo_url: getImageUrl("parts", uploadedPhoto.filename),
+                    },
+                },
+                tx,
+            );
+            return { existing, updated };
         });
         const previous = imageFilenameFromUrl("parts", existing.photo_path);
         if (previous) deleteImage("parts", previous);
@@ -316,18 +376,39 @@ export async function savePartPhoto(
     }
 }
 
-export async function deletePartPhoto(part_UUID: string) {
-    const existing = await prisma.part.findUnique({
-        where: { part_UUID },
-        select: { photo_path: true },
-    });
-    if (!existing) throw new HttpError(404, "Part not found");
-    if (!existing.photo_path)
-        throw new HttpError(404, "No photo for this part");
+export async function deletePartPhoto(
+    part_UUID: string,
+    actor: AuditActor,
+) {
+    const existing = await prisma.$transaction(async (tx) => {
+        await lockPart(tx, part_UUID);
+        const existing = await tx.part.findUnique({
+            where: { part_UUID },
+            select: { photo_path: true, part_number: true },
+        });
+        if (!existing) throw new HttpError(404, "Part not found");
+        if (!existing.photo_path)
+            throw new HttpError(404, "No photo for this part");
 
-    await prisma.part.update({
-        where: { part_UUID },
-        data: { photo_path: null },
+        await tx.part.update({
+            where: { part_UUID },
+            data: { photo_path: null },
+        });
+        await recordAuditEvent(
+            actor,
+            {
+                record_type: "Part",
+                record_id: part_UUID,
+                action: "UPDATE",
+                summary: `Removed photo for inventory part ${existing.part_number}`,
+                previous_values: {
+                    photo_url: getImageUrl("parts", existing.photo_path),
+                },
+                updated_values: { photo_url: null },
+            },
+            tx,
+        );
+        return existing;
     });
     const filename = imageFilenameFromUrl("parts", existing.photo_path);
     if (filename) deleteImage("parts", filename);
@@ -398,168 +479,232 @@ export type UpdatePartInput = z.infer<typeof updatePartSchema>;
 export async function updatePart(
     part_UUID: string,
     input: UpdatePartInput,
+    actor: AuditActor,
     photo?: Express.Multer.File,
 ) {
     let previous_photo_filename: string | null = null;
     const changed_fields: (keyof UpdatePartInput)[] = [];
+    const uploadedPhoto = photo;
     try {
-        if (photo) assertImageFile(photo);
-        const existing = await prisma.part.findUnique({
-            where: { part_UUID },
-            select: {
-                part_number: true,
-                part_name: true,
-                unit_of_measure: true,
-                min_stock_level: true,
-                description: true,
-                category: true,
-                expiry_date: true,
-                serial_number: true,
-                suppliers: { select: { supplier_UUID: true } },
-                manufacturers: { select: { manufacturer_UUID: true } },
-                photo_path: true,
-            },
-        });
-        if (!existing) throw new HttpError(404, "Part not found");
-
-        const changes: Prisma.PartUpdateInput = {};
-        if (
-            input.part_number !== undefined &&
-            input.part_number !== existing.part_number
-        ) {
-            changes.part_number = input.part_number;
-            changed_fields.push("part_number");
-        }
-        if (
-            input.part_name !== undefined &&
-            input.part_name !== existing.part_name
-        ) {
-            changes.part_name = input.part_name;
-            changed_fields.push("part_name");
-        }
-        if (
-            input.unit_of_measure !== undefined &&
-            input.unit_of_measure !== existing.unit_of_measure
-        ) {
-            changes.unit_of_measure = input.unit_of_measure;
-            changed_fields.push("unit_of_measure");
-        }
-        if (
-            input.min_stock_level !== undefined &&
-            input.min_stock_level !== existing.min_stock_level
-        ) {
-            changes.min_stock_level = input.min_stock_level;
-            changed_fields.push("min_stock_level");
-        }
-        if (
-            input.description !== undefined &&
-            input.description !== existing.description
-        ) {
-            changes.description = input.description;
-            changed_fields.push("description");
-        }
-        if (
-            input.category !== undefined &&
-            input.category !== existing.category
-        ) {
-            changes.category = input.category;
-            changed_fields.push("category");
-        }
-        if (
-            input.expiry_date !== undefined &&
-            input.expiry_date !== fromDbDate(existing.expiry_date)
-        ) {
-            changes.expiry_date = dateData(input.expiry_date);
-            changed_fields.push("expiry_date");
-        }
-        if (
-            input.serial_number !== undefined &&
-            input.serial_number !== existing.serial_number
-        ) {
-            changes.serial_number = input.serial_number;
-            changed_fields.push("serial_number");
-        }
-        const replaceSuppliers =
-            input.supplier_UUIDs !== undefined &&
-            !sameIds(
-                existing.suppliers.map((link) => link.supplier_UUID),
-                input.supplier_UUIDs,
-            );
-        if (replaceSuppliers) changed_fields.push("supplier_UUIDs");
-        const replaceManufacturers =
-            input.manufacturer_UUIDs !== undefined &&
-            !sameIds(
-                existing.manufacturers.map(
-                    (link) => link.manufacturer_UUID,
-                ),
-                input.manufacturer_UUIDs,
-            );
-        if (replaceManufacturers) changed_fields.push("manufacturer_UUIDs");
-
-        if (changed_fields.includes("part_number") && input.part_number) {
-            const taken = await prisma.part.findUnique({
-                where: { part_number: input.part_number },
-                select: { part_UUID: true },
+        if (uploadedPhoto) assertImageFile(uploadedPhoto);
+        await prisma.$transaction(async (tx) => {
+            await lockPart(tx, part_UUID);
+            const existing = await tx.part.findUnique({
+                where: { part_UUID },
+                select: {
+                    part_number: true,
+                    part_name: true,
+                    unit_of_measure: true,
+                    min_stock_level: true,
+                    description: true,
+                    category: true,
+                    expiry_date: true,
+                    serial_number: true,
+                    suppliers: { select: { supplier_UUID: true } },
+                    manufacturers: { select: { manufacturer_UUID: true } },
+                    photo_path: true,
+                },
             });
-            if (taken) throw new HttpError(409, "Part number already exists");
-        }
+            if (!existing) throw new HttpError(404, "Part not found");
 
-        if (changed_fields.length > 0 || photo) {
-            if (photo) changes.photo_path = photo.filename;
-            await prisma.$transaction(async (tx) => {
-                await assertPartReferencesExist(tx, {
-                    supplier_UUIDs: replaceSuppliers
-                        ? input.supplier_UUIDs
-                        : undefined,
-                    manufacturer_UUIDs: replaceManufacturers
-                        ? input.manufacturer_UUIDs
-                        : undefined,
+            const changes: Prisma.PartUpdateInput = {};
+            if (
+                input.part_number !== undefined &&
+                input.part_number !== existing.part_number
+            ) {
+                changes.part_number = input.part_number;
+                changed_fields.push("part_number");
+            }
+            if (
+                input.part_name !== undefined &&
+                input.part_name !== existing.part_name
+            ) {
+                changes.part_name = input.part_name;
+                changed_fields.push("part_name");
+            }
+            if (
+                input.unit_of_measure !== undefined &&
+                input.unit_of_measure !== existing.unit_of_measure
+            ) {
+                changes.unit_of_measure = input.unit_of_measure;
+                changed_fields.push("unit_of_measure");
+            }
+            if (
+                input.min_stock_level !== undefined &&
+                input.min_stock_level !== existing.min_stock_level
+            ) {
+                changes.min_stock_level = input.min_stock_level;
+                changed_fields.push("min_stock_level");
+            }
+            if (
+                input.description !== undefined &&
+                input.description !== existing.description
+            ) {
+                changes.description = input.description;
+                changed_fields.push("description");
+            }
+            if (
+                input.category !== undefined &&
+                input.category !== existing.category
+            ) {
+                changes.category = input.category;
+                changed_fields.push("category");
+            }
+            if (
+                input.expiry_date !== undefined &&
+                input.expiry_date !== fromDbDate(existing.expiry_date)
+            ) {
+                changes.expiry_date = dateData(input.expiry_date);
+                changed_fields.push("expiry_date");
+            }
+            if (
+                input.serial_number !== undefined &&
+                input.serial_number !== existing.serial_number
+            ) {
+                changes.serial_number = input.serial_number;
+                changed_fields.push("serial_number");
+            }
+            const currentSupplierUUIDs = existing.suppliers.map(
+                (link) => link.supplier_UUID,
+            );
+            const currentManufacturerUUIDs = existing.manufacturers.map(
+                (link) => link.manufacturer_UUID,
+            );
+            const replaceSuppliers =
+                input.supplier_UUIDs !== undefined &&
+                !sameIds(currentSupplierUUIDs, input.supplier_UUIDs);
+            if (replaceSuppliers) changed_fields.push("supplier_UUIDs");
+            const replaceManufacturers =
+                input.manufacturer_UUIDs !== undefined &&
+                !sameIds(currentManufacturerUUIDs, input.manufacturer_UUIDs);
+            if (replaceManufacturers)
+                changed_fields.push("manufacturer_UUIDs");
+
+            if (changed_fields.includes("part_number") && input.part_number) {
+                const taken = await tx.part.findUnique({
+                    where: { part_number: input.part_number },
+                    select: { part_UUID: true },
                 });
+                if (taken) throw new HttpError(409, "Part number already exists");
+            }
 
-                if (Object.keys(changes).length > 0) {
-                    await tx.part.update({
-                        where: { part_UUID },
-                        data: changes,
-                    });
-                }
-                if (replaceSuppliers) {
-                    await tx.partSupplier.deleteMany({
-                        where: { part_UUID },
-                    });
-                    if (input.supplier_UUIDs?.length) {
-                        await tx.partSupplier.createMany({
-                            data: input.supplier_UUIDs.map(
-                                (supplier_UUID) => ({
-                                    part_UUID,
-                                    supplier_UUID,
-                                }),
-                            ),
-                        });
-                    }
-                }
-                if (replaceManufacturers) {
-                    await tx.partManufacturer.deleteMany({
-                        where: { part_UUID },
-                    });
-                    if (input.manufacturer_UUIDs?.length) {
-                        await tx.partManufacturer.createMany({
-                            data: input.manufacturer_UUIDs.map(
-                                (manufacturer_UUID) => ({
-                                    part_UUID,
-                                    manufacturer_UUID,
-                                }),
-                            ),
-                        });
-                    }
-                }
+            if (changed_fields.length === 0 && !uploadedPhoto) return;
+
+            await assertPartReferencesExist(tx, {
+                supplier_UUIDs: replaceSuppliers
+                    ? input.supplier_UUIDs
+                    : undefined,
+                manufacturer_UUIDs: replaceManufacturers
+                    ? input.manufacturer_UUIDs
+                    : undefined,
             });
-        }
-        if (photo) {
-            previous_photo_filename = imageFilenameFromUrl(
-                "parts",
-                existing.photo_path,
+
+            if (uploadedPhoto) changes.photo_path = uploadedPhoto.filename;
+            if (Object.keys(changes).length > 0) {
+                await tx.part.update({
+                    where: { part_UUID },
+                    data: changes,
+                });
+            }
+            if (replaceSuppliers) {
+                await tx.partSupplier.deleteMany({ where: { part_UUID } });
+                if (input.supplier_UUIDs?.length) {
+                    await tx.partSupplier.createMany({
+                        data: input.supplier_UUIDs.map((supplier_UUID) => ({
+                            part_UUID,
+                            supplier_UUID,
+                        })),
+                    });
+                }
+            }
+            if (replaceManufacturers) {
+                await tx.partManufacturer.deleteMany({
+                    where: { part_UUID },
+                });
+                if (input.manufacturer_UUIDs?.length) {
+                    await tx.partManufacturer.createMany({
+                        data: input.manufacturer_UUIDs.map(
+                            (manufacturer_UUID) => ({
+                                part_UUID,
+                                manufacturer_UUID,
+                            }),
+                        ),
+                    });
+                }
+            }
+
+            const previous_values = {
+                part_number: existing.part_number,
+                part_name: existing.part_name,
+                unit_of_measure: existing.unit_of_measure,
+                min_stock_level: existing.min_stock_level,
+                description: existing.description,
+                category: existing.category,
+                expiry_date: fromDbDate(existing.expiry_date),
+                serial_number: existing.serial_number,
+                supplier_UUIDs: currentSupplierUUIDs,
+                manufacturer_UUIDs: currentManufacturerUUIDs,
+                photo_url: existing.photo_path
+                    ? getImageUrl("parts", existing.photo_path)
+                    : null,
+            };
+            const updated_values = {
+                part_number: input.part_number ?? existing.part_number,
+                part_name: input.part_name ?? existing.part_name,
+                unit_of_measure:
+                    input.unit_of_measure ?? existing.unit_of_measure,
+                min_stock_level:
+                    input.min_stock_level ?? existing.min_stock_level,
+                description:
+                    input.description !== undefined
+                        ? input.description
+                        : existing.description,
+                category:
+                    input.category !== undefined
+                        ? input.category
+                        : existing.category,
+                expiry_date:
+                    input.expiry_date !== undefined
+                        ? input.expiry_date
+                        : fromDbDate(existing.expiry_date),
+                serial_number:
+                    input.serial_number !== undefined
+                        ? input.serial_number
+                        : existing.serial_number,
+                supplier_UUIDs: replaceSuppliers
+                    ? (input.supplier_UUIDs ?? [])
+                    : currentSupplierUUIDs,
+                manufacturer_UUIDs: replaceManufacturers
+                    ? (input.manufacturer_UUIDs ?? [])
+                    : currentManufacturerUUIDs,
+                photo_url: uploadedPhoto
+                    ? getImageUrl("parts", uploadedPhoto.filename)
+                    : previous_values.photo_url,
+            };
+            const changeDetails = changed_fields.map(
+                (field) =>
+                    `${field}: ${formatAuditValue(previous_values[field])} -> ${formatAuditValue(updated_values[field])}`,
             );
-        }
+            if (uploadedPhoto) changeDetails.push("photo updated");
+            await recordAuditEvent(
+                actor,
+                {
+                    record_type: "Part",
+                    record_id: part_UUID,
+                    action: "UPDATE",
+                    summary: `Updated inventory part ${updated_values.part_number}: ${changeDetails.join("; ")}`,
+                    previous_values,
+                    updated_values,
+                },
+                tx,
+            );
+            if (uploadedPhoto) {
+                previous_photo_filename = imageFilenameFromUrl(
+                    "parts",
+                    existing.photo_path,
+                );
+            }
+        });
     } catch (error) {
         discardUploadedImage(photo);
         throw error;
@@ -615,6 +760,16 @@ export async function decommissionPart(
                 record_id: part_UUID,
                 action: "DEACTIVATE",
                 summary: `Decommissioned inventory part ${part.part_number}: ${reason}`,
+                previous_values: {
+                    decommissioned_at: null,
+                    decommissioned_by: null,
+                    decommission_reason: null,
+                },
+                updated_values: {
+                    decommissioned_at: now.toISOString(),
+                    decommissioned_by: actor.emp_UUID,
+                    decommission_reason: reason,
+                },
             },
             tx,
         );
@@ -654,6 +809,17 @@ export async function reactivatePart(part_UUID: string, actor: AuditActor) {
                 record_id: part_UUID,
                 action: "REACTIVATE",
                 summary: `Reactivated inventory part ${part.part_number}`,
+                previous_values: {
+                    decommissioned_at:
+                        part.decommissioned_at?.toISOString() ?? null,
+                    decommissioned_by: part.decommissioned_by,
+                    decommission_reason: part.decommission_reason,
+                },
+                updated_values: {
+                    decommissioned_at: null,
+                    decommissioned_by: null,
+                    decommission_reason: null,
+                },
             },
             tx,
         );
