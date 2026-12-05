@@ -712,10 +712,11 @@ When sending a photo as `multipart/form-data`, send each relationship array as J
 }
 ```
 
-**PUT stock body:** `{ "quantity": 8, "remarks": "Cycle count" }`
+**PUT stock body:** `{ "quantity": 8, "remarks": "Cycle count", "reference": "COUNT-SHEET-42" }`
 
 - `quantity` is the **new absolute quantity** (whole number ≥ 0), not a delta. A stock row is created if the part was never stored at that location.
 - `remarks` is optional, max 500, and **cannot start with `[aircraft:`** (reserved).
+- `reference` is optional, trimmed, and max 120 characters. It is saved with the resulting `ADJUSTMENT` history record and returned in that record; blank values are stored as `null`.
 - A change is recorded as an `ADJUSTMENT` history entry. If the quantity is unchanged, nothing is recorded.
 - `409 Stock was changed by someone else. Please retry.` if another request changed that row at the same moment. Refetch and retry.
 
@@ -809,6 +810,7 @@ Record:
     "quantity_change": -2,
     "created_at": "2026-11-10T08:00:00.000Z",
     "remarks": "Installed on left engine",
+    "reference": "WORK-ORDER-42",
     "aircraft": { "aircraft_UUID": "…", "registration": "RP-C1234" },
     "status": {
         "status_UUID": "…",
@@ -833,7 +835,7 @@ Record:
 }
 ```
 
-`quantity_change` is signed (negative for issues). `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
+`quantity_change` is signed (negative for issues). `reference` is `null` when no reference was supplied. `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
 
 ---
 

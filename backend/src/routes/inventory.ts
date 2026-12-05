@@ -304,9 +304,10 @@ inventoryRouter.get("/parts/:part_UUID/stock", async (req, res) => {
 });
 
 // PUT /api/inventory/parts/:part_UUID/stock/:location_UUID
-// body: { quantity (whole number, 0 or more), remarks? }
+// body: { quantity (whole number, 0 or more), remarks?, reference? }
 // Sets the quantity at that location (creates the stock row if needed) and
-// records the change in the history. Availability follows the new quantity.
+// records the change and optional reference in the history.
+// Availability follows the new quantity.
 inventoryRouter.put(
     "/parts/:part_UUID/stock/:location_UUID",
     async (req, res) => {

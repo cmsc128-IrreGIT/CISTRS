@@ -413,9 +413,33 @@ async function main() {
         "Available",
     );
 
-    r = await call("PUT", locUrl, token, { quantity: 5 });
+    r = await call("PUT", locUrl, token, {
+        quantity: 5,
+        remarks: "Counted during monthly reconciliation",
+        reference: "COUNT-SHEET-42",
+    });
     check("quantity update returns 200", r.status, 200);
     check("updated quantity returned", r.json.total_quantity, 5);
+    const correctionHistory = await call(
+        "GET",
+        `/api/inventory/transactions?part_UUID=${encodeURIComponent(id)}`,
+        token,
+    );
+    const referencedAdjustment = (correctionHistory.json as Json[]).find(
+        (record) =>
+            record.transaction_type === "ADJUSTMENT" &&
+            record.reference === "COUNT-SHEET-42",
+    );
+    check(
+        "stock correction reference appears in history",
+        referencedAdjustment?.reference,
+        "COUNT-SHEET-42",
+    );
+    check(
+        "stock correction reason remains in history",
+        referencedAdjustment?.remarks,
+        "Counted during monthly reconciliation",
+    );
     check(
         "availability follows quantity (below min)",
         r.json.availability,
@@ -457,6 +481,10 @@ async function main() {
         ["missing quantity", {}],
         ["quantity over int32", { quantity: 2147483648 }],
         ["unknown field", { quantity: 1, availability: "In Stock" }],
+        [
+            "reference over 120 characters",
+            { quantity: 1, reference: "R".repeat(121) },
+        ],
         [
             "forged aircraft tag in remarks",
             { quantity: 1, remarks: `[aircraft:${SEED_AIRCRAFT}] x` },

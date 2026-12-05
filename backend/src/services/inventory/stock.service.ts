@@ -27,6 +27,13 @@ export const setStockSchema = z
             "Quantity cannot be negative",
         ),
         remarks: remarksField.optional(),
+        reference: z
+            .string()
+            .trim()
+            .max(120, "Reference must be at most 120 characters")
+            .transform((value) => value || null)
+            .nullable()
+            .optional(),
     })
     .strict();
 export type SetStockInput = z.infer<typeof setStockSchema>;
@@ -106,6 +113,7 @@ export async function setStock(
                     transaction_type: "ADJUSTMENT",
                     quantity_change: delta,
                     updated_by: emp_UUID,
+                    reference: input.reference ?? null,
                     remarks:
                         input.remarks ??
                         `Quantity set from ${before} to ${input.quantity}`,

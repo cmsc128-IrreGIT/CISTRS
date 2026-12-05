@@ -107,6 +107,7 @@ export async function toTransactionResponses(rows: TransactionWithRelations[]) {
         quantity_change: row.quantity_change,
         created_at: row.created_at,
         remarks,
+        reference: row.reference,
         aircraft: aircraft_UUID
             ? {
                   aircraft_UUID,
