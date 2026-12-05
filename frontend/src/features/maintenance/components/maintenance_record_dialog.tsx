@@ -1,8 +1,12 @@
-import { usePersistedForm } from "../../../shared/hooks/use_persist_forms";
+import {
+    changedFormField,
+    usePersistedForm,
+} from "../../../shared/hooks/use_persist_forms";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { ChangeEvent, SubmitEvent } from "react";
+import type { SubmitEvent } from "react";
 import { toast } from "sonner";
+import DatePicker from "../../../shared/components/forms/date_picker";
 import FormField from "../../../shared/components/forms/form_field";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import Button from "../../../shared/components/ui/button";
@@ -13,6 +17,16 @@ import { api } from "../../../shared/api/client";
 import { maintenance_service } from "../services/maintenance_service";
 import { INVENTORY_FORM_INPUT } from "../../inventory/constants/inventory_form_constants";
 import { maintenance_id } from "../types/maintenance_types";
+import {
+    ad_fields,
+    cpcp_fields,
+    maintenance_date_max,
+    maintenance_date_min,
+    validate_maintenance_fields,
+    type Field,
+    type FieldErrors,
+    type FieldName,
+} from "../utils/maintenance_field_validation";
 import type {
     MaintenanceAircraft,
     MaintenanceEmployee,
@@ -20,66 +34,22 @@ import type {
     MaintenanceRecord,
 } from "../types/maintenance_types";
 
-type Field = {
-    name: string;
-    label: string;
-    required?: boolean;
-    type?: string;
-    max?: number;
-    multiline?: boolean;
-};
-const ad_fields: Field[] = [
-    { name: "faa_ad_number", label: "FAA AD number", required: true, max: 50 },
-    { name: "subject", label: "Subject", required: true, max: 300 },
-    { name: "ad_category", label: "AD category", required: true, max: 100 },
-    {
-        name: "effective_date",
-        label: "Effective date",
-        required: true,
-        type: "date",
-    },
-    {
-        name: "compliance_method",
-        label: "Compliance method",
-        required: true,
-        max: 1000,
-    },
-    {
-        name: "mechanic_license_number",
-        label: "Mechanic license number",
-        required: true,
-        max: 50,
-    },
-    { name: "amendment_number", label: "Amendment number", max: 50 },
-    { name: "frequency", label: "Frequency", max: 100 },
-    { name: "date_of_compliance", label: "Date of compliance", type: "date" },
-    { name: "next_due_date", label: "Next due date", type: "date" },
-    { name: "next_due_hours", label: "Next due hours", type: "number" },
-    { name: "pdf_link", label: "PDF link", type: "url", max: 500 },
-    { name: "remarks", label: "Remarks", max: 1000, multiline: true },
-];
-const cpcp_fields: Field[] = [
-    {
-        name: "task_reference",
-        label: "Task reference",
-        required: true,
-        max: 100,
-    },
-    { name: "description", label: "Description", max: 1000, multiline: true },
-    { name: "due_date", label: "Due date", type: "date" },
-    { name: "due_hours", label: "Due hours", type: "number" },
-    {
-        name: "last_accomplished_date",
-        label: "Last accomplished date",
-        type: "date",
-    },
-    { name: "remarks", label: "Remarks", max: 1000, multiline: true },
-];
+const due_date_help = "Due date is based on the maintenance activity schedule.";
+const due_hours_help =
+    "Due hours are based on the aircraft's accumulated flight hours.";
+
+function format_due_interval(value: number | null, unit: "day" | "hour") {
+    if (value == null) return "Not scheduled";
+
+    const amount = Math.abs(value);
+    return `${amount.toLocaleString()} ${unit}${amount === 1 ? "" : "s"}${value < 0 ? " overdue" : ""}`;
+}
 
 export default function MaintenanceRecordDialog({
     kind,
     record,
     aircraft,
+    records,
     view = false,
     on_edit,
     on_close,
@@ -88,6 +58,7 @@ export default function MaintenanceRecordDialog({
     kind: MaintenanceKind;
     record?: MaintenanceRecord;
     aircraft: MaintenanceAircraft[];
+    records: MaintenanceRecord[];
     view?: boolean;
     on_edit: (record: MaintenanceRecord) => void;
     on_close: () => void;
@@ -97,8 +68,21 @@ export default function MaintenanceRecordDialog({
     const [employees, set_employees] = useState<MaintenanceEmployee[]>([]);
     const [loading, set_loading] = useState(true);
     const [error, set_error] = useState("");
+    const [field_errors, set_field_errors] = useState<FieldErrors>({});
     const [saving, set_saving] = useState(false);
-    const fields = kind === "ad" ? ad_fields : cpcp_fields;
+    const fields: readonly Field[] = kind === "ad" ? ad_fields : cpcp_fields;
+    const due_date_field = kind === "ad" ? "next_due_date" : "due_date";
+    const due_hours_field = kind === "ad" ? "next_due_hours" : "due_hours";
+    const field_help = (name: string) =>
+        name === due_date_field
+            ? due_date_help
+            : name === due_hours_field
+              ? due_hours_help
+              : undefined;
+    const field_placeholder = (name: string) =>
+        name === due_date_field || name === due_hours_field
+            ? "Not scheduled"
+            : "Not recorded";
     const main_form_field = (field: Field) =>
         kind === "cpcp" ||
         field.required ||
@@ -110,6 +94,8 @@ export default function MaintenanceRecordDialog({
             : record.assignee
         : undefined;
     useEffect(() => {
+        if (!editing) return;
+
         const controller = new AbortController();
         api<MaintenanceEmployee[]>("/personnel/directory", {
             signal: controller.signal,
@@ -126,19 +112,17 @@ export default function MaintenanceRecordDialog({
                             : rows,
                     );
             })
-            .catch((cause: unknown) => {
+            .catch(() => {
                 if (!controller.signal.aborted)
                     set_error(
-                        cause instanceof Error
-                            ? cause.message
-                            : "Could not load employees.",
+                        "Could not load employees. Close the form and try again.",
                     );
             })
             .finally(() => {
                 if (!controller.signal.aborted) set_loading(false);
             });
         return () => controller.abort();
-    }, [selected_employee]);
+    }, [editing, selected_employee]);
     const current = (name: string) =>
         record && name in record
             ? String((record as unknown as Record<string, unknown>)[name] ?? "")
@@ -146,33 +130,41 @@ export default function MaintenanceRecordDialog({
     const [draft, set_draft, { clear }] = usePersistedForm<
         Record<string, string>
     >(`maintenance:${kind}:${record ? maintenance_id(record) : "new"}`, {});
-    function remember(
-        event: ChangeEvent<
-            HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-        >,
-    ) {
-        const { name, value } = event.currentTarget;
-        set_draft((current) => ({ ...current, [name]: value }));
+    function clear_field_error(name: FieldName) {
+        set_field_errors((errors) => ({
+            ...errors,
+            [name]: undefined,
+            ...(name === "date_of_compliance" || name === "effective_date"
+                ? { date_of_compliance: undefined, next_due_date: undefined }
+                : {}),
+            ...(name === "last_accomplished_date"
+                ? { due_date: undefined }
+                : {}),
+            ...(name === "aircraft_UUID"
+                ? {
+                      [due_hours_field]: undefined,
+                      [kind === "ad" ? "faa_ad_number" : "task_reference"]:
+                          undefined,
+                  }
+                : {}),
+        }));
     }
     async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (saving) return;
-        const data = new FormData(event.currentTarget);
-        const payload: Record<string, string | number | null> = {};
-        for (const field of fields) {
-            const value = String(data.get(field.name) ?? "").trim();
-            payload[field.name] = value
-                ? field.type === "number"
-                    ? Number(value)
-                    : value
-                : null;
-        }
-        payload[kind === "ad" ? "mechanic_emp_UUID" : "assigned_to"] = String(
-            data.get("employee"),
-        );
-        if (!record) payload.aircraft_UUID = String(data.get("aircraft_UUID"));
-        set_saving(true);
+        if (loading || saving) return;
+        const { errors, payload } = validate_maintenance_fields({
+            form: event.currentTarget,
+            kind,
+            record,
+            records,
+            aircraft,
+            employees,
+        });
         set_error("");
+        set_field_errors(errors);
+        if (Object.keys(errors).length) return;
+
+        set_saving(true);
         try {
             await maintenance_service.save_record(
                 kind,
@@ -184,11 +176,9 @@ export default function MaintenanceRecordDialog({
                 position: "bottom-right",
             });
             on_saved();
-        } catch (cause) {
+        } catch {
             set_error(
-                cause instanceof Error
-                    ? cause.message
-                    : "Could not save maintenance.",
+                "Could not save the maintenance record. Please try again.",
             );
         } finally {
             set_saving(false);
@@ -199,26 +189,48 @@ export default function MaintenanceRecordDialog({
             key={field.name}
             className={field.multiline ? "sm:col-span-2" : undefined}
         >
-            <FormField label={field.label} required={field.required}>
+            <FormField
+                label={field.label}
+                required={field.required}
+                help={field_help(field.name)}
+                error={field_errors[field.name]}
+            >
                 {(props) =>
                     field.multiline ? (
                         <textarea
                             {...props}
                             name={field.name}
-                            onChange={remember}
                             required={field.required}
                             maxLength={field.max}
-                            rows={3}
+                            rows={1}
                             defaultValue={
                                 draft[field.name] ?? current(field.name)
                             }
-                            className={`${INVENTORY_FORM_INPUT} ${field.name === "remarks" ? "resize-y" : "resize-none"}`}
+                            className={`${INVENTORY_FORM_INPUT} resize-y`}
+                        />
+                    ) : field.type === "date" ? (
+                        <DatePicker
+                            {...props}
+                            name={field.name}
+                            label={field.label}
+                            value={draft[field.name] ?? current(field.name)}
+                            max_date={maintenance_date_max(field.name)}
+                            min_date={maintenance_date_min(field.name)}
+                            on_change={(date) => {
+                                set_draft((current) => ({
+                                    ...current,
+                                    [field.name]: date,
+                                }));
+                                clear_field_error(field.name);
+                            }}
+                            className={INVENTORY_FORM_INPUT}
+                            clearable={!field.required}
+                            disabled={saving}
                         />
                     ) : (
                         <input
                             {...props}
                             name={field.name}
-                            onChange={remember}
                             required={field.required}
                             maxLength={field.max}
                             type={field.type ?? "text"}
@@ -294,7 +306,7 @@ export default function MaintenanceRecordDialog({
                                         label: field.label,
                                         value:
                                             current(field.name) ||
-                                            "Not recorded",
+                                            field_placeholder(field.name),
                                     })),
                             ]}
                         />
@@ -303,16 +315,22 @@ export default function MaintenanceRecordDialog({
                                 {
                                     id: "days",
                                     label: "Days until due",
-                                    value:
-                                        record.days_until_due ??
-                                        "Not scheduled",
+                                    value: format_due_interval(
+                                        current(due_date_field)
+                                            ? record.days_until_due
+                                            : null,
+                                        "day",
+                                    ),
                                 },
                                 {
                                     id: "hours",
                                     label: "Hours until due",
-                                    value:
-                                        record.hours_until_due ??
-                                        "Not scheduled",
+                                    value: format_due_interval(
+                                        current(due_hours_field)
+                                            ? record.hours_until_due
+                                            : null,
+                                        "hour",
+                                    ),
                                 },
                             ]}
                         />
@@ -334,7 +352,7 @@ export default function MaintenanceRecordDialog({
                                             label: field.label,
                                             value:
                                                 current(field.name) ||
-                                                "Not recorded",
+                                                field_placeholder(field.name),
                                         }))}
                                 />
                             </details>
@@ -348,7 +366,17 @@ export default function MaintenanceRecordDialog({
                     </div>
                 </>
             ) : (
-                <form onSubmit={submit}>
+                <form
+                    onSubmit={submit}
+                    onChange={(event) => {
+                        const field = changedFormField(event);
+                        if (!field) return;
+                        const { name, value } = field;
+                        set_draft((current) => ({ ...current, [name]: value }));
+                        clear_field_error(name as FieldName);
+                    }}
+                    noValidate
+                >
                     <div className="space-y-4 p-4 sm:px-5">
                         <p className="text-xs text-slate-600">
                             <span className="text-red-700">*</span> indicates a
@@ -369,7 +397,11 @@ export default function MaintenanceRecordDialog({
                             <legend className="sr-only">
                                 Maintenance information
                             </legend>
-                            <FormField label="Aircraft" required>
+                            <FormField
+                                label="Aircraft"
+                                required
+                                error={field_errors.aircraft_UUID}
+                            >
                                 {(props) =>
                                     record ? (
                                         <input
@@ -383,7 +415,6 @@ export default function MaintenanceRecordDialog({
                                             {...props}
                                             required
                                             name="aircraft_UUID"
-                                            onChange={remember}
                                             value={draft.aircraft_UUID ?? ""}
                                             className={INVENTORY_FORM_INPUT}
                                         >
@@ -407,6 +438,7 @@ export default function MaintenanceRecordDialog({
                                     kind === "ad" ? "Mechanic" : "Assigned to"
                                 }
                                 required
+                                error={field_errors.employee}
                             >
                                 {(props) => (
                                     <select
@@ -414,7 +446,6 @@ export default function MaintenanceRecordDialog({
                                         required
                                         disabled={loading}
                                         name="employee"
-                                        onChange={remember}
                                         value={
                                             draft.employee ??
                                             selected_employee?.emp_UUID ??
@@ -442,7 +473,16 @@ export default function MaintenanceRecordDialog({
                             {fields.filter(main_form_field).map(field_control)}
                         </fieldset>
                         {kind === "ad" && (
-                            <details className="group border-t border-slate-200">
+                            <details
+                                className="group border-t border-slate-200"
+                                open={
+                                    fields.some(
+                                        (field) =>
+                                            !main_form_field(field) &&
+                                            field_errors[field.name],
+                                    ) || undefined
+                                }
+                            >
                                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
                                     Additional Information
                                     <ChevronDown

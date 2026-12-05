@@ -19,7 +19,6 @@ import { button_styles } from "../../../shared/styles/button_styles";
 import DataTable from "../../../shared/components/ui/data_table";
 import Pagination from "../../../shared/components/ui/pagination";
 import StatusBadge from "../../../shared/components/ui/status_badge";
-import useRecordHighlight from "../../../shared/hooks/use_record_highlight";
 import useTablePagination from "../../../shared/hooks/use_table_pagination";
 import { workspace_tab_style } from "../../../shared/styles/tab_styles";
 import useAircraft from "../../aircraft/hooks/use_aircraft";
@@ -59,7 +58,6 @@ export default function MaintenancePage({
     const [params, set_params] = useSearchParams();
     const { maintenance_id: route_id } = useParams();
     const navigate = useNavigate();
-    const highlight = useRecordHighlight();
     const tab = tabs.some((row) => row.id === params.get("tab"))
         ? params.get("tab")!
         : "overview";
@@ -172,14 +170,9 @@ export default function MaintenancePage({
                     : row.task_reference + " " + (row.description ?? ""),
             ].some((text) => text.toLowerCase().includes(term)),
     );
-    const target_row_index = highlight
-        ? rows.findIndex((row) => maintenance_id(row) === highlight.id)
-        : -1;
     const { visible_rows, footer } = useTablePagination(
         rows,
         JSON.stringify([tab, registration, search, status]),
-        undefined,
-        target_row_index,
     );
     function close_editor() {
         set_editor(null);
@@ -188,9 +181,6 @@ export default function MaintenancePage({
             next.delete("kind");
             void navigate(`/maintenance${next.size ? `?${next}` : ""}`, {
                 replace: true,
-                state: route_record
-                    ? { highlight_record: maintenance_id(route_record) }
-                    : undefined,
             });
         }
     }
@@ -440,7 +430,6 @@ export default function MaintenancePage({
                                 }
                                 rows={visible_rows}
                                 get_row_key={maintenance_id}
-                                highlight_row={highlight}
                                 empty_title="No maintenance records found"
                                 columns={[
                                     {
@@ -552,6 +541,7 @@ export default function MaintenancePage({
                     }
                     {...active_editor}
                     aircraft={aircraft}
+                    records={all_records}
                     on_edit={(record) => {
                         set_editor(null);
                         void navigate(
