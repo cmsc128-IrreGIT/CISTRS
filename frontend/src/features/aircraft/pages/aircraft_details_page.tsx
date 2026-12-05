@@ -240,10 +240,16 @@ export default function AircraftDetailsPage() {
                         aircraft_id={record.id}
                     />
                 )}
-                {active.id === "compliance" && <AircraftCompliance />}
+                {active.id === "compliance" && (
+                    <AircraftCompliance
+                        key={record.id}
+                        aircraft_id={record.id}
+                    />
+                )}
                 {active.id === "documents" && (
                     <AircraftDocuments
                         key={record.id}
+                        aircraft_id={record.id}
                         registration={record.registration}
                     />
                 )}

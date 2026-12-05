@@ -4,10 +4,13 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../../../shared/api/client";
+import DatePicker from "../../../shared/components/forms/date_picker";
+import { today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import DetailsList from "../../../shared/components/ui/details_list";
 import { INVENTORY_FORM_INPUT } from "../../inventory/constants/inventory_form_constants";
+import { button_styles } from "../../../shared/styles/button_styles";
 import type { PersonnelEmployeeResponse } from "../../personnel/types/personnel_types";
 import type {
     LogbookEntry,
@@ -20,6 +23,16 @@ import type {
     LogbookSectorInput,
 } from "../types/logbook_types";
 import { employee_name } from "../utils/logbook_entries";
+import {
+    crew_fields,
+    validate_event_dates,
+    validate_event_order,
+    validate_fuel_fields,
+    validate_general_fields,
+    type FieldErrors,
+    type FieldName,
+    type FlightEvent,
+} from "../utils/logbook_field_validation";
 
 type Props = {
     initial_values?: LogbookEntry;
@@ -39,20 +52,8 @@ function to_input_parts(value: string | null) {
     return { date: utc.slice(0, 10), time: utc.slice(11, 16) };
 }
 
-function to_api_time(date: string, time: string) {
-    if (!date && !time) return null;
-    if (!date || !time) {
-        throw new Error("Enter both a date and a time for each flight event.");
-    }
-    return new Date(`${date}T${time}:00.000Z`).toISOString();
-}
-
 function as_number(value: string) {
     return value.trim() ? Number(value) : null;
-}
-
-function today_utc() {
-    return new Date().toISOString().slice(0, 10);
 }
 
 function to_employee(value: PersonnelEmployeeResponse): LogbookEmployee {
@@ -93,8 +94,13 @@ export default function LogbookForm({
     const [loading_employees, set_loading_employees] = useState(true);
     const [saving, set_saving] = useState(false);
     const [error, set_error] = useState("");
+    const [field_errors, set_field_errors] = useState<FieldErrors>({});
+    const [flight_event_dates, set_flight_event_dates] = useState<
+        Record<string, string>
+    >({});
     const save_pending = useRef(false);
     const step_heading = useRef<HTMLHeadingElement>(null);
+    const flight_date_ref = useRef<HTMLButtonElement>(null);
     const [
         { step, values, fuel_drafts, review_payload },
         set_draft,
@@ -180,6 +186,7 @@ export default function LogbookForm({
     const fuel_rows = Object.keys(fuel_drafts).map(Number);
 
     function set_step(step: number) {
+        set_field_errors({});
         set_draft((current) => ({ ...current, step }));
     }
 
@@ -225,12 +232,38 @@ export default function LogbookForm({
         step_heading.current?.focus();
     }, [step]);
 
+    function clear_field_error(name: FieldName) {
+        set_field_errors((current) => {
+            if (!current[name]) return current;
+            const next = { ...current };
+            delete next[name];
+            return next;
+        });
+    }
+
     function set_value(key: keyof LogbookFormValues, value: string) {
-        set_draft((current) => ({
-            ...current,
-            values: { ...current.values, [key]: value },
-            review_payload: null,
-        }));
+        clear_field_error(key);
+        const calculate_fuel =
+            key === "fuel_departure" || key === "fuel_arrival";
+        if (calculate_fuel) clear_field_error("fuel_used");
+
+        set_draft((current) => {
+            const next_values = { ...current.values, [key]: value };
+            if (calculate_fuel) {
+                const departure = as_number(next_values.fuel_departure);
+                const arrival = as_number(next_values.fuel_arrival);
+                next_values.fuel_used =
+                    departure !== null &&
+                    arrival !== null &&
+                    Number.isFinite(departure) &&
+                    Number.isFinite(arrival) &&
+                    arrival >= 0 &&
+                    departure >= arrival
+                        ? String(Number((departure - arrival).toFixed(2)))
+                        : "";
+            }
+            return { ...current, values: next_values, review_payload: null };
+        });
     }
 
     function add_fuel_entry() {
@@ -255,6 +288,7 @@ export default function LogbookForm({
         key: keyof LogbookFuelDraft,
         value: string,
     ) {
+        clear_field_error(`fuel_${index}_${key}`);
         set_draft((current) => ({
             ...current,
             fuel_drafts: {
@@ -272,172 +306,102 @@ export default function LogbookForm({
             return;
         }
         set_error("");
-        if (step === 0 && values.flight_date > today_utc()) {
-            set_error("Flight date cannot be in the future.");
-            event.currentTarget
-                .querySelector<HTMLInputElement>('[name="flight_date"]')
-                ?.focus();
-            return;
-        }
+        const next_errors: FieldErrors = {};
+        const today = today_local();
         const active_fields = event.currentTarget.querySelectorAll<
             HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
         >(
             `[data-logbook-step="${step}"] input, [data-logbook-step="${step}"] select, [data-logbook-step="${step}"] textarea`,
         );
-        const invalid = Array.from(active_fields).find(
-            (field) => !field.checkValidity(),
+        const invalid_fields = Array.from(active_fields).filter(
+            (field) => field.name && !field.validity.valid,
         );
-        if (invalid) {
-            set_error(
-                "Complete the required fields and enter valid values before continuing.",
-            );
-            invalid.focus();
-            invalid.reportValidity();
-            return;
+        for (const field of invalid_fields) {
+            next_errors[field.name as FieldName] = field.validationMessage;
         }
         const form_data = new FormData(event.currentTarget);
-        const read = (name: string) => String(form_data.get(name) ?? "").trim();
+        const read = (name: FieldName) =>
+            String(form_data.get(name) ?? "").trim();
         if (step === 0) {
-            if (!read("route")) {
-                set_error("Enter a route before continuing.");
-                return;
-            }
-            const crew = [
-                read("pic_emp_UUID"),
-                read("sic_emp_UUID"),
-                read("observer_emp_UUID"),
-            ].filter(Boolean);
-            if (new Set(crew).size !== crew.length) {
-                set_error("Choose a different employee for each crew role.");
+            validate_general_fields(
+                values.flight_date,
+                read,
+                today,
+                next_errors,
+            );
+            if (Object.keys(next_errors).length) {
+                set_field_errors(next_errors);
+                if (invalid_fields.length) invalid_fields[0].focus();
+                else if (next_errors.flight_date)
+                    flight_date_ref.current?.focus();
                 return;
             }
             set_step(1);
             return;
         }
-        let payload: LogbookSectorInput;
-        try {
-            payload = {
-                aircraft_UUID: read("aircraft_UUID"),
-                flight_status_UUID: read("flight_status_UUID"),
-                flight_type_UUID: read("flight_type_UUID"),
-                pic_emp_UUID: read("pic_emp_UUID"),
-                flight_date: read("flight_date"),
-                route: read("route"),
-                sic_emp_UUID: read("sic_emp_UUID") || null,
-                observer_emp_UUID: read("observer_emp_UUID") || null,
-                delay_category_UUID: read("delay_category_UUID") || null,
-                std: to_api_time(read("std_date"), read("std_time")),
-                sta: to_api_time(read("sta_date"), read("sta_time")),
-                off_block: to_api_time(
-                    read("off_block_date"),
-                    read("off_block_time"),
-                ),
-                airborne: to_api_time(
-                    read("airborne_date"),
-                    read("airborne_time"),
-                ),
-                touchdown: to_api_time(
-                    read("touchdown_date"),
-                    read("touchdown_time"),
-                ),
-                on_block: to_api_time(
-                    read("on_block_date"),
-                    read("on_block_time"),
-                ),
-                flight_time: as_number(read("flight_time")),
-                day_night: (read("day_night") || null) as
-                    "Day" | "Night" | null,
-                pax_count: Number(read("pax_count") || 0),
-                fuel_departure: as_number(read("fuel_departure")),
-                fuel_arrival: as_number(read("fuel_arrival")),
-                fuel_used: as_number(read("fuel_used")),
-                fuel_unit: read("fuel_unit") || null,
-                delay_cause: read("delay_cause") || null,
-                qa_check_status: read("qa_check_status") || null,
-            };
-        } catch (cause) {
-            set_error(
-                cause instanceof Error
-                    ? cause.message
-                    : "Enter valid flight dates and times.",
-            );
-            return;
-        }
 
+        const { timestamps, has_event_errors } = validate_event_dates(
+            read,
+            today,
+            next_errors,
+        );
         if (step === 1) {
-            if (payload.std && payload.sta && payload.sta < payload.std) {
-                set_error(
-                    "Scheduled arrival cannot be before scheduled departure.",
-                );
-                return;
-            }
-            const events = [
-                payload.off_block,
-                payload.airborne,
-                payload.touchdown,
-                payload.on_block,
-            ].filter((value): value is string => Boolean(value));
-            if (
-                events.some(
-                    (value, index) => index > 0 && value < events[index - 1],
-                )
-            ) {
-                set_error("Flight event times must follow their flight order.");
+            validate_event_order(timestamps, next_errors);
+            if (Object.keys(next_errors).length) {
+                set_field_errors(next_errors);
+                invalid_fields[0]?.focus();
                 return;
             }
             set_step(2);
             return;
         }
-        if (
-            (payload.fuel_departure !== null ||
-                payload.fuel_arrival !== null ||
-                payload.fuel_used !== null) &&
-            !payload.fuel_unit
-        ) {
-            set_error("Enter a fuel unit when fuel quantities are recorded.");
-            return;
-        }
-        if (
-            payload.fuel_departure != null &&
-            payload.fuel_arrival != null &&
-            payload.fuel_arrival > payload.fuel_departure
-        ) {
-            set_error("Fuel at arrival cannot exceed fuel at departure.");
-            return;
-        }
-        if (
-            payload.fuel_departure != null &&
-            payload.fuel_arrival != null &&
-            payload.fuel_used != null &&
-            Math.abs(
-                payload.fuel_departure -
-                    payload.fuel_arrival -
-                    payload.fuel_used,
-            ) > 0.01
-        ) {
-            set_error(
-                "Fuel used must equal fuel at departure minus fuel at arrival.",
-            );
+        if (has_event_errors) {
+            set_step(1);
+            set_field_errors(next_errors);
             return;
         }
 
-        const incomplete_fuel = fuel_rows.some((index) => {
-            const row = fuel_drafts[index];
-            return (
-                !row?.issued_to ||
-                !row.transaction_date ||
-                !row.transaction_type.trim() ||
-                !row.quantity_gal ||
-                !Number.isFinite(Number(row.quantity_gal)) ||
-                Number(row.quantity_gal) <= 0
-            );
-        });
-        if (incomplete_fuel) {
-            set_error("Complete each fuel entry or remove the empty row.");
+        const loogbook_data: LogbookSectorInput = {
+            aircraft_UUID: read("aircraft_UUID"),
+            flight_status_UUID: read("flight_status_UUID"),
+            flight_type_UUID: read("flight_type_UUID"),
+            pic_emp_UUID: read("pic_emp_UUID"),
+            flight_date: read("flight_date"),
+            route: read("route"),
+            sic_emp_UUID: read("sic_emp_UUID") || null,
+            observer_emp_UUID: read("observer_emp_UUID") || null,
+            delay_category_UUID: read("delay_category_UUID") || null,
+            std: timestamps.std ?? null,
+            sta: timestamps.sta ?? null,
+            off_block: timestamps.off_block ?? null,
+            airborne: timestamps.airborne ?? null,
+            touchdown: timestamps.touchdown ?? null,
+            on_block: timestamps.on_block ?? null,
+            flight_time: as_number(read("flight_time")),
+            day_night: (read("day_night") || null) as "Day" | "Night" | null,
+            pax_count: Number(read("pax_count") || 0),
+            fuel_departure: as_number(read("fuel_departure")),
+            fuel_arrival: as_number(read("fuel_arrival")),
+            fuel_used: as_number(read("fuel_used")),
+            fuel_unit: read("fuel_unit") || null,
+            delay_cause: read("delay_cause") || null,
+            qa_check_status: read("qa_check_status") || null,
+        };
+
+        validate_fuel_fields(
+            loogbook_data,
+            fuel_drafts,
+            fuel_rows,
+            today,
+            next_errors,
+        );
+        if (Object.keys(next_errors).length) {
+            set_field_errors(next_errors);
+            invalid_fields[0]?.focus();
             return;
         }
         if (!initial_values && fuel_rows.length) {
-            payload.fuel_transactions = fuel_rows.map((index) => {
+            loogbook_data.fuel_transactions = fuel_rows.map((index) => {
                 const row = fuel_drafts[index];
                 return {
                     issued_to: row.issued_to,
@@ -450,15 +414,13 @@ export default function LogbookForm({
         }
 
         if (!flight_status_options.length || !flight_type_options.length) {
-            set_error(
-                "Flight status and type options are not available. The backend needs to provide lookup data or an existing logbook entry.",
-            );
+            set_error("Flight status and type options are not available.");
             return;
         }
         set_draft((current) => ({
             ...current,
             step: 3,
-            review_payload: payload,
+            review_payload: loogbook_data,
         }));
     }
 
@@ -483,12 +445,11 @@ export default function LogbookForm({
     }
 
     const employee_control = (
-        name: keyof LogbookFormValues,
+        name: (typeof crew_fields)[number],
         label: string,
         required = false,
-        exclude: string[] = [],
     ) => (
-        <FormField label={label} required={required}>
+        <FormField label={label} required={required} error={field_errors[name]}>
             {(props) => (
                 <select
                     {...props}
@@ -509,8 +470,12 @@ export default function LogbookForm({
                     {employees
                         .filter(
                             (row) =>
-                                !exclude.includes(row.emp_UUID) ||
-                                row.emp_UUID === values[name],
+                                row.emp_UUID === values[name] ||
+                                !crew_fields.some(
+                                    (role) =>
+                                        role !== name &&
+                                        values[role] === row.emp_UUID,
+                                ),
                         )
                         .map((row) => (
                             <option key={row.emp_UUID} value={row.emp_UUID}>
@@ -528,7 +493,7 @@ export default function LogbookForm({
         options: LogbookReference[],
         required = false,
     ) => (
-        <FormField label={label} required={required}>
+        <FormField label={label} required={required} error={field_errors[name]}>
             {(props) => (
                 <div className="relative">
                     <select
@@ -565,82 +530,133 @@ export default function LogbookForm({
         required = false,
         wide = false,
         multiline = false,
-    ) => (
-        <div className={wide ? "sm:col-span-2" : undefined} key={name}>
-            <FormField label={label} required={required}>
-                {(props) =>
-                    multiline ? (
-                        <textarea
-                            {...props}
-                            name={name}
-                            required={required}
-                            rows={3}
-                            maxLength={type === "text" ? 500 : undefined}
-                            value={values[name] as string}
-                            onChange={(event) =>
-                                set_value(name, event.currentTarget.value)
-                            }
-                            className={`${INVENTORY_FORM_INPUT} resize-y`}
-                        />
-                    ) : (
-                        <input
-                            {...props}
-                            name={name}
-                            type={type}
-                            required={required}
-                            min={type === "number" ? 0 : undefined}
-                            step={
-                                type === "number"
-                                    ? name === "pax_count"
-                                        ? "1"
-                                        : "0.01"
-                                    : undefined
-                            }
-                            max={
-                                name === "flight_date"
-                                    ? today_utc()
-                                    : name === "pax_count"
-                                      ? 999
-                                      : name === "flight_time"
-                                        ? 9999.99
-                                        : undefined
-                            }
-                            value={values[name] as string}
-                            onChange={(event) =>
-                                set_value(name, event.currentTarget.value)
-                            }
-                            className={INVENTORY_FORM_INPUT}
-                        />
-                    )
-                }
-            </FormField>
-        </div>
-    );
-
-    const flight_datetime_control = (
-        name:
-            "std" | "sta" | "off_block" | "airborne" | "touchdown" | "on_block",
-        label: string,
     ) => {
+        const error = field_errors[name];
+        const actual_fuel_start =
+            name === "fuel_used"
+                ? (error?.indexOf("Actual fuel used") ?? -1)
+                : -1;
+        return (
+            <div className={wide ? "sm:col-span-2" : undefined} key={name}>
+                <FormField
+                    label={label}
+                    required={required}
+                    error={
+                        error && actual_fuel_start >= 0 ? (
+                            <>
+                                {error.slice(0, actual_fuel_start)}
+                                <span className="font-medium">
+                                    {error.slice(actual_fuel_start)}
+                                </span>
+                            </>
+                        ) : (
+                            error
+                        )
+                    }
+                    help={
+                        name === "fuel_used"
+                            ? "Calculated automatically based on the fuel you enter for departure and arrival."
+                            : undefined
+                    }
+                >
+                    {(props) =>
+                        name === "fuel_used" ? (
+                            <>
+                                <output
+                                    {...props}
+                                    className="flex min-h-10 items-center rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800"
+                                >
+                                    {values.fuel_used || "—"}
+                                </output>
+                                <input
+                                    type="hidden"
+                                    name={name}
+                                    value={values.fuel_used}
+                                />
+                            </>
+                        ) : multiline ? (
+                            <textarea
+                                {...props}
+                                name={name}
+                                required={required}
+                                rows={1}
+                                maxLength={type === "text" ? 500 : undefined}
+                                value={values[name] as string}
+                                onChange={(event) =>
+                                    set_value(name, event.currentTarget.value)
+                                }
+                                className={`${INVENTORY_FORM_INPUT} resize-y`}
+                            />
+                        ) : (
+                            <input
+                                {...props}
+                                name={name}
+                                type={type}
+                                required={required}
+                                min={type === "number" ? 0 : undefined}
+                                step={
+                                    type === "number"
+                                        ? name === "pax_count"
+                                            ? "1"
+                                            : "0.01"
+                                        : undefined
+                                }
+                                max={
+                                    name === "flight_date"
+                                        ? today_local()
+                                        : name === "pax_count"
+                                          ? 999
+                                          : name === "flight_time"
+                                            ? 9999.99
+                                            : undefined
+                                }
+                                value={values[name] as string}
+                                onChange={(event) =>
+                                    set_value(name, event.currentTarget.value)
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
+                        )
+                    }
+                </FormField>
+            </div>
+        );
+    };
+
+    const flight_datetime_control = (name: FlightEvent, label: string) => {
         const parts = to_input_parts(values[name] || null);
         return (
             <div
                 key={name}
                 className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2"
             >
-                <FormField label={`${label} date (UTC)`}>
+                <FormField
+                    label={`${label} date`}
+                    error={field_errors[`${name}_date`]}
+                >
                     {(props) => (
-                        <input
+                        <DatePicker
                             {...props}
-                            aria-label={`${label} date`}
+                            label={`${label} date`}
                             name={`${name}_date`}
-                            type="date"
-                            defaultValue={parts.date}
+                            value={flight_event_dates[name] ?? parts.date}
+                            max_date={today_local()}
+                            on_change={(date) => {
+                                clear_field_error(`${name}_date`);
+                                set_flight_event_dates((current) => ({
+                                    ...current,
+                                    [name]: date,
+                                }));
+                            }}
                             className={`${INVENTORY_FORM_INPUT} min-w-0`}
+                            clearable
                         />
                     )}
                 </FormField>
-                <FormField label={`${label} time (UTC)`}>
+                <FormField
+                    label={`${label} time`}
+                    error={field_errors[`${name}_time`]}
+                >
                     {(props) => (
                         <input
                             {...props}
@@ -669,7 +685,19 @@ export default function LogbookForm({
         [];
 
     return (
-        <form noValidate onSubmit={handle_submit}>
+        <form
+            noValidate
+            onSubmit={handle_submit}
+            onChange={(event) => {
+                const field = event.target;
+                if (
+                    field instanceof HTMLInputElement &&
+                    field.type === "time"
+                ) {
+                    clear_field_error(field.name as FieldName);
+                }
+            }}
+        >
             <div className="space-y-4 px-4 py-4 sm:px-5">
                 <ol
                     aria-label="Logbook entry steps"
@@ -726,7 +754,11 @@ export default function LogbookForm({
                     className={`${step === 0 ? "grid" : "hidden"} min-w-0 gap-3 sm:grid-cols-2`}
                 >
                     <legend className="sr-only">General Flight Details</legend>
-                    <FormField label="Aircraft" required>
+                    <FormField
+                        label="Aircraft"
+                        required
+                        error={field_errors.aircraft_UUID}
+                    >
                         {(props) => (
                             <select
                                 {...props}
@@ -753,7 +785,26 @@ export default function LogbookForm({
                             </select>
                         )}
                     </FormField>
-                    {text_control("flight_date", "Flight date", "date", true)}
+                    <FormField
+                        label="Flight date"
+                        required
+                        error={field_errors.flight_date}
+                    >
+                        {(props) => (
+                            <DatePicker
+                                {...props}
+                                name="flight_date"
+                                label="Flight date"
+                                className={INVENTORY_FORM_INPUT}
+                                value={values.flight_date}
+                                max_date={today_local()}
+                                on_change={(value) =>
+                                    set_value("flight_date", value)
+                                }
+                                trigger_ref={flight_date_ref}
+                            />
+                        )}
+                    </FormField>
                     {text_control("route", "Route", "text", true)}
                     {select_control(
                         "flight_status_UUID",
@@ -768,16 +819,8 @@ export default function LogbookForm({
                         true,
                     )}
                     {employee_control("pic_emp_UUID", "Pilot in command", true)}
-                    {employee_control(
-                        "sic_emp_UUID",
-                        "Second in command",
-                        false,
-                        [values.pic_emp_UUID],
-                    )}
-                    {employee_control("observer_emp_UUID", "Observer", false, [
-                        values.pic_emp_UUID,
-                        values.sic_emp_UUID,
-                    ])}
+                    {employee_control("sic_emp_UUID", "Second in command")}
+                    {employee_control("observer_emp_UUID", "Observer")}
                 </fieldset>
 
                 <fieldset
@@ -812,11 +855,8 @@ export default function LogbookForm({
                             </select>
                         )}
                     </FormField>
-                    {flight_datetime_control(
-                        "std",
-                        "Scheduled departure (STD)",
-                    )}
-                    {flight_datetime_control("sta", "Scheduled arrival (STA)")}
+                    {flight_datetime_control("std", "Scheduled departure")}
+                    {flight_datetime_control("sta", "Scheduled arrival")}
                     {flight_datetime_control("off_block", "Off-block")}
                     {flight_datetime_control("airborne", "Airborne")}
                     {flight_datetime_control("touchdown", "Touchdown")}
@@ -851,7 +891,12 @@ export default function LogbookForm({
                     )}
                     {text_control("fuel_arrival", "Fuel at arrival", "number")}
                     {text_control("fuel_used", "Fuel used", "number")}
-                    {text_control("fuel_unit", "Fuel unit")}
+                    {select_control("fuel_unit", "Fuel unit", [
+                        { id: "gal", name: "Gallons (Gal)" },
+                        ...(values.fuel_unit && values.fuel_unit !== "gal"
+                            ? [{ id: values.fuel_unit, name: values.fuel_unit }]
+                            : []),
+                    ])}
                     <div className="sm:col-span-2">
                         {!initial_values && (
                             <section
@@ -887,10 +932,16 @@ export default function LogbookForm({
                                             <FormField
                                                 label="Issued to"
                                                 required
+                                                error={
+                                                    field_errors[
+                                                        `fuel_${index}_issued_to`
+                                                    ]
+                                                }
                                             >
                                                 {(props) => (
                                                     <select
                                                         {...props}
+                                                        name={`fuel_${index}_issued_to`}
                                                         required
                                                         disabled={
                                                             loading_employees ||
@@ -944,24 +995,28 @@ export default function LogbookForm({
                                             <FormField
                                                 label="Transaction date"
                                                 required
+                                                error={
+                                                    field_errors[
+                                                        `fuel_${index}_transaction_date`
+                                                    ]
+                                                }
                                             >
                                                 {(props) => (
-                                                    <input
+                                                    <DatePicker
                                                         {...props}
-                                                        type="date"
-                                                        required
+                                                        name={`fuel_${index}_transaction_date`}
+                                                        label="Transaction date"
+                                                        max_date={today_local()}
                                                         disabled={saving}
                                                         value={
                                                             row?.transaction_date ??
                                                             ""
                                                         }
-                                                        onChange={(event) =>
+                                                        on_change={(date) =>
                                                             change_fuel(
                                                                 index,
                                                                 "transaction_date",
-                                                                event
-                                                                    .currentTarget
-                                                                    .value,
+                                                                date,
                                                             )
                                                         }
                                                         className={
@@ -973,10 +1028,16 @@ export default function LogbookForm({
                                             <FormField
                                                 label="Transaction type"
                                                 required
+                                                error={
+                                                    field_errors[
+                                                        `fuel_${index}_transaction_type`
+                                                    ]
+                                                }
                                             >
                                                 {(props) => (
                                                     <input
                                                         {...props}
+                                                        name={`fuel_${index}_transaction_type`}
                                                         required
                                                         maxLength={50}
                                                         disabled={saving}
@@ -1002,10 +1063,16 @@ export default function LogbookForm({
                                             <FormField
                                                 label="Quantity (gal)"
                                                 required
+                                                error={
+                                                    field_errors[
+                                                        `fuel_${index}_quantity_gal`
+                                                    ]
+                                                }
                                             >
                                                 {(props) => (
                                                     <input
                                                         {...props}
+                                                        name={`fuel_${index}_quantity_gal`}
                                                         type="number"
                                                         min="0.01"
                                                         step="0.01"
@@ -1056,10 +1123,10 @@ export default function LogbookForm({
                                                     )}
                                                 </FormField>
                                             </div>
-                                            <div className="sm:col-span-2 flex justify-start">
+                                            <div className="sm:col-span-2 flex justify-end">
                                                 <Button
                                                     type="button"
-                                                    variant="ghost"
+                                                    variant="secondary"
                                                     disabled={saving}
                                                     onClick={() => {
                                                         set_draft((current) => {
@@ -1202,7 +1269,11 @@ export default function LogbookForm({
                                             .replaceAll("_", " ")
                                             .toUpperCase(),
                                         value: review_payload[key]
-                                            ? `${new Date(review_payload[key]).toLocaleString("en-GB", { timeZone: "UTC" })} UTC`
+                                            ? new Date(
+                                                  review_payload[key],
+                                              ).toLocaleString("en-GB", {
+                                                  timeZone: "UTC",
+                                              })
                                             : "Not recorded",
                                     })),
                                     {
@@ -1238,7 +1309,9 @@ export default function LogbookForm({
                             aria-label="Review fuel"
                             className="space-y-3 border-t border-slate-200 pt-4"
                         >
-                            <h4 className="text-sm font-semibold">Fuel</h4>
+                            <h4 className="text-sm font-semibold">
+                                Fuel Details
+                            </h4>
                             <DetailsList
                                 entries={[
                                     {
@@ -1334,7 +1407,7 @@ export default function LogbookForm({
                 <Link
                     to={cancel_to}
                     onClick={clear}
-                    className="mr-auto min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                    className={button_styles("secondary", "mr-auto")}
                 >
                     Cancel
                 </Link>

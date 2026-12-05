@@ -4,6 +4,7 @@ import EmptyState from "../feedback/empty_state";
 export type TableColumn<T> = {
     id: string;
     header: string;
+    header_content?: ReactNode;
     render: (row: T) => ReactNode;
     cell_class_name?: string;
 };
@@ -60,7 +61,7 @@ export default function DataTable<T>({
                                 scope="col"
                                 className="whitespace-nowrap border-b border-slate-200 px-3 py-2.5 text-sm font-semibold"
                             >
-                                {column.header}
+                                {column.header_content ?? column.header}
                             </th>
                         ))}
                     </tr>

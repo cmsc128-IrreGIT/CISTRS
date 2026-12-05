@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, Outlet } from "react-router";
 import { Download, Plus } from "lucide-react";
+import DatePicker from "../../../shared/components/forms/date_picker";
+import { today_local } from "../../../shared/utils/local_date";
 import SearchInput from "../../../shared/components/forms/search_input";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import ErrorState from "../../../shared/components/feedback/error_state";
@@ -123,30 +125,33 @@ export default function LogbookPage() {
                             ))}
                         </select>
                     </label>
-                    <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        From date
-                        <input
-                            type="date"
+                    <div className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
+                        <label htmlFor="logbook_from_date">From date</label>
+                        <DatePicker
+                            id="logbook_from_date"
+                            name="from_date"
+                            label="From date"
                             className={filter_style}
                             value={from_date}
-                            max={to_date || undefined}
-                            onChange={(event) =>
-                                set_from_date(event.currentTarget.value)
-                            }
+                            max_date={to_date || today_local()}
+                            on_change={set_from_date}
+                            clearable
                         />
-                    </label>
-                    <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        To date
-                        <input
-                            type="date"
+                    </div>
+                    <div className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
+                        <label htmlFor="logbook_to_date">To date</label>
+                        <DatePicker
+                            id="logbook_to_date"
+                            name="to_date"
+                            label="To date"
                             className={filter_style}
                             value={to_date}
-                            min={from_date || undefined}
-                            onChange={(event) =>
-                                set_to_date(event.currentTarget.value)
-                            }
+                            max_date={today_local()}
+                            min_date={from_date || undefined}
+                            on_change={set_to_date}
+                            clearable
                         />
-                    </label>
+                    </div>
                     <div className="filter-toolbar-actions">
                         {is_filtered && (
                             <Button

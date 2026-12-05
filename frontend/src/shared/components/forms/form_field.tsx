@@ -15,7 +15,7 @@ type FormFieldProps = {
     required?: boolean;
     hint?: string;
     help?: string;
-    error?: string;
+    error?: ReactNode;
     children: (props: FieldControlProps) => ReactNode;
 };
 
