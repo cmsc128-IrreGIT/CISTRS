@@ -367,27 +367,41 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                                 aria-label="Personnel entry steps"
                                 className="grid grid-cols-3 gap-3 border-b border-slate-200 pb-4"
                             >
-                                {steps.map((label, index) => (
-                                    <li
-                                        key={label}
-                                        aria-current={
-                                            index === step ? "step" : undefined
-                                        }
-                                        className="flex flex-col items-center gap-2 text-center"
-                                    >
-                                        <span
-                                            aria-hidden="true"
-                                            className={`grid size-9 place-items-center rounded-full border text-sm font-semibold ${index === step ? "border-[#0b2238] bg-[#0b2238] text-white" : index < step ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-500"}`}
+                                {steps.map((label, index) => {
+                                    const Indicator = index < step ? "button" : "div";
+                                    return (
+                                        <li
+                                            key={label}
+                                            aria-current={
+                                                index === step ? "step" : undefined
+                                            }
                                         >
-                                            {index + 1}
-                                        </span>
-                                        <span
-                                            className={`text-xs font-medium ${index === step ? "text-[#0b2238]" : "text-slate-500"}`}
-                                        >
-                                            {label}
-                                        </span>
-                                    </li>
-                                ))}
+                                            <Indicator
+                                                className={"flex h-full w-full flex-col items-center gap-2 rounded-md text-center " + (index < step ? "cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8] disabled:cursor-default" : "")}
+                                                {...(index < step ? {
+                                                    type: "button" as const,
+                                                    disabled: is_saving,
+                                                    onClick: () => {
+                                                        set_step(index);
+                                                        set_save_error("");
+                                                    },
+                                                } : {})}
+                                            >
+                                                <span
+                                                    aria-hidden="true"
+                                                    className={`grid size-9 place-items-center rounded-full border text-sm font-semibold ${index === step ? "border-[#0b2238] bg-[#0b2238] text-white" : index < step ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-500"}`}
+                                                >
+                                                    {index + 1}
+                                                </span>
+                                                <span
+                                                    className={`text-xs font-medium ${index === step ? "text-[#0b2238]" : "text-slate-500"}`}
+                                                >
+                                                    {label}
+                                                </span>
+                                            </Indicator>
+                                        </li>
+                                    );
+                                })}
                             </ol>
                             <h3
                                 ref={step_heading}
