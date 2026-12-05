@@ -27,6 +27,10 @@ import useMaintenanceRecords from "../hooks/use_maintenance_records";
 import MaintenanceRecordDialog from "../components/maintenance_record_dialog";
 import { maintenance_service } from "../services/maintenance_service";
 import { maintenance_id } from "../types/maintenance_types";
+import {
+    format_due_date,
+    format_due_interval,
+} from "../utils/maintenance_due_count";
 import type {
     AircraftMaintenance,
     MaintenanceKind,
@@ -467,20 +471,59 @@ export default function MaintenancePage({
                                     {
                                         id: "date",
                                         header: "Next due date",
-                                        render: (row) =>
-                                            ("ad_UUID" in row
-                                                ? row.next_due_date
-                                                : row.due_date) ||
-                                            "Not scheduled",
+                                        render: (row) => {
+                                            const date =
+                                                "ad_UUID" in row
+                                                    ? row.next_due_date
+                                                    : row.due_date;
+                                            if (!date) return "Not scheduled";
+                                            return (
+                                                <>
+                                                    <p className="font-semibold">
+                                                        {format_due_date(date)}
+                                                    </p>
+                                                    {row.days_until_due !=
+                                                        null && (
+                                                        <p className="text-xs text-slate-600">
+                                                            {format_due_interval(
+                                                                row.days_until_due,
+                                                                "day",
+                                                                " until due",
+                                                            )}
+                                                        </p>
+                                                    )}
+                                                </>
+                                            );
+                                        },
                                     },
                                     {
                                         id: "hours",
-                                        header: "Due hours",
-                                        render: (row) =>
-                                            ("ad_UUID" in row
-                                                ? row.next_due_hours
-                                                : row.due_hours) ??
-                                            "Not scheduled",
+                                        header: "Next due hours",
+                                        render: (row) => {
+                                            const hours =
+                                                "ad_UUID" in row
+                                                    ? row.next_due_hours
+                                                    : row.due_hours;
+                                            if (hours == null)
+                                                return "Not scheduled";
+                                            return (
+                                                <>
+                                                    <p className="font-semibold">
+                                                        {hours.toLocaleString()}
+                                                    </p>
+                                                    {row.hours_until_due !=
+                                                        null && (
+                                                        <p className="text-xs text-slate-600">
+                                                            {format_due_interval(
+                                                                row.hours_until_due,
+                                                                "hour",
+                                                                " until due",
+                                                            )}
+                                                        </p>
+                                                    )}
+                                                </>
+                                            );
+                                        },
                                     },
                                     {
                                         id: "status",

@@ -17,6 +17,7 @@ import { api } from "../../../shared/api/client";
 import { maintenance_service } from "../services/maintenance_service";
 import { INVENTORY_FORM_INPUT } from "../../inventory/constants/inventory_form_constants";
 import { maintenance_id } from "../types/maintenance_types";
+import { format_due_interval } from "../utils/maintenance_due_count";
 import {
     ad_fields,
     cpcp_fields,
@@ -37,13 +38,6 @@ import type {
 const due_date_help = "Due date is based on the maintenance activity schedule.";
 const due_hours_help =
     "Due hours are based on the aircraft's accumulated flight hours.";
-
-function format_due_interval(value: number | null, unit: "day" | "hour") {
-    if (value == null) return "Not scheduled";
-
-    const amount = Math.abs(value);
-    return `${amount.toLocaleString()} ${unit}${amount === 1 ? "" : "s"}${value < 0 ? " overdue" : ""}`;
-}
 
 export default function MaintenanceRecordDialog({
     kind,
