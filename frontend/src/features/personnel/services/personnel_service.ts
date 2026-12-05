@@ -15,12 +15,26 @@ export function get_personnel_lookups() {
     return api<PersonnelLookups>("/lookups");
 }
 
-export async function create_personnel(values: PersonnelInput) {
+function employee_form_data(values: Partial<PersonnelInput>, photo: File) {
+    const form = new FormData();
+    Object.entries(values).forEach(([key, value]) => {
+        if (key === "photo" || value === undefined) return;
+        form.append(key, value === null ? "" : String(value));
+    });
+    form.append("photo", photo);
+    return form;
+}
+
+export async function create_personnel(values: PersonnelInput, photo?: File) {
     return normalize_personnel(
         await api<PersonnelEmployeeResponse>("/personnel/employees", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(values),
+            ...(photo
+                ? { body: employee_form_data(values, photo) }
+                : {
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(values),
+                  }),
         }),
     );
 }
@@ -28,16 +42,39 @@ export async function create_personnel(values: PersonnelInput) {
 export async function update_personnel(
     id: string,
     values: Partial<PersonnelInput>,
+    photo?: File,
 ) {
     return normalize_personnel(
         await api<PersonnelEmployeeResponse>(
             `/personnel/employees/${encodeURIComponent(id)}`,
             {
                 method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(values),
+                ...(photo
+                    ? { body: employee_form_data(values, photo) }
+                    : {
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify(values),
+                      }),
             },
         ),
+    );
+}
+
+export async function upload_personnel_photo(id: string, photo: File) {
+    const form = new FormData();
+    form.append("photo", photo);
+    return normalize_personnel(
+        await api<PersonnelEmployeeResponse>(
+            `/personnel/employees/${encodeURIComponent(id)}/photo`,
+            { method: "PUT", body: form },
+        ),
+    );
+}
+
+export async function remove_personnel_photo(id: string) {
+    return api<{ deleted: boolean }>(
+        `/personnel/employees/${encodeURIComponent(id)}/photo`,
+        { method: "DELETE" },
     );
 }
 

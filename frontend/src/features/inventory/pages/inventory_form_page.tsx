@@ -70,22 +70,26 @@ export default function InventoryFormPage() {
     async function handle_save(
         values: InventoryFormValues,
         initial_stock?: InitialStock,
+        photo?: File,
     ) {
         if (is_saving) return false;
         set_is_saving(true);
         set_save_error(null);
         try {
             if (item_id) {
-                await update_inventory_item(item_id, values);
+                if (photo) await update_inventory_item(item_id, values, photo);
+                else await update_inventory_item(item_id, values);
 
                 toast.success("Inventory item updated.", {
                     position: "bottom-right",
                 });
             } else {
-                await create_inventory_item({
+                const data = {
                     ...values,
                     initial_stock,
-                });
+                };
+                if (photo) await create_inventory_item(data, photo);
+                else await create_inventory_item(data);
 
                 toast.success("Inventory item added.", {
                     position: "bottom-right",

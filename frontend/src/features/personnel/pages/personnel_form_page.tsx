@@ -13,6 +13,9 @@ import {
 } from "react-router";
 import { toast } from "sonner";
 import FormField from "../../../shared/components/forms/form_field";
+import ImagePicker from "../../../shared/components/forms/image_picker";
+import { api_asset_url } from "../../../shared/api/uploads";
+import { image_type_error } from "../../../shared/config/image_types";
 import Button from "../../../shared/components/ui/button";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
@@ -45,7 +48,6 @@ const personal_fields = new Set<keyof PersonnelInput>([
     "date_of_birth",
     "sex",
     "blood_type",
-    "photo",
 ]);
 const steps = ["Personal information", "Work information", "Review"];
 
@@ -71,6 +73,8 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
     >({});
     const [save_error, set_save_error] = useState("");
     const [is_saving, set_is_saving] = useState(false);
+    const [photo_file, set_photo_file] = useState<File | null>(null);
+    const [photo_error, set_photo_error] = useState("");
     const [{ step, fields, review_values }, set_draft, { clear }] =
         usePersistedForm(
             `personnel:${personnel_id ?? "new"}`,
@@ -142,7 +146,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                 "record_status",
             ) as PersonnelInput["record_status"],
             blood_type: read("blood_type") || null,
-            photo: read("photo") || null,
+            photo: initial?.photo ?? fields.photo ?? null,
             supervisor_emp_UUID: read("supervisor_emp_UUID") || null,
         };
         const next_errors: typeof errors = {};
@@ -182,6 +186,10 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
             if (field instanceof HTMLElement) field.focus();
             return;
         }
+        if (step === 0 && photo_error) {
+            document.getElementById("profile_photo")?.focus();
+            return;
+        }
         if (step === 0) {
             set_step(1);
             return;
@@ -198,7 +206,9 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
         saving.current = true;
         set_is_saving(true);
         try {
-            const id = await save(review_values, record?.id);
+            const id = photo_file
+                ? await save(review_values, record?.id, photo_file)
+                : await save(review_values, record?.id);
             clear();
             toast.success(record ? "Personnel updated." : "Personnel added.", {
                 position: "bottom-right",
@@ -329,6 +339,14 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                         onChange={(event) => {
                             const field = changedFormField(event);
                             if (!field) return;
+                            if (field.name === "profile_photo") {
+                                if (save_error) set_save_error("");
+                                set_draft((current) => ({
+                                    ...current,
+                                    review_values: null,
+                                }));
+                                return;
+                            }
                             const key = field.name as keyof PersonnelInput;
                             const { value } = field;
                             if (errors[key])
@@ -462,13 +480,55 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                                         "O-",
                                     ].map((name) => ({ id: name, name })),
                                 )}
-                                <div className="sm:col-span-2">
-                                    {text_field(
-                                        "photo",
-                                        "Photo URL / path",
-                                        "text",
-                                        false,
-                                        500,
+                                <div className="sm:col-span-2 space-y-2">
+                                    <p className="text-sm font-medium text-slate-800">
+                                        Profile photo
+                                    </p>
+                                    <p
+                                        id="profile_photo_help"
+                                        className="text-xs text-slate-500"
+                                    >
+                                        JPG, PNG, WEBP, or GIF · Up to 5 MB
+                                    </p>
+                                    <ImagePicker
+                                        id="profile_photo"
+                                        name="profile_photo"
+                                        file={photo_file}
+                                        current_url={api_asset_url(
+                                            initial?.photo ?? fields.photo,
+                                        )}
+                                        disabled={is_saving}
+                                        allow_clear={Boolean(photo_file)}
+                                        described_by={
+                                            photo_error
+                                                ? "profile_photo_help profile_photo_error"
+                                                : "profile_photo_help"
+                                        }
+                                        invalid={photo_error ? true : undefined}
+                                        on_select={(file) => {
+                                            const validation_error = file
+                                                ? image_type_error(file)
+                                                : undefined;
+                                            set_photo_file(
+                                                validation_error ? null : file,
+                                            );
+                                            set_photo_error(
+                                                validation_error ?? "",
+                                            );
+                                        }}
+                                        on_clear={() => {
+                                            set_photo_file(null);
+                                            set_photo_error("");
+                                        }}
+                                    />
+                                    {photo_error && (
+                                        <p
+                                            id="profile_photo_error"
+                                            role="alert"
+                                            className="text-sm text-red-700"
+                                        >
+                                            {photo_error}
+                                        </p>
                                     )}
                                 </div>
                             </fieldset>
@@ -651,10 +711,12 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                                                 },
                                                 {
                                                     id: "photo",
-                                                    label: "Photo URL / path",
-                                                    value:
-                                                        review_values.photo ||
-                                                        "Not recorded",
+                                                    label: "Profile photo",
+                                                    value: photo_file
+                                                        ? photo_file.name
+                                                        : review_values.photo
+                                                          ? "Current photo will be kept"
+                                                          : "No photo selected",
                                                 },
                                             ]}
                                         />

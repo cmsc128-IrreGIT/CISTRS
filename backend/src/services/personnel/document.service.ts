@@ -226,13 +226,15 @@ export async function createDocument(input: CreateDocumentInput) {
             select: documentSelect,
         });
 
-        // Also create domain-specific record based on kind
-        await createDomainSpecificRecord(input, tx);
+        const related_record = await createDomainSpecificRecord(input, tx);
 
-        return doc;
+        return { document: doc, related_record };
     });
 
-    return toDocumentResponse(created);
+    return {
+        document: toDocumentResponse(created.document),
+        related_record: created.related_record,
+    };
 }
 
 // CREATE with file upload
@@ -270,20 +272,22 @@ export async function createDocumentWithFile(
             select: documentSelect,
         });
 
-        // Also create domain-specific record based on kind
-        await createDomainSpecificRecord(input, tx);
+        const related_record = await createDomainSpecificRecord(input, tx);
 
-        return doc;
+        return { document: doc, related_record };
     });
 
-    return toDocumentResponse(created);
+    return {
+        document: toDocumentResponse(created.document),
+        related_record: created.related_record,
+    };
 }
 
 // Create domain-specific record (EmployeeLicense, MedicalCertificate, TrainingRecord)
 async function createDomainSpecificRecord(
     input: CreateDocumentInput,
     tx: TransactionClient,
-) {
+): Promise<{ record_type: string; record_id: string } | null> {
     const {
         emp_UUID,
         kind,
@@ -302,7 +306,7 @@ async function createDomainSpecificRecord(
         const licenseNumber = input.license_number ?? reference ?? name;
         const issuingAuthority = input.issuing_authority ?? "Unknown";
 
-        await tx.employeeLicense.create({
+        const record = await tx.employeeLicense.create({
             data: {
                 emp_UUID,
                 license_type_UUID: licenseTypeUUID,
@@ -313,7 +317,12 @@ async function createDomainSpecificRecord(
                 expiry_date: expiry_date ? toDbDate(expiry_date) : null,
                 remarks: remarks ?? null,
             },
+            select: { emp_license_UUID: true },
         });
+        return {
+            record_type: "EmployeeLicense",
+            record_id: record.emp_license_UUID,
+        };
     } else if (kind === "Medical") {
         if (!input.medical_class || !input.clinical_hospital) {
             throw new HttpError(
@@ -321,7 +330,7 @@ async function createDomainSpecificRecord(
                 "Medical documents require medical_class and clinical_hospital",
             );
         }
-        await tx.medicalCertificate.create({
+        const record = await tx.medicalCertificate.create({
             data: {
                 emp_UUID,
                 medical_class: input.medical_class,
@@ -330,7 +339,12 @@ async function createDomainSpecificRecord(
                 clinical_hospital: input.clinical_hospital,
                 remarks: remarks ?? null,
             },
+            select: { medical_UUID: true },
         });
+        return {
+            record_type: "MedicalCertificate",
+            record_id: record.medical_UUID,
+        };
     } else if (kind === "Training") {
         const trainingTypeUUID =
             input.training_type_UUID ?? (await getDefaultTrainingType());
@@ -340,7 +354,7 @@ async function createDomainSpecificRecord(
         const certificateNumber = input.certificate_number ?? reference ?? name;
         const dateCompleted = input.date_completed ?? date_issued;
 
-        await tx.trainingRecord.create({
+        const record = await tx.trainingRecord.create({
             data: {
                 emp_UUID,
                 training_type_UUID: trainingTypeUUID,
@@ -350,9 +364,15 @@ async function createDomainSpecificRecord(
                 expiry_date: expiry_date ? toDbDate(expiry_date) : null,
                 remarks: remarks ?? null,
             },
+            select: { training_UUID: true },
         });
+        return {
+            record_type: "TrainingRecord",
+            record_id: record.training_UUID,
+        };
     }
     // For "Company ID" and "Other", only PersonalDocument is created
+    return null;
 }
 
 // -----------------------------------------------------------------------------

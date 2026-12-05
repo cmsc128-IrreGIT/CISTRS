@@ -9,6 +9,7 @@ export type AircraftCreateInput = {
     aircraft_type_UUID: string;
     aircraft_status_UUID: string;
     current_hours?: number;
+    photo?: File | null;
 };
 export type AircraftResponse = {
     aircraft_UUID: string;
@@ -17,6 +18,19 @@ export type AircraftResponse = {
     status: AircraftStatus;
     current_hours: number;
     hours_updated_at: string | null;
+    photo_url: string | null;
+};
+
+export type AircraftPhoto = {
+    photo_UUID: string;
+    aircraft_UUID: string;
+    file_path: string;
+    url: string | null;
+    mime_type: string;
+    original_name: string;
+    size_bytes: number;
+    created_at: string;
+    updated_at: string;
 };
 
 export type AircraftRecord = {
@@ -29,6 +43,7 @@ export type AircraftRecord = {
     aircraft_status_UUID: string;
     status_description: string;
     hours_updated_at: string;
+    photo_url: string | null;
 };
 export type AircraftStatusInput = {
     aircraft_status_UUID?: string;

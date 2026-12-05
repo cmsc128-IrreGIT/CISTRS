@@ -11,6 +11,7 @@ const item: InventoryItem = {
     part_UUID: "part-1",
     part_number: "H-001",
     part_name: "Hydraulic hose",
+    photo_url: null,
     category: "Hydraulic",
     unit_of_measure: "pcs",
     min_stock_level: 2,
@@ -48,6 +49,7 @@ afterEach(() => {
 });
 
 function render_route(path: string) {
+    vi.spyOn(services, "get_inventory_locations").mockResolvedValue([]);
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
         configurable: true,
         value(this: HTMLDialogElement) {
@@ -102,8 +104,16 @@ it("keeps the add form and optional details open after a failed save, then refre
         .spyOn(toast, "success")
         .mockImplementation(() => "added");
     const { user, refresh } = render_route("/inventory/new");
-    await user.type(screen.getByLabelText("Item name *"), item.part_name);
+    await user.type(
+        await screen.findByLabelText("Item name *"),
+        item.part_name,
+    );
     await user.type(screen.getByLabelText("Part number *"), item.part_number);
+    const photo = new File(["photo"], "part.png", { type: "image/png" });
+    await user.upload(
+        document.getElementById("part_photo") as HTMLInputElement,
+        photo,
+    );
     const unit = screen.getByLabelText("Unit *");
     await user.click(unit);
     expect(unit).toHaveAttribute("aria-expanded", "true");
@@ -136,14 +146,17 @@ it("keeps the add form and optional details open after a failed save, then refre
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("heading", { name: "Inventory" })).toBeVisible();
-    expect(create).toHaveBeenLastCalledWith({
-        part_name: item.part_name,
-        part_number: item.part_number,
-        unit_of_measure: item.unit_of_measure,
-        min_stock_level: 0,
-        description: "Replacement hose",
-        initial_stock: undefined,
-    });
+    expect(create).toHaveBeenLastCalledWith(
+        {
+            part_name: item.part_name,
+            part_number: item.part_number,
+            unit_of_measure: item.unit_of_measure,
+            min_stock_level: 0,
+            description: "Replacement hose",
+            initial_stock: undefined,
+        },
+        photo,
+    );
     expect(refresh).toHaveBeenCalledOnce();
     expect(success).toHaveBeenCalledWith("Inventory item added.", {
         position: "bottom-right",

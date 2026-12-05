@@ -1,7 +1,11 @@
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
+import { assertImageFile } from "../lib/imageUpload.js";
 import { prisma } from "../lib/prisma.js";
+import { recordAuditEvent, type AuditActor } from "./audit.service.js";
+import { attachAircraftPhoto, photoUrlOf } from "./aircraft_photo.service.js";
+import { discardUploadedImage } from "../lib/imageUpload.js";
 
 // =============================================================================
 // Aircraft status service
@@ -36,6 +40,7 @@ const statusField = z
 const aircraftInclude = {
     status: true,
     type: true,
+    photo: { select: { file_path: true } },
 } satisfies Prisma.AircraftInclude;
 
 type AircraftWithRelations = Prisma.AircraftGetPayload<{
@@ -59,6 +64,7 @@ function toStatusResponse(aircraft: AircraftWithRelations) {
         // Prisma returns Decimal objects; the API sends plain numbers.
         current_hours: aircraft.current_hours.toNumber(),
         hours_updated_at: aircraft.hours_updated_at,
+        photo_url: aircraft.photo ? photoUrlOf(aircraft.photo) : null,
     };
 }
 
@@ -127,24 +133,9 @@ export type RecordAircraftStatusInput = z.infer<
 export async function recordAircraftStatus(
     aircraft_UUID: string,
     input: RecordAircraftStatusInput,
+    actor: AuditActor,
 ) {
-    await findAircraftOr404(aircraft_UUID);
-    await assertStatusExists(input.aircraft_status_UUID);
-
-    const updated = await prisma.aircraft.update({
-        where: { aircraft_UUID },
-        data: {
-            aircraft_status_UUID: input.aircraft_status_UUID,
-            ...(input.current_hours !== undefined
-                ? {
-                      current_hours: input.current_hours,
-                      hours_updated_at: new Date(),
-                  }
-                : {}),
-        },
-        include: aircraftInclude,
-    });
-    return toStatusResponse(updated);
+    return writeAircraftStatus(aircraft_UUID, input, actor);
 }
 
 // -----------------------------------------------------------------------------
@@ -170,28 +161,116 @@ export type UpdateAircraftStatusInput = z.infer<
 export async function updateAircraftStatus(
     aircraft_UUID: string,
     input: UpdateAircraftStatusInput,
+    actor: AuditActor,
 ) {
-    await findAircraftOr404(aircraft_UUID);
-    if (input.aircraft_status_UUID) {
-        await assertStatusExists(input.aircraft_status_UUID);
-    }
+    return writeAircraftStatus(aircraft_UUID, input, actor);
+}
 
-    const updated = await prisma.aircraft.update({
-        where: { aircraft_UUID },
-        data: {
-            ...(input.aircraft_status_UUID
-                ? { aircraft_status_UUID: input.aircraft_status_UUID }
-                : {}),
-            ...(input.current_hours !== undefined
-                ? {
-                      current_hours: input.current_hours,
-                      hours_updated_at: new Date(),
-                  }
-                : {}),
-        },
-        include: aircraftInclude,
+// Serialize concurrent status changes to the same aircraft so the recorded
+// previous status always matches the status immediately before the update.
+async function writeAircraftStatus(
+    aircraft_UUID: string,
+    input: UpdateAircraftStatusInput,
+    actor: AuditActor,
+) {
+    return prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<{ aircraft_UUID: string }[]>`
+            SELECT "aircraft_UUID"
+            FROM "aircraft"
+            WHERE "aircraft_UUID" = ${aircraft_UUID}::uuid
+            FOR UPDATE
+        `;
+        if (locked.length === 0) {
+            throw new HttpError(404, "Aircraft not found");
+        }
+
+        const previous = await tx.aircraft.findUniqueOrThrow({
+            where: { aircraft_UUID },
+            include: { status: true },
+        });
+
+        if (input.aircraft_status_UUID !== undefined) {
+            const next = await tx.aircraftStatus.findUnique({
+                where: { aircraft_status_UUID: input.aircraft_status_UUID },
+                select: { aircraft_status_UUID: true },
+            });
+            if (!next) throw new HttpError(404, "Aircraft status not found");
+        }
+
+        const updated = await tx.aircraft.update({
+            where: { aircraft_UUID },
+            data: {
+                ...(input.aircraft_status_UUID !== undefined
+                    ? { aircraft_status_UUID: input.aircraft_status_UUID }
+                    : {}),
+                ...(input.current_hours !== undefined
+                    ? {
+                          current_hours: input.current_hours,
+                          hours_updated_at: new Date(),
+                      }
+                    : {}),
+            },
+            include: aircraftInclude,
+        });
+
+        const status_changed =
+            previous.aircraft_status_UUID !== updated.aircraft_status_UUID;
+
+        if (status_changed) {
+            await tx.aircraftStatusHistory.create({
+                data: {
+                    aircraft_UUID,
+                    previous_status_UUID: previous.aircraft_status_UUID,
+                    previous_status_name: previous.status.status_name,
+                    new_status_UUID: updated.aircraft_status_UUID,
+                    new_status_name: updated.status.status_name,
+                    actor_emp_UUID: actor.emp_UUID,
+                    actor_account_UUID: actor.account_UUID,
+                    actor_username: actor.username,
+                    actor_name: actor.full_name || actor.username,
+                    changed_at: new Date(),
+                },
+            });
+        }
+
+        await recordAuditEvent(
+            actor,
+            {
+                record_type: "Aircraft",
+                record_id: aircraft_UUID,
+                action: status_changed ? "STATUS_CHANGE" : "UPDATE",
+                summary: status_changed
+                    ? `Changed aircraft ${updated.registration} status from ${previous.status.status_name} to ${updated.status.status_name}`
+                    : `Updated aircraft status or hours for ${updated.registration} without a status change`,
+            },
+            tx,
+        );
+
+        return toStatusResponse(updated);
     });
-    return toStatusResponse(updated);
+}
+
+// AIR-03: history is read-only and scoped to a single aircraft.
+// Recent fleet transitions for dashboards with Aircraft access.
+export async function listRecentAircraftStatusHistory() {
+    return prisma.aircraftStatusHistory.findMany({
+        orderBy: [{ changed_at: "desc" }, { history_UUID: "desc" }],
+        take: 20,
+        include: { aircraft: { select: { registration: true } } },
+    });
+}
+
+export async function listAircraftStatusHistory(aircraft_UUID: string) {
+    const aircraft = await prisma.aircraft.findUnique({
+        where: { aircraft_UUID },
+        select: { aircraft_UUID: true },
+    });
+    if (!aircraft) throw new HttpError(404, "Aircraft not found");
+
+    return prisma.aircraftStatusHistory.findMany({
+        where: { aircraft_UUID },
+        orderBy: [{ changed_at: "desc" }, { history_UUID: "desc" }],
+    });
 }
 
 // -----------------------------------------------------------------------------
@@ -221,37 +300,76 @@ export const createAircraftSchema = z
     .strict();
 export type CreateAircraftInput = z.infer<typeof createAircraftSchema>;
 
-export async function createAircraft(input: CreateAircraftInput) {
-    const taken = await prisma.aircraft.findFirst({
-        where: {
-            registration: { equals: input.registration, mode: "insensitive" },
-        },
-        select: { aircraft_UUID: true },
-    });
-    if (taken) {
-        throw new HttpError(
-            409,
-            "An aircraft with this registration already exists",
-        );
+export async function createAircraft(
+    input: CreateAircraftInput,
+    photo?: Express.Multer.File,
+    uploaded_by?: string,
+) {
+    try {
+        const taken = await prisma.aircraft.findFirst({
+            where: {
+                registration: {
+                    equals: input.registration,
+                    mode: "insensitive",
+                },
+            },
+            select: { aircraft_UUID: true },
+        });
+        if (taken) {
+            throw new HttpError(
+                409,
+                "An aircraft with this registration already exists",
+            );
+        }
+
+        const type = await prisma.aircraftType.findUnique({
+            where: { aircraft_type_UUID: input.aircraft_type_UUID },
+            select: { aircraft_type_UUID: true },
+        });
+        if (!type) throw new HttpError(404, "Aircraft type not found");
+        await assertStatusExists(input.aircraft_status_UUID);
+        if (photo) assertImageFile(photo);
+
+        const created = await prisma.aircraft.create({
+            data: {
+                registration: input.registration,
+                aircraft_type_UUID: input.aircraft_type_UUID,
+                aircraft_status_UUID: input.aircraft_status_UUID,
+                ...(input.current_hours !== undefined
+                    ? { current_hours: input.current_hours }
+                    : {}),
+            },
+            include: aircraftInclude,
+        });
+
+        if (!photo) return toStatusResponse(created);
+
+        try {
+            const savedPhoto = await attachAircraftPhoto(
+                created.aircraft_UUID,
+                photo,
+                uploaded_by,
+            );
+            return toStatusResponse({
+                ...created,
+                photo: savedPhoto ? { file_path: savedPhoto.file_path } : null,
+            });
+        } catch (error) {
+            // Keep aircraft creation atomic with its photo.
+            try {
+                await prisma.aircraft.delete({
+                    where: { aircraft_UUID: created.aircraft_UUID },
+                });
+            } catch (rollbackError) {
+                console.error(
+                    `Could not roll back aircraft ${created.aircraft_UUID} after photo upload failure`,
+                    rollbackError,
+                );
+            }
+            throw error;
+        }
+    } catch (error) {
+        discardUploadedImage(photo);
+        throw error;
     }
-
-    const type = await prisma.aircraftType.findUnique({
-        where: { aircraft_type_UUID: input.aircraft_type_UUID },
-        select: { aircraft_type_UUID: true },
-    });
-    if (!type) throw new HttpError(404, "Aircraft type not found");
-    await assertStatusExists(input.aircraft_status_UUID);
-
-    const created = await prisma.aircraft.create({
-        data: {
-            registration: input.registration,
-            aircraft_type_UUID: input.aircraft_type_UUID,
-            aircraft_status_UUID: input.aircraft_status_UUID,
-            ...(input.current_hours !== undefined
-                ? { current_hours: input.current_hours }
-                : {}),
-        },
-        include: aircraftInclude,
-    });
-    return toStatusResponse(created);
 }

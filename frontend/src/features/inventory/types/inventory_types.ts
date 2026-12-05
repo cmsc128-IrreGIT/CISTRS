@@ -13,11 +13,14 @@ export type InventoryItem = {
     part_UUID: string;
     part_number: string;
     part_name: string;
+    photo_url: string | null;
     category?: string | null;
     expiry_date?: string | null;
     unit_of_measure: string;
     min_stock_level: number;
     description: string | null;
+    decommissioned_at: string | null;
+    decommission_reason: string | null;
     total_quantity: number;
     is_low_stock: boolean;
     locations: InventoryLocation[];
@@ -85,6 +88,37 @@ export type InventoryTransaction = {
         l_name: string;
         suffix?: string | null;
     };
+};
+
+export type InventoryChangeAction =
+    | "RECEIPT"
+    | "ISSUE"
+    | "ADJUSTMENT"
+    | "RETURN"
+    | "TRANSFER"
+    | "CREATE"
+    | "UPDATE"
+    | "DEACTIVATE"
+    | "REACTIVATE";
+
+export type InventoryChange = {
+    change_UUID: string;
+    created_at: string;
+    source: "part" | "stock";
+    action: InventoryChangeAction;
+    part_name: string | null;
+    part_number: string | null;
+    location_name: string | null;
+    aircraft_registration: string | null;
+    quantity_change: number | null;
+    summary: string;
+    actor_name: string;
+    actor_username: string | null;
+};
+
+export type InventoryChangePage = {
+    total: number;
+    records: InventoryChange[];
 };
 
 export type InventoryAircraftLink = {

@@ -8,18 +8,24 @@ datasource db {
 }
 
 model Part {
-  part_UUID        String             @id @default(uuid()) @db.Uuid
-  part_number      String             @unique
-  part_name        String
-  unit_of_measure  String
-  min_stock_level  Int                @default(0)
-  description      String?
-  created_at       DateTime           @default(now()) @db.Timestamptz(6)
-  updated_at       DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
-  inventory_status InventoryStatus[]
-  manufacturers    PartManufacturer[]
-  suppliers        PartSupplier[]
+  part_UUID           String             @id @default(uuid()) @db.Uuid
+  part_number         String             @unique
+  part_name           String
+  unit_of_measure     String
+  min_stock_level     Int                @default(0)
+  description         String?
+  photo_path          String?
+  decommissioned_at   DateTime?          @db.Timestamptz(6)
+  decommissioned_by   String?            @db.Uuid
+  decommission_reason String?
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
+  decommissioner      Employee?          @relation("PartDecommissionedBy", fields: [decommissioned_by], references: [emp_UUID], onDelete: Restrict)
+  inventory_status    InventoryStatus[]
+  manufacturers       PartManufacturer[]
+  suppliers           PartSupplier[]
 
+  @@index([decommissioned_at])
   @@map("part")
 }
 
@@ -237,6 +243,7 @@ model Employee {
   fuel_issued             FuelTransaction[]       @relation("FuelIssuedTo")
   fuel_recorded           FuelTransaction[]       @relation("FuelRecordedBy")
   inventory_transactions  InventoryTransaction[]  @relation("TransactionUpdatedBy")
+  decommissioned_parts    Part[]                  @relation("PartDecommissionedBy")
   medical_certificates    MedicalCertificate[]
   notifications           NotificationRecipient[]
   personal_documents      PersonalDocument[]
@@ -403,6 +410,24 @@ model UserAccount {
   @@map("user_account")
 }
 
+model AuditEvent {
+  audit_UUID         String   @id @default(uuid()) @db.Uuid
+  record_type        String
+  record_id          String
+  action             String
+  summary            String
+  actor_emp_UUID     String   @db.Uuid
+  actor_account_UUID String   @db.Uuid
+  actor_username     String
+  actor_name         String
+  created_at         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([created_at(sort: Desc), audit_UUID])
+  @@index([record_type, record_id, created_at])
+  @@index([actor_emp_UUID, created_at])
+  @@map("audit_event")
+}
+
 model Position {
   position_UUID      String                     @id @default(uuid()) @db.Uuid
   position_name      String                     @unique
@@ -456,24 +481,99 @@ model AircraftType {
 }
 
 model Aircraft {
-  aircraft_UUID        String            @id @default(uuid()) @db.Uuid
-  registration         String            @unique
-  aircraft_status_UUID String            @db.Uuid
-  aircraft_type_UUID   String            @db.Uuid
-  current_hours        Decimal           @default(0) @db.Decimal(10, 2)
-  hours_updated_at     DateTime          @default(now()) @db.Timestamptz(6)
-  created_at           DateTime          @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime          @default(now()) @updatedAt @db.Timestamptz(6)
+  aircraft_UUID        String                     @id @default(uuid()) @db.Uuid
+  registration         String                     @unique
+  aircraft_status_UUID String                     @db.Uuid
+  aircraft_type_UUID   String                     @db.Uuid
+  current_hours        Decimal                    @default(0) @db.Decimal(10, 2)
+  hours_updated_at     DateTime                   @default(now()) @db.Timestamptz(6)
+  created_at           DateTime                   @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime                   @default(now()) @updatedAt @db.Timestamptz(6)
   ad_records           AdRecord[]
-  status               AircraftStatus    @relation(fields: [aircraft_status_UUID], references: [aircraft_status_UUID])
-  type                 AircraftType      @relation(fields: [aircraft_type_UUID], references: [aircraft_type_UUID])
+  status               AircraftStatus             @relation(fields: [aircraft_status_UUID], references: [aircraft_status_UUID])
+  type                 AircraftType               @relation(fields: [aircraft_type_UUID], references: [aircraft_type_UUID])
   cpcp_tasks           CpcpTask[]
   flight_sectors       FlightSector[]
   fuel_transactions    FuelTransaction[]
+  photo                AircraftPhoto?
+  status_history       AircraftStatusHistory[]
+  compliance_records   AircraftComplianceRecord[]
+  documents            AircraftDocument[]
 
   @@index([aircraft_status_UUID])
   @@index([aircraft_type_UUID])
   @@map("aircraft")
+}
+
+model AircraftStatusHistory {
+  history_UUID         String   @id @default(uuid()) @db.Uuid
+  aircraft_UUID        String   @db.Uuid
+  previous_status_UUID String   @db.Uuid
+  previous_status_name String
+  new_status_UUID      String   @db.Uuid
+  new_status_name      String
+  actor_emp_UUID       String   @db.Uuid
+  actor_account_UUID   String   @db.Uuid
+  actor_username       String
+  actor_name           String
+  changed_at           DateTime @default(now()) @db.Timestamptz(6)
+
+  aircraft Aircraft @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Restrict)
+
+  @@index([aircraft_UUID, changed_at(sort: Desc), history_UUID])
+  @@map("aircraft_status_history")
+}
+
+model AircraftDocument {
+  document_UUID String    @id @default(uuid()) @db.Uuid
+  aircraft_UUID String    @db.Uuid
+  name          String
+  document_type String
+  reference     String?
+  date_issued   DateTime? @db.Date
+  original_name String
+  mime_type     String
+  size_bytes    Int
+  file_data     Bytes
+  uploaded_by   String    @db.Uuid
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  aircraft      Aircraft  @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Restrict)
+
+  @@index([aircraft_UUID, created_at])
+  @@map("aircraft_document")
+}
+
+// One photo per aircraft. file_path stores the API URL of the stored image.
+model AircraftPhoto {
+  photo_UUID    String   @id @default(uuid()) @db.Uuid
+  aircraft_UUID String   @unique @db.Uuid
+  file_path     String
+  mime_type     String
+  original_name String
+  size_bytes    Int
+  uploaded_by   String?  @db.Uuid
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  aircraft      Aircraft @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Cascade)
+
+  @@map("aircraft_photo")
+}
+
+model AircraftComplianceRecord {
+  compliance_UUID String                        @id @default(uuid()) @db.Uuid
+  aircraft_UUID   String                        @db.Uuid
+  requirement     AircraftComplianceRequirement
+  date_issued     DateTime                      @db.Date
+  expiry_date     DateTime?                     @db.Date
+  remarks         String?
+  created_at      DateTime                      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime                      @default(now()) @updatedAt @db.Timestamptz(6)
+  aircraft        Aircraft                      @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Restrict)
+
+  @@unique([aircraft_UUID, requirement])
+  @@index([expiry_date])
+  @@map("aircraft_compliance_record")
 }
 
 model AdRecord {
@@ -771,4 +871,11 @@ enum WhatsappStatus {
   Failed
 
   @@map("whatsapp_status")
+}
+
+enum AircraftComplianceRequirement {
+  Registration
+  Airworthiness
+
+  @@map("aircraft_compliance_requirement")
 }
