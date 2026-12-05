@@ -25,6 +25,7 @@ model Part {
   updated_at          DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
   decommissioner      Employee?          @relation("PartDecommissionedBy", fields: [decommissioned_by], references: [emp_UUID], onDelete: Restrict)
   inventory_status    InventoryStatus[]
+  restock_requests    InventoryRestockRequest[]
   manufacturers       PartManufacturer[]
   suppliers           PartSupplier[]
 
@@ -37,6 +38,7 @@ model InventoryLocation {
   location_name    String
   storage_area     String
   inventory_status InventoryStatus[]
+  restock_requests InventoryRestockRequest[]
 
   @@unique([location_name, storage_area])
   @@map("inventory_location")
@@ -82,6 +84,29 @@ model InventoryTransaction {
   @@index([updated_by])
   @@index([created_at])
   @@map("inventory_transaction")
+}
+
+model InventoryRestockRequest {
+  request_UUID       String               @id @default(uuid()) @db.Uuid
+  part_UUID          String               @db.Uuid
+  location_UUID      String               @db.Uuid
+  requester_emp_UUID String               @db.Uuid
+  quantity           Int
+  needed_by          DateTime             @db.Date
+  reason             String
+  status             RestockRequestStatus @default(PENDING)
+  reviewer_emp_UUID  String?              @db.Uuid
+  review_note        String?
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  reviewed_at        DateTime?            @db.Timestamptz(6)
+  part               Part                 @relation(fields: [part_UUID], references: [part_UUID], onDelete: Restrict)
+  location           InventoryLocation    @relation(fields: [location_UUID], references: [location_UUID], onDelete: Restrict)
+  requester          Employee             @relation("RestockRequestRequester", fields: [requester_emp_UUID], references: [emp_UUID], onDelete: Restrict)
+  reviewer           Employee?            @relation("RestockRequestReviewer", fields: [reviewer_emp_UUID], references: [emp_UUID], onDelete: SetNull)
+
+  @@index([status, created_at])
+  @@index([requester_emp_UUID, created_at])
+  @@map("inventory_restock_request")
 }
 
 model Organization {
@@ -256,6 +281,8 @@ model Employee {
   fuel_issued             FuelTransaction[]       @relation("FuelIssuedTo")
   fuel_recorded           FuelTransaction[]       @relation("FuelRecordedBy")
   inventory_transactions  InventoryTransaction[]  @relation("TransactionUpdatedBy")
+  restock_requests_created  InventoryRestockRequest[] @relation("RestockRequestRequester")
+  restock_requests_reviewed InventoryRestockRequest[] @relation("RestockRequestReviewer")
   decommissioned_parts    Part[]                  @relation("PartDecommissionedBy")
   medical_certificates    MedicalCertificate[]
   notifications           NotificationRecipient[]
@@ -851,6 +878,14 @@ enum TransactionType {
   TRANSFER
 
   @@map("transaction_type")
+}
+
+enum RestockRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("restock_request_status")
 }
 
 enum AvailabilityType {

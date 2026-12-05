@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
 import { getPart } from "./parts.service.js";
@@ -75,6 +76,15 @@ export const receiveStockSchema = z
     })
     .strict();
 export type ReceiveStockInput = z.infer<typeof receiveStockSchema>;
+
+export type StockReceiptInput = {
+    quantity: number;
+    received_at: Date;
+    updated_by: string;
+    supplier_UUID?: string | null;
+    reference?: string | null;
+    remarks?: string | null;
+};
 
 // Quantity + availability for one part, in total and per location.
 export async function getStock(part_UUID: string) {
@@ -175,76 +185,94 @@ export async function receiveStock(
     await assertPartExists(part_UUID);
     await assertLocationExists(location_UUID);
 
-    await prisma.$transaction(async (tx) => {
-        const part = await lockPart(tx, part_UUID);
-        if (part.decommissioned_at) {
-            throw new HttpError(
-                409,
-                "Cannot receive stock for a decommissioned part",
-            );
-        }
-
-        const supplier = input.supplier_UUID
-            ? await tx.supplier.findUnique({
-                  where: { organization_UUID: input.supplier_UUID },
-                  select: {
-                      organization: { select: { organization_name: true } },
-                  },
-              })
-            : null;
-        if (input.supplier_UUID && !supplier) {
-            throw new HttpError(404, "Supplier not found");
-        }
-
-        const row = await tx.inventoryStatus.findUnique({
-            where: { part_UUID_location_UUID: { part_UUID, location_UUID } },
-        });
-        const before = row?.current_quantity ?? 0;
-        const after = before + input.quantity;
-        if (after > 2_147_483_647) {
-            throw new HttpError(409, "Received quantity exceeds the maximum");
-        }
-
-        let status_UUID: string;
-        if (row) {
-            status_UUID = row.status_UUID;
-            const result = await tx.inventoryStatus.updateMany({
-                where: { status_UUID, current_quantity: before },
-                data: { current_quantity: after },
-            });
-            if (result.count === 0) {
-                throw new HttpError(
-                    409,
-                    "Stock was changed by someone else. Please retry.",
-                );
-            }
-        } else {
-            const created = await tx.inventoryStatus.create({
-                data: {
-                    part_UUID,
-                    location_UUID,
-                    current_quantity: after,
-                },
-            });
-            status_UUID = created.status_UUID;
-        }
-
-        await tx.inventoryTransaction.create({
-            data: {
-                status_UUID,
-                transaction_type: "RECEIPT",
-                quantity_change: input.quantity,
-                updated_by: emp_UUID,
-                received_at: input.received_at,
-                supplier_UUID: input.supplier_UUID ?? null,
-                supplier_name: supplier?.organization.organization_name ?? null,
-                reference: input.reference ?? null,
-                remarks: input.remarks ?? null,
-                previous_values: { current_quantity: before },
-                updated_values: { current_quantity: after },
-            },
-        });
-    });
+    await prisma.$transaction((tx) =>
+        recordStockReceiptInTransaction(tx, part_UUID, location_UUID, {
+            ...input,
+            updated_by: emp_UUID,
+        }),
+    );
 
     return getStock(part_UUID);
+}
+
+export async function recordStockReceiptInTransaction(
+    tx: Prisma.TransactionClient,
+    part_UUID: string,
+    location_UUID: string,
+    input: StockReceiptInput,
+) {
+    const part = await lockPart(tx, part_UUID);
+    if (part.decommissioned_at) {
+        throw new HttpError(
+            409,
+            "Cannot receive stock for a decommissioned part",
+        );
+    }
+
+    const location = await tx.inventoryLocation.findUnique({
+        where: { location_UUID },
+        select: { location_UUID: true },
+    });
+    if (!location) throw new HttpError(404, "Location not found");
+
+    const supplier = input.supplier_UUID
+        ? await tx.supplier.findUnique({
+              where: { organization_UUID: input.supplier_UUID },
+              select: {
+                  organization: { select: { organization_name: true } },
+              },
+          })
+        : null;
+    if (input.supplier_UUID && !supplier) {
+        throw new HttpError(404, "Supplier not found");
+    }
+
+    const row = await tx.inventoryStatus.findUnique({
+        where: { part_UUID_location_UUID: { part_UUID, location_UUID } },
+    });
+    const before = row?.current_quantity ?? 0;
+    const after = before + input.quantity;
+    if (after > 2_147_483_647) {
+        throw new HttpError(409, "Received quantity exceeds the maximum");
+    }
+
+    let status_UUID: string;
+    if (row) {
+        status_UUID = row.status_UUID;
+        const result = await tx.inventoryStatus.updateMany({
+            where: { status_UUID, current_quantity: before },
+            data: { current_quantity: after },
+        });
+        if (result.count === 0) {
+            throw new HttpError(
+                409,
+                "Stock was changed by someone else. Please retry.",
+            );
+        }
+    } else {
+        const created = await tx.inventoryStatus.create({
+            data: {
+                part_UUID,
+                location_UUID,
+                current_quantity: after,
+            },
+        });
+        status_UUID = created.status_UUID;
+    }
+
+    await tx.inventoryTransaction.create({
+        data: {
+            status_UUID,
+            transaction_type: "RECEIPT",
+            quantity_change: input.quantity,
+            updated_by: input.updated_by,
+            received_at: input.received_at,
+            supplier_UUID: input.supplier_UUID ?? null,
+            supplier_name: supplier?.organization.organization_name ?? null,
+            reference: input.reference ?? null,
+            remarks: input.remarks ?? null,
+            previous_values: { current_quantity: before },
+            updated_values: { current_quantity: after },
+        },
+    });
 }

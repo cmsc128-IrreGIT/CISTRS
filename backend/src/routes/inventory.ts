@@ -54,6 +54,15 @@ import {
     setStock,
     setStockSchema,
 } from "../services/inventory/stock.service.js";
+import {
+    canReviewRestockRequests,
+    createRestockRequest,
+    createRestockRequestSchema,
+    decideRestockRequest,
+    decideRestockRequestSchema,
+    listRestockRequests,
+    restockRequestListSchema,
+} from "../services/inventory/restock-requests.service.js";
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Inventory).
 export const inventoryRouter = Router();
@@ -131,6 +140,20 @@ function requireInventoryPhotoManager(
     requireInventoryManager(req, res, next);
 }
 
+function requireRestockReviewer(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+) {
+    if (!canReviewRestockRequests(req.user?.position.position_name ?? "")) {
+        res.status(403).json({
+            message: "You do not have permission to review restock requests",
+        });
+        return;
+    }
+    next();
+}
+
 // -----------------------------------------------------------------------------
 // Locations (picker data for initial_stock, set stock, assign / return)
 
@@ -141,6 +164,47 @@ function requireInventoryPhotoManager(
 inventoryRouter.get("/locations", async (_req, res) => {
     res.json(await listLocations());
 });
+
+// -----------------------------------------------------------------------------
+// Restock request processing
+
+inventoryRouter.post("/requests", async (req, res) => {
+    const input = parseOrThrow(createRestockRequestSchema, req.body);
+    const request = await createRestockRequest(input, req.user!.emp_UUID);
+    res.status(201).json(request);
+});
+
+inventoryRouter.get("/requests", async (req, res) => {
+    const filters = parseOrThrow(restockRequestListSchema, req.query);
+    const can_review = canReviewRestockRequests(
+        req.user!.position.position_name,
+    );
+    const result = await listRestockRequests(
+        filters,
+        req.user!.emp_UUID,
+        can_review,
+    );
+    res.set("X-Total-Count", String(result.total)).json(result);
+});
+
+inventoryRouter.post(
+    "/requests/:request_UUID/decision",
+    requireRestockReviewer,
+    async (req, res) => {
+        const request_UUID = parseUuid(
+            req.params.request_UUID,
+            "restock request ID",
+        );
+        const decision = parseOrThrow(decideRestockRequestSchema, req.body);
+        res.json(
+            await decideRestockRequest(
+                request_UUID,
+                req.user!.emp_UUID,
+                decision,
+            ),
+        );
+    },
+);
 
 // -----------------------------------------------------------------------------
 // BE-02: create

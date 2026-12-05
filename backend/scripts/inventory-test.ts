@@ -1,5 +1,6 @@
 // Inventory API check for BE-02 (create), BE-03 (retrieve), BE-04 (update),
-// BE-05 (aircraft), BE-06 (quantity/availability), BE-07 (history).
+// BE-05 (aircraft), BE-06 (quantity/availability), BE-07 (history),
+// and INV-06 (restock request approvals).
 // Run the API first (npm run dev), then:  npm run test:inventory
 //
 // It calls the API directly and cleans up every record it creates
@@ -76,6 +77,9 @@ async function cleanup() {
     });
     const ids = parts.map((p) => p.part_UUID);
     if (ids.length === 0) return;
+    await prisma.inventoryRestockRequest.deleteMany({
+        where: { part_UUID: { in: ids } },
+    });
     await prisma.inventoryTransaction.deleteMany({
         where: { status: { part_UUID: { in: ids } } },
     });
@@ -1281,6 +1285,169 @@ async function main() {
         "rejected receipt leaves stock unchanged",
         afterRejectedReceipt.json.total_quantity,
         previousTotal + 2,
+    );
+
+    // --- INV-06: restock request approval ------------------------------------
+    console.log("INV-06: restock request approval");
+    const requestBody = {
+        part_UUID: id,
+        location_UUID: SEED_LOCATION,
+        quantity: 3,
+        needed_by: "2026-12-10",
+        reason: "Restock for scheduled maintenance",
+    };
+    const restockRequest = await call(
+        "POST",
+        "/api/inventory/requests",
+        token,
+        requestBody,
+    );
+    check("restock request creation -> 201", restockRequest.status, 201);
+    const request_UUID = restockRequest.json.request_UUID as string;
+    check("new request is pending", restockRequest.json.status, "PENDING");
+    check(
+        "request saves selected destination",
+        restockRequest.json.location.location_UUID,
+        SEED_LOCATION,
+    );
+
+    const requestsBeforeReview = await call(
+        "GET",
+        "/api/inventory/requests?status=PENDING",
+        token,
+    );
+    check("requester can list own requests", requestsBeforeReview.status, 200);
+    check(
+        "pending request appears in list",
+        requestsBeforeReview.json.records.some(
+            (request: Json) => request.request_UUID === request_UUID,
+        ),
+        true,
+    );
+    check(
+        "user without Inventory feature cannot approve",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${request_UUID}/decision`,
+                noInv,
+                { status: "APPROVED" },
+            )
+        ).status,
+        403,
+    );
+
+    const stockBeforeApproval = await call("GET", url, token);
+    const approved = await call(
+        "POST",
+        `/api/inventory/requests/${request_UUID}/decision`,
+        token,
+        { status: "APPROVED" },
+    );
+    check("restock approval returns 200", approved.status, 200);
+    check("approved status persisted", approved.json.request.status, "APPROVED");
+    check(
+        "reviewer recorded",
+        typeof approved.json.request.reviewer,
+        "string",
+    );
+    check(
+        "approval increments stock",
+        approved.json.stock.total_quantity,
+        stockBeforeApproval.json.total_quantity + requestBody.quantity,
+    );
+    const partsAfterApproval = await call("GET", `${P}?search=${tag}`, token);
+    check(
+        "approved stock appears in Parts and Supplies",
+        partsAfterApproval.json.find((part: Json) => part.part_UUID === id)
+            ?.total_quantity,
+        stockBeforeApproval.json.total_quantity + requestBody.quantity,
+    );
+    const approvalHistory = await call(
+        "GET",
+        `${P}/${id}/history?transaction_type=RECEIPT`,
+        token,
+    );
+    const approvalReceipt = (approvalHistory.json as Json[]).find(
+        (record) => record.reference === `RESTOCK-${request_UUID}`,
+    );
+    check(
+        "approval creates a stock receipt",
+        approvalReceipt?.quantity_change,
+        requestBody.quantity,
+    );
+    check(
+        "receipt identifies restock approval",
+        approvalReceipt?.remarks,
+        "Restock request approved",
+    );
+    check(
+        "duplicate approval is rejected",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${request_UUID}/decision`,
+                token,
+                { status: "APPROVED" },
+            )
+        ).status,
+        409,
+    );
+
+    const rejectedRequest = await call(
+        "POST",
+        "/api/inventory/requests",
+        token,
+        { ...requestBody, quantity: 1 },
+    );
+    check(
+        "second restock request creation -> 201",
+        rejectedRequest.status,
+        201,
+    );
+    const rejected_UUID = rejectedRequest.json.request_UUID as string;
+    check(
+        "rejection requires a reason",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${rejected_UUID}/decision`,
+                token,
+                { status: "REJECTED" },
+            )
+        ).status,
+        400,
+    );
+    const stockBeforeRejection = await call("GET", url, token);
+    const rejected = await call(
+        "POST",
+        `/api/inventory/requests/${rejected_UUID}/decision`,
+        token,
+        { status: "REJECTED", review_note: "Request is not needed" },
+    );
+    check("restock rejection returns 200", rejected.status, 200);
+    check("rejected status persisted", rejected.json.request.status, "REJECTED");
+    check(
+        "rejection reason persisted",
+        rejected.json.request.review_note,
+        "Request is not needed",
+    );
+    check(
+        "rejection does not change stock",
+        (await call("GET", url, token)).json.total_quantity,
+        stockBeforeRejection.json.total_quantity,
+    );
+    check(
+        "duplicate rejection is rejected",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${rejected_UUID}/decision`,
+                token,
+                { status: "REJECTED", review_note: "Duplicate" },
+            )
+        ).status,
+        409,
     );
 }
 

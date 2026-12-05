@@ -729,6 +729,22 @@ When sending a photo as `multipart/form-data`, send each relationship array as J
 - `reference` is the optional delivery reference (trimmed, max 120 characters); `remarks` is optional (max 500).
 - A successful request returns `201` with the updated stock view, creates a `RECEIPT` stock-history record, and atomically updates the location balance. The history response includes the received date, supplier UUID/name snapshot, and delivery reference.
 
+### Restock requests
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/inventory/requests` | Create a persistent restock request |
+| `GET /api/inventory/requests?status=&limit=&offset=` | List requests; requesters see their own, reviewers see all |
+| `POST /api/inventory/requests/:request_UUID/decision` | Approve or reject a pending request |
+
+Create body: `{ "part_UUID": "…", "location_UUID": "…", "quantity": 5, "needed_by": "2026-12-10", "reason": "Restock for scheduled maintenance" }`. A location is required at request creation so an approval has an explicit stock destination. Quantity must be a positive whole number; the part and location must exist, the part must be active, and `needed_by` must be a real `YYYY-MM-DD` date.
+
+Requests are created with status `PENDING` and the authenticated employee as requester. Only an administrator, CEO/president, accountable manager, or Inventory Officer can decide a request. Decision body is `{ "status": "APPROVED" }` or `{ "status": "REJECTED", "review_note": "Reason for rejection" }`; a rejection note is required. The decision response contains the updated request and, for approval, the updated stock view.
+
+Approval atomically changes the status to `APPROVED`, records the reviewer and timestamp, increments the selected location by the requested quantity, and creates a `RECEIPT` stock-history transaction referenced as `RESTOCK-<request_UUID>`. Rejection changes status to `REJECTED` and records its note without changing stock. A second decision on an already processed request returns `409`, and failed approvals roll back both the status change and stock transaction.
+
+Errors: `400` for invalid request, filter, or decision data; `403` when a non-reviewer attempts to decide a request; `404` when a referenced part, location, or request does not exist; `409` when the part is decommissioned, stock cannot be received, or the request has already been processed.
+
 ### Aircraft and parts
 
 A part is "on" an aircraft after an issue and stops being on it after a return.
