@@ -38,6 +38,35 @@ export const assignToAircraftSchema = z
             1,
             "Quantity must be at least 1",
         ),
+        issued_at: z
+            .string()
+            .trim()
+            .regex(/^\d{4}-\d{2}-\d{2}$/, "Issue date must use YYYY-MM-DD")
+            .refine((value) => {
+                const date = new Date(`${value}T00:00:00.000Z`);
+                return (
+                    value.slice(0, 4) !== "0000" &&
+                    !Number.isNaN(date.valueOf()) &&
+                    date.toISOString().slice(0, 10) === value
+                );
+            }, "Issue date must be a valid date")
+            .transform((value) => new Date(`${value}T00:00:00.000Z`))
+            .nullable()
+            .optional(),
+        recipient: z
+            .string()
+            .trim()
+            .max(150, "Recipient must be at most 150 characters")
+            .transform((value) => value || null)
+            .nullable()
+            .optional(),
+        reference: z
+            .string()
+            .trim()
+            .max(120, "Work order or reference must be at most 120 characters")
+            .transform((value) => value || null)
+            .nullable()
+            .optional(),
         remarks: remarksField.optional(),
     })
     .strict();
@@ -45,6 +74,9 @@ export type AssignToAircraftInput = z.infer<typeof assignToAircraftSchema>;
 
 export const returnFromAircraftSchema = assignToAircraftSchema.omit({
     aircraft_UUID: true,
+    issued_at: true,
+    recipient: true,
+    reference: true,
 });
 export type ReturnFromAircraftInput = z.infer<typeof returnFromAircraftSchema>;
 
@@ -115,12 +147,27 @@ export async function assignPartToAircraft(
         if (taken.count === 0) {
             throw new HttpError(400, "Insufficient stock at that location");
         }
+        const updatedStatus = await tx.inventoryStatus.findUnique({
+            where: { status_UUID: row.status_UUID },
+            select: { current_quantity: true },
+        });
+        if (!updatedStatus) throw new HttpError(404, "Part stock not found");
         await tx.inventoryTransaction.create({
             data: {
                 status_UUID: row.status_UUID,
                 transaction_type: "ISSUE",
                 quantity_change: -input.quantity,
                 updated_by: emp_UUID,
+                issued_at: input.issued_at ?? null,
+                recipient: input.recipient ?? null,
+                reference: input.reference ?? null,
+                previous_values: {
+                    current_quantity:
+                        updatedStatus.current_quantity + input.quantity,
+                },
+                updated_values: {
+                    current_quantity: updatedStatus.current_quantity,
+                },
                 remarks: withAircraftTag(aircraft.aircraft_UUID, input.remarks),
             },
         });
@@ -171,12 +218,15 @@ export async function returnPartFromAircraft(
             },
             update: { current_quantity: { increment: input.quantity } },
         });
+        const previous_quantity = status.current_quantity - input.quantity;
         await tx.inventoryTransaction.create({
             data: {
                 status_UUID: status.status_UUID,
                 transaction_type: "RETURN",
                 quantity_change: input.quantity,
                 updated_by: emp_UUID,
+            previous_values: { current_quantity: previous_quantity },
+            updated_values: { current_quantity: status.current_quantity },
                 remarks: withAircraftTag(aircraft.aircraft_UUID, input.remarks),
             },
         });

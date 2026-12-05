@@ -49,9 +49,21 @@ import {
 } from "../services/inventory/parts.service.js";
 import {
     getStock,
+    receiveStock,
+    receiveStockSchema,
     setStock,
     setStockSchema,
 } from "../services/inventory/stock.service.js";
+import {
+    canReviewRestockRequests,
+    createRestockRequest,
+    createRestockRequestSchema,
+    decideRestockRequest,
+    decideRestockRequestSchema,
+    getRestockRequest,
+    listRestockRequests,
+    restockRequestListSchema,
+} from "../services/inventory/restock-requests.service.js";
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Inventory).
 export const inventoryRouter = Router();
@@ -62,6 +74,26 @@ const part_photo_upload = imageUpload("parts");
 function normalizePartBody(body: unknown) {
     if (!body || typeof body !== "object") return body;
     const values = { ...(body as Record<string, unknown>) };
+    for (const field of ["category", "expiry_date", "serial_number"]) {
+        const value = values[field];
+        if (typeof value === "string" && !value.trim()) {
+            values[field] = null;
+        }
+    }
+    for (const field of ["supplier_UUIDs", "manufacturer_UUIDs"]) {
+        if (typeof values[field] !== "string") continue;
+        const raw = values[field].trim();
+        if (!raw) {
+            values[field] = [];
+            continue;
+        }
+        try {
+            const parsed: unknown = JSON.parse(raw);
+            values[field] = Array.isArray(parsed) ? parsed : [parsed];
+        } catch {
+            values[field] = raw.split(",").map((value) => value.trim());
+        }
+    }
     if (typeof values.min_stock_level === "string") {
         const raw = values.min_stock_level.trim();
         if (raw !== "") values.min_stock_level = Number(raw);
@@ -75,14 +107,6 @@ function normalizePartBody(body: unknown) {
     }
     return values;
 }
-
-const partFieldLabels: Record<keyof UpdatePartInput, string> = {
-    part_number: "part number",
-    part_name: "part name",
-    unit_of_measure: "unit of measure",
-    min_stock_level: "minimum stock level",
-    description: "description",
-};
 
 function requireInventoryManager(
     req: Request,
@@ -117,6 +141,20 @@ function requireInventoryPhotoManager(
     requireInventoryManager(req, res, next);
 }
 
+function requireRestockReviewer(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+) {
+    if (!canReviewRestockRequests(req.user?.position.position_name ?? "")) {
+        res.status(403).json({
+            message: "You do not have permission to review restock requests",
+        });
+        return;
+    }
+    next();
+}
+
 // -----------------------------------------------------------------------------
 // Locations (picker data for initial_stock, set stock, assign / return)
 
@@ -129,11 +167,70 @@ inventoryRouter.get("/locations", async (_req, res) => {
 });
 
 // -----------------------------------------------------------------------------
+// Restock request processing
+
+inventoryRouter.post("/requests", async (req, res) => {
+    const input = parseOrThrow(createRestockRequestSchema, req.body);
+    const request = await createRestockRequest(input, req.user!.emp_UUID);
+    res.status(201).json(request);
+});
+
+inventoryRouter.get("/requests", async (req, res) => {
+    const filters = parseOrThrow(restockRequestListSchema, req.query);
+    const can_review = canReviewRestockRequests(
+        req.user!.position.position_name,
+    );
+    const result = await listRestockRequests(
+        filters,
+        req.user!.emp_UUID,
+        can_review,
+    );
+    res.set("X-Total-Count", String(result.total)).json(result);
+});
+
+inventoryRouter.get("/requests/:request_UUID", async (req, res) => {
+    const request_UUID = parseUuid(
+        req.params.request_UUID,
+        "restock request ID",
+    );
+    const can_review = canReviewRestockRequests(
+        req.user!.position.position_name,
+    );
+    res.json(
+        await getRestockRequest(
+            request_UUID,
+            req.user!.emp_UUID,
+            can_review,
+        ),
+    );
+});
+
+inventoryRouter.post(
+    "/requests/:request_UUID/decision",
+    requireRestockReviewer,
+    async (req, res) => {
+        const request_UUID = parseUuid(
+            req.params.request_UUID,
+            "restock request ID",
+        );
+        const decision = parseOrThrow(decideRestockRequestSchema, req.body);
+        res.json(
+            await decideRestockRequest(
+                request_UUID,
+                req.user!.emp_UUID,
+                decision,
+            ),
+        );
+    },
+);
+
+// -----------------------------------------------------------------------------
 // BE-02: create
 
 // POST /api/inventory/parts
 // body: { part_number, part_name, unit_of_measure, min_stock_level?, description?,
-//         initial_stock?: { location_UUID, quantity } }
+//         category?, expiry_date?, serial_number?, supplier_UUIDs?,
+//         manufacturer_UUIDs?, initial_stock?: { location_UUID, quantity } }
 inventoryRouter.post(
     "/parts",
     part_photo_upload.single("photo"),
@@ -146,13 +243,7 @@ inventoryRouter.post(
             discardUploadedImage(req.file);
             throw error;
         }
-        const part = await createPart(input, req.user!.emp_UUID, req.file);
-        await recordAuditEvent(req.user!, {
-            record_type: "Part",
-            record_id: part.part_UUID,
-            action: "CREATE",
-            summary: `Created inventory part ${part.part_number}`,
-        });
+        const part = await createPart(input, req.user!, req.file);
         res.status(201).json(part);
     },
 );
@@ -177,8 +268,7 @@ inventoryRouter.get("/parts/:part_UUID", async (req, res) => {
 // BE-04: update
 
 // PATCH /api/inventory/parts/:part_UUID
-// body: any subset of { part_number, part_name, unit_of_measure,
-//                       min_stock_level, description (null clears it) }
+// body: any subset of part details; nullable fields can be cleared with null.
 inventoryRouter.patch(
     "/parts/:part_UUID",
     part_photo_upload.single("photo"),
@@ -193,19 +283,12 @@ inventoryRouter.patch(
             discardUploadedImage(req.file);
             throw error;
         }
-        const { part, changed_fields } = await updatePart(
+        const { part } = await updatePart(
             part_UUID,
             input,
+            req.user!,
             req.file,
         );
-        if (changed_fields.length > 0 || req.file) {
-            await recordAuditEvent(req.user!, {
-                record_type: "Part",
-                record_id: part_UUID,
-                action: "UPDATE",
-                summary: `Updated inventory part ${part.part_number}: ${[...changed_fields.map((field) => partFieldLabels[field]), ...(req.file ? ["photo"] : [])].join(", ")}`,
-            });
-        }
         res.json(part);
     },
 );
@@ -222,13 +305,7 @@ inventoryRouter.put(
             discardUploadedImage(req.file);
             throw error;
         }
-        const part = await savePartPhoto(part_UUID, req.file);
-        await recordAuditEvent(req.user!, {
-            record_type: "Part",
-            record_id: part_UUID,
-            action: "UPDATE",
-            summary: `Updated photo for inventory part ${part.part_number}`,
-        });
+        const part = await savePartPhoto(part_UUID, req.file, req.user!);
         res.json(part);
     },
 );
@@ -238,13 +315,7 @@ inventoryRouter.delete(
     requireInventoryManager,
     async (req, res) => {
         const part_UUID = parseUuid(req.params.part_UUID, "part ID");
-        const result = await deletePartPhoto(part_UUID);
-        await recordAuditEvent(req.user!, {
-            record_type: "Part",
-            record_id: part_UUID,
-            action: "DELETE",
-            summary: `Removed photo for inventory part ${part_UUID}`,
-        });
+        const result = await deletePartPhoto(part_UUID, req.user!);
         res.json(result);
     },
 );
@@ -278,10 +349,32 @@ inventoryRouter.get("/parts/:part_UUID/stock", async (req, res) => {
     res.json(await getStock(part_UUID));
 });
 
+// POST /api/inventory/parts/:part_UUID/stock/:location_UUID/receive
+// Adds stock and records its receipt date, supplier and delivery reference.
+inventoryRouter.post(
+    "/parts/:part_UUID/stock/:location_UUID/receive",
+    async (req, res) => {
+        const part_UUID = parseUuid(req.params.part_UUID, "part ID");
+        const location_UUID = parseUuid(
+            req.params.location_UUID,
+            "location ID",
+        );
+        const input = parseOrThrow(receiveStockSchema, req.body);
+        const stock = await receiveStock(
+            part_UUID,
+            location_UUID,
+            input,
+            req.user!.emp_UUID,
+        );
+        res.status(201).json(stock);
+    },
+);
+
 // PUT /api/inventory/parts/:part_UUID/stock/:location_UUID
-// body: { quantity (whole number, 0 or more), remarks? }
+// body: { quantity (whole number, 0 or more), remarks?, reference? }
 // Sets the quantity at that location (creates the stock row if needed) and
-// records the change in the history. Availability follows the new quantity.
+// records the change and optional reference in the history.
+// Availability follows the new quantity.
 inventoryRouter.put(
     "/parts/:part_UUID/stock/:location_UUID",
     async (req, res) => {
@@ -313,7 +406,8 @@ inventoryRouter.put(
 // BE-05: aircraft <-> inventory
 
 // POST /api/inventory/parts/:part_UUID/aircraft
-// body: { aircraft_UUID, location_UUID, quantity (1+), remarks? }
+// body: { aircraft_UUID, location_UUID, quantity (1+), issued_at?,
+//         recipient?, reference?, remarks? }
 // Assigns stock of the part to an aircraft (400/404 for invalid aircraft).
 inventoryRouter.post("/parts/:part_UUID/aircraft", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");

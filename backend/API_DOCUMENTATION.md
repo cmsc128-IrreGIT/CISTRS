@@ -14,7 +14,7 @@ endpoints, request bodies, response shapes, validation rules and error behaviour
 | Users                        | `GET /users` <br> `GET /users/eligible-employees` <br> `POST /users`                                                                                                                                                                                                                                                                                                                                                                                            |
 | Aircraft                     | `GET /aircraft/statuses` <br> `GET /aircraft` <br> `GET·POST·PATCH /aircraft/:id/status`                                                                                                                                                                                                                                                                                                                                                                        |
 | Personnel                    | `GET·POST /personnel/employees` <br> `GET·PATCH /personnel/employees/:id` <br> `GET /personnel/licenses/expiring` <br> `GET /personnel/directory`                                                                                                                                                                                                                                                                                                               |
-| Inventory                    | `GET /inventory/locations` <br> `GET·POST /inventory/parts` <br> `GET·PATCH /inventory/parts/:id` <br> `GET /inventory/parts/:id/stock` <br> `PUT /inventory/parts/:id/stock/:locationId` <br> `GET·POST /inventory/parts/:id/aircraft` <br> `POST /inventory/parts/:id/aircraft/:aircraftId/return` <br> `GET /inventory/aircraft/:id/parts` <br> `GET /inventory/transactions` <br> `GET /inventory/transactions/:id` <br> `GET /inventory/parts/:id/history` |
+| Inventory                    | `GET /inventory/locations` <br> `GET·POST /inventory/parts` <br> `GET·PATCH /inventory/parts/:id` <br> `GET /inventory/parts/:id/stock` <br> `PUT /inventory/parts/:id/stock/:locationId` <br> `GET·POST /inventory/parts/:id/aircraft` <br> `POST /inventory/parts/:id/aircraft/:aircraftId/return` <br> `GET /inventory/aircraft/:id/parts` <br> `GET /inventory/transactions` <br> `GET /inventory/transactions/:id` <br> `GET /inventory/parts/:id/history` <br> `GET /inventory/changes` |
 | Maintenance                  | `GET·POST /maintenance/ad-records` <br> `GET·PATCH /maintenance/ad-records/:id` <br> `GET·POST /maintenance/cpcp-tasks` <br> `GET·PATCH /maintenance/cpcp-tasks/:id` <br> `GET /maintenance/aircraft/:id`                                                                                                                                                                                                                                                       |
 | Logbook                      | `GET·POST /logbook/sectors` <br> `GET·PATCH /logbook/sectors/:id` <br> `POST /logbook/sectors/:id/fuel-transactions` <br> `GET·PATCH /logbook/fuel-transactions/:id` <br> `POST /logbook/export`                                                                                                                                                                                                                                                                |
 | Lookups                      | `GET /lookups` <br> `GET /lookups/aircraft`                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -595,6 +595,9 @@ How it works: quantity lives per **part + location**. Every change is written to
     "unit_of_measure": "pcs",
     "min_stock_level": 5,
     "description": null,
+    "category": "Filters",
+    "expiry_date": "2028-06-30",
+    "serial_number": "SN-001",
     "total_quantity": 12,
     "is_low_stock": false,
     "availability": "In Stock",
@@ -609,11 +612,13 @@ How it works: quantity lives per **part + location**. Every change is written to
         }
     ],
     "suppliers": ["Acme Aero Supply"],
-    "manufacturers": ["Lycoming"]
+    "supplier_UUIDs": ["…"],
+    "manufacturers": ["Lycoming"],
+    "manufacturer_UUIDs": ["…"]
 }
 ```
 
-`suppliers` and `manufacturers` are arrays of organisation **names** (strings, not objects). `is_low_stock` is `total_quantity < min_stock_level`.
+`category`, `expiry_date`, and `serial_number` are nullable. `expiry_date` is returned as `YYYY-MM-DD`. `suppliers` and `manufacturers` remain arrays of organisation names; the corresponding `supplier_UUIDs` and `manufacturer_UUIDs` arrays identify linked records for edit forms. The IDs are `organization_UUID` values from `suppliers` and `manufacturers` in `GET /api/lookups`. `is_low_stock` is `total_quantity < min_stock_level`.
 
 ### Locations endpoint
 
@@ -645,6 +650,7 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 | `PATCH /api/inventory/parts/:part_UUID`                    | Update part details                                                                                              | 200     |
 | `GET /api/inventory/parts/:part_UUID/stock`                | Stock view (total and per location)                                                                              | 200     |
 | `PUT /api/inventory/parts/:part_UUID/stock/:location_UUID` | Set quantity at a location                                                                                       | 200     |
+| `POST /api/inventory/parts/:part_UUID/stock/:location_UUID/receive` | Receive stock at a location                                                                                | 201     |
 
 **Create body:**
 
@@ -655,6 +661,11 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
     "unit_of_measure": "pcs",
     "min_stock_level": 5,
     "description": "optional",
+    "category": "Filters",
+    "expiry_date": "2028-06-30",
+    "serial_number": "SN-001",
+    "supplier_UUIDs": ["…"],
+    "manufacturer_UUIDs": ["…"],
     "initial_stock": { "location_UUID": "…", "quantity": 10 }
 }
 ```
@@ -666,9 +677,16 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 | `unit_of_measure` | required, max 20                                                                                                                                      |
 | `min_stock_level` | optional whole number ≥ 0, default 0                                                                                                                  |
 | `description`     | optional, max 500                                                                                                                                     |
+| `category`        | optional free text, max 100; `null` or an empty form value stores no category                                                                        |
+| `expiry_date`     | optional date in `YYYY-MM-DD` format; `null` or an empty form value stores no date                                                                    |
+| `serial_number`   | optional text, max 100; `null` or an empty form value stores no serial number                                                                         |
+| `supplier_UUIDs`  | optional array of supplier `organization_UUID` values from `GET /api/lookups`; each value must identify an existing supplier                          |
+| `manufacturer_UUIDs` | optional array of manufacturer `organization_UUID` values from `GET /api/lookups`; each value must identify an existing manufacturer              |
 | `initial_stock`   | optional; `quantity` is a whole number ≥ 1; the location must exist (`404 Location not found`). Creates the stock row plus a `RECEIPT` history entry. |
 
-**PATCH body:** any subset of `part_number`, `part_name`, `unit_of_measure`, `min_stock_level`, `description` (`null` clears it). Unknown fields return `400`. Returns the full part object. Stock is **not** changed here, use the stock endpoint.
+**PATCH body:** any subset of the fields above. Omitted fields are unchanged; `null` clears `description`, `category`, `expiry_date`, or `serial_number`. For `supplier_UUIDs` and `manufacturer_UUIDs`, omitting the field leaves links unchanged, while `[]` clears all links of that type. A non-empty array replaces the links. Related UUIDs must have the corresponding supplier or manufacturer role (`404` if not). Unknown fields return `400`. Updates to the part and its links are atomic. Returns the full part object. Stock is **not** changed here, use the stock endpoint.
+
+When sending a photo as `multipart/form-data`, send each relationship array as JSON text (for example, `supplier_UUIDs: ["…"]`). JSON request bodies can use arrays directly.
 
 **Stock view** (`GET .../stock` and the response of `PUT`):
 
@@ -695,12 +713,38 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 }
 ```
 
-**PUT stock body:** `{ "quantity": 8, "remarks": "Cycle count" }`
+**PUT stock body:** `{ "quantity": 8, "remarks": "Cycle count", "reference": "COUNT-SHEET-42" }`
 
 - `quantity` is the **new absolute quantity** (whole number ≥ 0), not a delta. A stock row is created if the part was never stored at that location.
 - `remarks` is optional, max 500, and **cannot start with `[aircraft:`** (reserved).
+- `reference` is optional, trimmed, and max 120 characters. It is saved with the resulting `ADJUSTMENT` history record and returned in that record; blank values are stored as `null`.
 - A change is recorded as an `ADJUSTMENT` history entry. If the quantity is unchanged, nothing is recorded.
 - `409 Stock was changed by someone else. Please retry.` if another request changed that row at the same moment. Refetch and retry.
+
+**Receive stock body:** `{ "quantity": 5, "received_at": "2026-12-05", "supplier_UUID": "…", "reference": "DELIVERY-42", "remarks": "optional" }`
+
+- `quantity` is the positive whole number of units received; the backend adds it to the current location quantity.
+- `received_at` is required and must be a real `YYYY-MM-DD` date.
+- `supplier_UUID` is optional and, when provided, must identify an existing supplier from `GET /api/lookups`.
+- `reference` is the optional delivery reference (trimmed, max 120 characters); `remarks` is optional (max 500).
+- A successful request returns `201` with the updated stock view, creates a `RECEIPT` stock-history record, and atomically updates the location balance. The history response includes the received date, supplier UUID/name snapshot, and delivery reference.
+
+### Restock requests
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/inventory/requests` | Create a persistent restock request |
+| `GET /api/inventory/requests?status=&limit=&offset=` | List requests; requesters see their own, reviewers see all |
+| `GET /api/inventory/requests/:request_UUID` | Retrieve complete details for an owned request or any request as a reviewer |
+| `POST /api/inventory/requests/:request_UUID/decision` | Approve or reject a pending request |
+
+Create body: `{ "part_UUID": "…", "location_UUID": "…", "quantity": 5, "needed_by": "2026-12-10", "reason": "Restock for scheduled maintenance" }`. A location is required at request creation so an approval has an explicit stock destination. Quantity must be a positive whole number; the part and location must exist, the part must be active, and `needed_by` must be a real `YYYY-MM-DD` date.
+
+`POST /requests` submits and saves the request; clients should call it only after the user explicitly confirms submission, not when adding a local preview. A successful response is `201` and includes the generated `request_UUID` and `PENDING` status, distinguishing a persisted request from an unsaved preview. Requesters can list and retrieve only their own requests; authorized reviewers can retrieve submitted requests and see complete request details. Only an administrator, CEO/president, accountable manager, or Inventory Officer can decide a request. Decision body is `{ "status": "APPROVED" }` or `{ "status": "REJECTED", "review_note": "Reason for rejection" }`; a rejection note is required. The decision response contains the updated request and, for approval, the updated stock view.
+
+Approval atomically changes the status to `APPROVED`, records the reviewer and timestamp, increments the selected location by the requested quantity, and creates a `RECEIPT` stock-history transaction referenced as `RESTOCK-<request_UUID>`. Rejection changes status to `REJECTED` and records its note without changing stock. A second decision on an already processed request returns `409`, and failed approvals roll back both the status change and stock transaction.
+
+Errors: `400` for invalid request, filter, or decision data; `403` when a non-reviewer attempts to decide a request; `404` when a referenced part, location, or request does not exist; `409` when the part is decommissioned, stock cannot be received, or the request has already been processed.
 
 ### Aircraft and parts
 
@@ -713,7 +757,7 @@ A part is "on" an aircraft after an issue and stops being on it after a return.
 | `GET /api/inventory/parts/:part_UUID/aircraft`                        | Aircraft this part is on      | 200     |
 | `GET /api/inventory/aircraft/:aircraft_UUID/parts`                    | Parts on an aircraft          | 200     |
 
-**Assign body:** `{ "aircraft_UUID": "…", "location_UUID": "…", "quantity": 2, "remarks": "optional" }` (`quantity` whole number ≥ 1).
+**Assign / issue body:** `{ "aircraft_UUID": "…", "location_UUID": "…", "quantity": 2, "issued_at": "2026-12-05", "recipient": "Alex Smith", "reference": "WO-42", "remarks": "optional" }` (`quantity` whole number ≥ 1). The issue date, recipient (max 150 characters), and work order/reference (max 120 characters) are optional for compatibility with existing clients. When provided, they are saved in the `ISSUE` history record and returned as `issued_at`, `movement_date`, `recipient`, and `reference`.
 Takes stock out of that location (history type `ISSUE`).
 Errors: `404` part / aircraft not found; `404 This part has no stock at that location`; `400 Insufficient stock at that location`.
 
@@ -792,6 +836,15 @@ Record:
     "quantity_change": -2,
     "created_at": "2026-11-10T08:00:00.000Z",
     "remarks": "Installed on left engine",
+    "reference": "WORK-ORDER-42",
+    "received_at": null,
+    "issued_at": "2026-11-10T00:00:00.000Z",
+    "movement_date": "2026-11-10",
+    "supplier_UUID": null,
+    "supplier_name": null,
+    "recipient": "Alex Smith",
+    "previous_values": { "current_quantity": 5 },
+    "updated_values": { "current_quantity": 3 },
     "aircraft": { "aircraft_UUID": "…", "registration": "RP-C1234" },
     "status": {
         "status_UUID": "…",
@@ -816,7 +869,40 @@ Record:
 }
 ```
 
-`quantity_change` is signed (negative for issues). `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
+`quantity_change` is signed (negative for issues). `reference` is `null` when no reference was supplied. `previous_values` and `updated_values` capture the location quantity before and after the movement; older transactions may have `null` snapshots. `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
+`received_at` / `movement_date` contain the date for `RECEIPT` records; `issued_at` / `movement_date` contain the date for `ISSUE` records. These date fields are otherwise `null`. `supplier_UUID` and `supplier_name` identify the selected supplier; the name is retained as a snapshot even if the supplier record is later removed. `recipient` is returned for issue records when supplied.
+
+### Inventory record change history
+
+`GET /api/inventory/changes?part_UUID=&q=&action=&from=&to=&limit=&offset=` returns `{ "total", "records" }`, newest first. It combines inventory-part audit events and stock-ledger movements. Use `part_UUID` to show the change history for one item. Requires authentication, the `Inventory` feature, and the existing inventory-manager authorization gate.
+
+Each record includes `change_UUID`, `created_at`, `source` (`part` or `stock`), `action`, `part_UUID`, item name/number, `reference`, `actor_emp_UUID`, `actor_name`, and previous/updated values where available. Part events include snapshots of the relevant item fields; stock events include the location quantity before and after the movement. `previous_values` is `null` for creation events; older records created before snapshots were added may have null snapshots.
+
+For new update and stock-movement events, `summary` also describes the changed part values or the location quantity transition so existing history views can display the change without interpreting the snapshots.
+
+```json
+{
+    "total": 1,
+    "records": [
+        {
+            "change_UUID": "part:…",
+            "created_at": "2026-12-05T10:00:00.000Z",
+            "source": "part",
+            "action": "UPDATE",
+            "part_UUID": "…",
+            "part_name": "Oil Filter",
+            "part_number": "PN-1001",
+            "previous_values": { "part_name": "Oil Filter" },
+            "updated_values": { "part_name": "Oil Filter A" },
+            "actor_emp_UUID": "…",
+            "actor_name": "Joshua Garcia",
+            "actor_username": "joshua.garcia"
+        }
+    ]
+}
+```
+
+Change history is append-only. `GET` and `HEAD` are the only supported methods; attempts to create, update, or delete history records return `405`.
 
 ---
 
@@ -1323,7 +1409,7 @@ Requires feature `User Accounts` (in the seeded data only President / CEO holds 
 - A supplier and a manufacturer are roles on one organization. If an organization with the same name and location already exists, the new role is attached to it (no duplicate organization, `is_supplier` / `is_manufacturer` show both). Adding a role it already has gives `409 This organization is already a supplier` (or `manufacturer`).
 - Errors: `401` without a token, `403` without `User Accounts`, `400` validation.
 
-**Not covered:** editing or deleting a dropdown entry, creating an aircraft type, and attaching suppliers or manufacturers to a part (part create does not accept them yet).
+**Not covered:** editing or deleting a dropdown entry and creating an aircraft type.
 
 ---
 

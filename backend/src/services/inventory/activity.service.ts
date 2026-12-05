@@ -22,6 +22,7 @@ const allActions = [...transactionActions, ...partActions] as const;
 export type InventoryChangeAction = (typeof allActions)[number];
 
 export const inventoryActivityQuerySchema = z.object({
+    part_UUID: z.string().uuid("part_UUID must be a valid UUID").optional(),
     q: z.string().trim().max(100).optional(),
     action: z.enum(allActions).optional(),
     from: z.coerce.date().optional(),
@@ -38,6 +39,9 @@ const auditSelect = {
     record_id: true,
     action: true,
     summary: true,
+    previous_values: true,
+    updated_values: true,
+    actor_emp_UUID: true,
     actor_username: true,
     actor_name: true,
     created_at: true,
@@ -52,8 +56,13 @@ export type InventoryChange = {
     created_at: Date;
     source: "part" | "stock";
     action: InventoryChangeAction;
+    part_UUID: string;
     part_name: string | null;
     part_number: string | null;
+    previous_values: Prisma.JsonValue | null;
+    updated_values: Prisma.JsonValue | null;
+    reference: string | null;
+    actor_emp_UUID: string;
     location_name: string | null;
     aircraft_registration: string | null;
     quantity_change: number | null;
@@ -104,7 +113,28 @@ function transactionSummary(
             break;
     }
 
-    return record.remarks ? `${summary} - ${record.remarks}` : summary;
+    const previousQuantity = currentQuantity(record.previous_values);
+    const updatedQuantity = currentQuantity(record.updated_values);
+    const quantityDetails =
+        previousQuantity !== null && updatedQuantity !== null
+            ? ` (location quantity ${previousQuantity} -> ${updatedQuantity})`
+            : "";
+    const withRemarks = record.remarks
+        ? `${summary} - ${record.remarks}`
+        : summary;
+    return `${withRemarks}${quantityDetails}`;
+}
+
+function currentQuantity(values: Prisma.JsonValue | null) {
+    if (
+        values &&
+        typeof values === "object" &&
+        !Array.isArray(values) &&
+        typeof values.current_quantity === "number"
+    ) {
+        return values.current_quantity;
+    }
+    return null;
 }
 
 function transactionChange(
@@ -115,8 +145,12 @@ function transactionChange(
         created_at: record.created_at,
         source: "stock",
         action: record.transaction_type,
+        part_UUID: record.status.part.part_UUID,
         part_name: record.status.part.part_name,
         part_number: record.status.part.part_number,
+        previous_values: record.previous_values,
+        updated_values: record.updated_values,
+        reference: record.reference,
         location_name: [
             record.status.location.location_name,
             record.status.location.storage_area,
@@ -127,6 +161,7 @@ function transactionChange(
         quantity_change: record.quantity_change,
         summary: transactionSummary(record),
         actor_name: employeeFullName(record.updater),
+        actor_emp_UUID: record.updater.emp_UUID,
         actor_username: null,
     };
 }
@@ -140,13 +175,18 @@ function partChange(
         created_at: record.created_at,
         source: "part",
         action: record.action as InventoryChangeAction,
+        part_UUID: record.record_id,
         part_name: part?.part_name ?? null,
         part_number: part?.part_number ?? null,
+        previous_values: record.previous_values,
+        updated_values: record.updated_values,
+        reference: null,
         location_name: null,
         aircraft_registration: null,
         quantity_change: null,
         summary: record.summary,
         actor_name: record.actor_name,
+        actor_emp_UUID: record.actor_emp_UUID,
         actor_username: record.actor_username,
     };
 }
@@ -274,6 +314,9 @@ export async function listInventoryActivity(filters: InventoryActivityQuery) {
     }
 
     const transactionWhere: Prisma.InventoryTransactionWhereInput = {
+        ...(filters.part_UUID
+            ? { status: { part_UUID: filters.part_UUID } }
+            : {}),
         ...(selectedTransactionAction
             ? { transaction_type: selectedTransactionAction }
             : {}),
@@ -291,6 +334,7 @@ export async function listInventoryActivity(filters: InventoryActivityQuery) {
     const partEventWhere: Prisma.AuditEventWhereInput = {
         record_type: "Part",
         action: { in: [...partActions] },
+        ...(filters.part_UUID ? { record_id: filters.part_UUID } : {}),
         ...(selectedPartAction ? { action: selectedPartAction } : {}),
         ...(filters.from || filters.to
             ? {

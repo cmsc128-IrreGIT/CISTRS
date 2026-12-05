@@ -104,9 +104,15 @@ export async function lockPart(
     part_UUID: string,
 ) {
     const rows = await db.$queryRaw<
-        { decommissioned_at: Date | null; part_number: string }[]
+        {
+            decommissioned_at: Date | null;
+            decommissioned_by: string | null;
+            decommission_reason: string | null;
+            part_number: string;
+        }[]
     >`
-        SELECT "decommissioned_at", "part_number"
+        SELECT "decommissioned_at", "decommissioned_by",
+               "decommission_reason", "part_number"
         FROM "part"
         WHERE "part_UUID" = ${part_UUID}::uuid
         FOR UPDATE
