@@ -68,8 +68,10 @@ model InventoryTransaction {
   remarks          String?
   reference        String?
   received_at      DateTime?       @db.Date
+  issued_at        DateTime?       @db.Date
   supplier_UUID    String?         @db.Uuid
   supplier_name    String?
+  recipient        String?
   previous_values  Json?           @db.JsonB
   updated_values   Json?           @db.JsonB
   status           InventoryStatus @relation(fields: [status_UUID], references: [status_UUID])

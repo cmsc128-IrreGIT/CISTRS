@@ -740,7 +740,7 @@ A part is "on" an aircraft after an issue and stops being on it after a return.
 | `GET /api/inventory/parts/:part_UUID/aircraft`                        | Aircraft this part is on      | 200     |
 | `GET /api/inventory/aircraft/:aircraft_UUID/parts`                    | Parts on an aircraft          | 200     |
 
-**Assign body:** `{ "aircraft_UUID": "…", "location_UUID": "…", "quantity": 2, "remarks": "optional" }` (`quantity` whole number ≥ 1).
+**Assign / issue body:** `{ "aircraft_UUID": "…", "location_UUID": "…", "quantity": 2, "issued_at": "2026-12-05", "recipient": "Alex Smith", "reference": "WO-42", "remarks": "optional" }` (`quantity` whole number ≥ 1). The issue date, recipient (max 150 characters), and work order/reference (max 120 characters) are optional for compatibility with existing clients. When provided, they are saved in the `ISSUE` history record and returned as `issued_at`, `movement_date`, `recipient`, and `reference`.
 Takes stock out of that location (history type `ISSUE`).
 Errors: `404` part / aircraft not found; `404 This part has no stock at that location`; `400 Insufficient stock at that location`.
 
@@ -821,9 +821,11 @@ Record:
     "remarks": "Installed on left engine",
     "reference": "WORK-ORDER-42",
     "received_at": null,
-    "movement_date": null,
+    "issued_at": "2026-11-10T00:00:00.000Z",
+    "movement_date": "2026-11-10",
     "supplier_UUID": null,
     "supplier_name": null,
+    "recipient": "Alex Smith",
     "previous_values": { "current_quantity": 5 },
     "updated_values": { "current_quantity": 3 },
     "aircraft": { "aircraft_UUID": "…", "registration": "RP-C1234" },
@@ -851,7 +853,7 @@ Record:
 ```
 
 `quantity_change` is signed (negative for issues). `reference` is `null` when no reference was supplied. `previous_values` and `updated_values` capture the location quantity before and after the movement; older transactions may have `null` snapshots. `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
-`received_at` and `movement_date` contain the date for `RECEIPT` records and are otherwise `null`. `supplier_UUID` and `supplier_name` identify the selected supplier; the name is retained as a snapshot even if the supplier record is later removed.
+`received_at` / `movement_date` contain the date for `RECEIPT` records; `issued_at` / `movement_date` contain the date for `ISSUE` records. These date fields are otherwise `null`. `supplier_UUID` and `supplier_name` identify the selected supplier; the name is retained as a snapshot even if the supplier record is later removed. `recipient` is returned for issue records when supplied.
 
 ### Inventory record change history
 

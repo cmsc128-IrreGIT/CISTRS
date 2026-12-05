@@ -324,7 +324,8 @@ inventoryRouter.put(
 // BE-05: aircraft <-> inventory
 
 // POST /api/inventory/parts/:part_UUID/aircraft
-// body: { aircraft_UUID, location_UUID, quantity (1+), remarks? }
+// body: { aircraft_UUID, location_UUID, quantity (1+), issued_at?,
+//         recipient?, reference?, remarks? }
 // Assigns stock of the part to an aircraft (400/404 for invalid aircraft).
 inventoryRouter.post("/parts/:part_UUID/aircraft", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");

@@ -668,6 +668,13 @@ async function main() {
     );
     r = await call("GET", url, token);
     check("assigning took stock out of the location", r.json.total_quantity, 7);
+    const listedAfterIssue = await call("GET", `${P}?search=${tag}`, token);
+    check(
+        "issue quantity appears in Parts and Supplies list",
+        listedAfterIssue.json.find((part: Json) => part.part_UUID === id)
+            ?.total_quantity,
+        7,
+    );
 
     check(
         "unknown aircraft -> 404",
@@ -708,6 +715,42 @@ async function main() {
                 aircraft_UUID: SEED_AIRCRAFT,
                 location_UUID: SEED_LOCATION,
                 quantity: 0,
+            })
+        ).status,
+        400,
+    );
+    check(
+        "invalid issue date -> 400",
+        (
+            await call("POST", acUrl, token, {
+                aircraft_UUID: SEED_AIRCRAFT,
+                location_UUID: SEED_LOCATION,
+                quantity: 1,
+                issued_at: "2026-02-30",
+            })
+        ).status,
+        400,
+    );
+    check(
+        "recipient over 150 characters -> 400",
+        (
+            await call("POST", acUrl, token, {
+                aircraft_UUID: SEED_AIRCRAFT,
+                location_UUID: SEED_LOCATION,
+                quantity: 1,
+                recipient: "R".repeat(151),
+            })
+        ).status,
+        400,
+    );
+    check(
+        "work order reference over 120 characters -> 400",
+        (
+            await call("POST", acUrl, token, {
+                aircraft_UUID: SEED_AIRCRAFT,
+                location_UUID: SEED_LOCATION,
+                quantity: 1,
+                reference: "R".repeat(121),
             })
         ).status,
         400,
@@ -806,6 +849,9 @@ async function main() {
         aircraft_UUID: SEED_AIRCRAFT,
         location_UUID: SEED_LOCATION,
         quantity: 2,
+        issued_at: "2026-12-05",
+        recipient: "Alex Smith",
+        reference: "WO-INV-05",
         remarks: "Final install",
     });
 
@@ -854,6 +900,21 @@ async function main() {
     );
     const issue = records.find((x) => x.remarks === "Final install");
     check("aircraft shown on record", issue?.aircraft?.registration, "RP-C208");
+    check(
+        "issue date appears in history",
+        issue?.movement_date,
+        "2026-12-05",
+    );
+    check(
+        "issue recipient appears in history",
+        issue?.recipient,
+        "Alex Smith",
+    );
+    check(
+        "issue reference appears in history",
+        issue?.reference,
+        "WO-INV-05",
+    );
     check(
         "remarks have no internal tag",
         records.every((x) => !String(x.remarks ?? "").startsWith("[aircraft:")),
