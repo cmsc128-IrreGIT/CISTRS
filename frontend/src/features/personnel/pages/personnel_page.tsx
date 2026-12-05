@@ -1,4 +1,4 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, Outlet, useSearchParams } from "react-router";
 import SearchInput from "../../../shared/components/forms/search_input";
@@ -28,6 +28,7 @@ export default function PersonnelPage() {
     const [search, set_search] = useState("");
     const [department, set_department] = useState("");
     const [position, set_position] = useState("");
+    const [name_sort, set_name_sort] = useState<"asc" | "desc">("asc");
     const term = search.trim().toLowerCase();
     const filtered = rows.filter(
         (row) =>
@@ -45,6 +46,21 @@ export default function PersonnelPage() {
                 row.category,
             ].some((value) => value.toLowerCase().includes(term)),
     );
+    const collator = new Intl.Collator("en", {
+        sensitivity: "base",
+        numeric: true,
+    });
+    filtered.sort((first, second) => {
+        const by_name =
+            collator.compare(
+                first.employee?.l_name?.trim() || first.name,
+                second.employee?.l_name?.trim() || second.name,
+            ) ||
+            collator.compare(first.name, second.name) ||
+            collator.compare(first.employee_number, second.employee_number) ||
+            first.id.localeCompare(second.id);
+        return name_sort === "asc" ? by_name : -by_name;
+    });
     const employee_matches = (row: PersonnelRecord) =>
         row.id === highlight?.id ||
         row.employee_number.trim().toUpperCase() === highlight?.id;
@@ -57,7 +73,7 @@ export default function PersonnelPage() {
             : undefined;
     const { visible_rows, footer } = useTablePagination(
         filtered,
-        JSON.stringify([term, department, position]),
+        JSON.stringify([term, department, position, name_sort]),
         undefined,
         target_row_index,
     );
@@ -66,9 +82,42 @@ export default function PersonnelPage() {
         {
             id: "name",
             header: "Name / employee ID",
+            header_content: (
+                <button
+                    type="button"
+                    aria-label={`Sort by last name (${name_sort === "asc" ? "A to Z" : "Z to A"})`}
+                    title={`Sort by last name: ${name_sort === "asc" ? "Z to A" : "A to Z"}`}
+                    className="inline-flex items-center gap-1.5 rounded text-left font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+                    onClick={() =>
+                        set_name_sort((current) =>
+                            current === "asc" ? "desc" : "asc",
+                        )
+                    }
+                >
+                    Name / employee ID
+                    <span
+                        className="inline-flex items-center gap-0.5 text-xs font-medium"
+                        aria-hidden="true"
+                    >
+                        {name_sort === "asc" ? "A–Z" : "Z–A"}
+                        {name_sort === "asc" ? (
+                            <ChevronDown size={14} />
+                        ) : (
+                            <ChevronUp size={14} />
+                        )}
+                    </span>
+                </button>
+            ),
             render: (row) => (
                 <>
-                    <p className="font-semibold">{row.name}</p>
+                    <p className="font-semibold">
+                        {row.name}
+                        {row.id === directory.employee_id && (
+                            <span className="ml-1 text-xs font-medium text-slate-600">
+                                (You)
+                            </span>
+                        )}
+                    </p>
                     <p className="text-xs font-medium text-slate-600">
                         {row.employee_number}
                     </p>
