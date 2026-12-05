@@ -378,7 +378,7 @@ it("shows today beside Overview and summarizes the mechanic’s workspace", asyn
 });
 
 it.each([
-    [["Dashboard", "Availability", "User Accounts"], true],
+    [["Dashboard", "Availability", "Personnel", "User Accounts"], true],
     [["Dashboard", "Personnel"], false],
     [["Dashboard", "Availability"], false],
     [["Dashboard"], false],
@@ -456,7 +456,14 @@ function availability_test_record(
     };
 }
 
-it.each(["First Officer", "Accountable Manager", "Inventory Officer"])(
+it.each([
+    "First Officer",
+    "Accountable Manager",
+    "Inventory Officer",
+    "Chief Aircraft Mechanic",
+    "Quality Manager",
+    "Other staff",
+])(
     "shows today's saved personal availability in Overview for %s",
     async (position) => {
         state.position = position;
@@ -492,7 +499,12 @@ it.each(["First Officer", "Accountable Manager", "Inventory Officer"])(
 
 it("shows staff availability counts for today in the administrator Overview", async () => {
     state.position = "President / CEO";
-    state.features = ["Dashboard", "Availability", "User Accounts"];
+    state.features = [
+        "Dashboard",
+        "Availability",
+        "Personnel",
+        "User Accounts",
+    ];
     const today = availability_test_date();
     const list = vi.spyOn(availability_service, "list").mockResolvedValue({
         items: [
@@ -540,6 +552,30 @@ it("does not request availability for an account without either read permission"
             screen.queryByRole("link", { name: /^Personnel availability/ }),
         ).not.toBeInTheDocument();
         expect(list).not.toHaveBeenCalled();
+    } finally {
+        list.mockRestore();
+    }
+});
+
+it("does not turn User Accounts permission into staff availability management", async () => {
+    state.position = "President / CEO";
+    state.features = ["Dashboard", "Availability", "User Accounts"];
+    const list = vi
+        .spyOn(availability_service, "list")
+        .mockResolvedValue({ items: [], total: 0, page: 1, limit: 200 });
+    try {
+        show();
+        expect(
+            await screen.findByRole("link", {
+                name: /My availability.*Not recorded/i,
+            }),
+        ).toHaveAttribute("href", "/personnel/availability");
+        expect(
+            screen.queryByRole("link", { name: /^Personnel availability/ }),
+        ).not.toBeInTheDocument();
+        expect(list).toHaveBeenCalledWith(
+            expect.objectContaining({ emp_UUID: "e" }),
+        );
     } finally {
         list.mockRestore();
     }

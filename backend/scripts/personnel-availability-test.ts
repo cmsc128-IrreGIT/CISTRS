@@ -1,3 +1,4 @@
+import { canManageStaffAvailability } from "../src/config/permissions.js";
 // PER-02 integration test. Run from backend: npx tsx scripts/personnel-availability-test.ts
 // Creates a uniquely named local test database, seeds it, starts an isolated API,
 // and drops only that test database after the API has stopped.
@@ -50,6 +51,18 @@ async function stopServer(server: ChildProcess) {
 }
 
 async function main() {
+    assert.equal(
+        canManageStaffAvailability(["Availability", "User Accounts"]),
+        false,
+    );
+    assert.equal(
+        canManageStaffAvailability([
+            "Availability",
+            "Personnel",
+            "User Accounts",
+        ]),
+        true,
+    );
     const source = new URL(process.env.DATABASE_URL ?? "");
     const password = process.env.SEED_DEFAULT_PASSWORD;
     assert.ok(password, "SEED_DEFAULT_PASSWORD must be set in backend/.env");
@@ -146,15 +159,15 @@ async function main() {
             return result as T;
         }
         async function login(username: string) {
-            return (
-                await call<{ token: string }>(
-                    "POST",
-                    "/auth/login",
-                    200,
-                    undefined,
-                    { username, password },
-                )
-            ).token;
+            const result = await call<{ token: string; user: Me }>(
+                "POST",
+                "/auth/login",
+                200,
+                undefined,
+                { username, password },
+            );
+            assert.ok(result.user.features.includes("Availability"));
+            return result.token;
         }
         const admin = await login("adrian.reyes");
         const manager = await login("marissa.santos");
@@ -177,11 +190,11 @@ async function main() {
         }
         assert.ok(
             qualityMe.features.includes("Personnel") &&
-                !qualityMe.features.includes("Availability"),
+                qualityMe.features.includes("Availability"),
         );
         assert.ok(
             !inventoryMe.features.includes("Personnel") &&
-                !inventoryMe.features.includes("Availability"),
+                inventoryMe.features.includes("Availability"),
         );
         const base = "/personnel/availability";
         const date = "2026-12-15";
@@ -193,13 +206,10 @@ async function main() {
         };
         const query = `?from=${date}&to=${date}`;
         await call("GET", base, 401);
-        await call("GET", base, 403, inventory);
+        await call("GET", base, 200, inventory);
         await call("POST", base, 401, undefined, fields);
         await call("POST", base, 403, inventory, fields);
-        await call("POST", base, 403, quality, {
-            ...fields,
-            emp_UUID: qualityMe.emp_UUID,
-        });
+        await call("POST", base, 403, quality, fields);
         for (const token of [admin, manager, pilot, quality]) {
             assert.deepEqual(
                 await call<Availability[]>("GET", base + query, 200, token),
@@ -230,14 +240,17 @@ async function main() {
         const path = `${base}/${own.availability_UUID}`;
         await call("POST", base, 409, pilot, fields);
         await call("GET", path, 401);
-        await call("GET", path, 403, inventory);
+        assert.equal(
+            (await call<Availability>("GET", path, 200, inventory)).notes,
+            null,
+        );
         assert.equal(
             (await call<Availability>("GET", path, 200, manager)).notes,
             null,
         );
         assert.equal(
             (await call<Availability>("GET", path, 200, quality)).notes,
-            fields.notes,
+            null,
         );
         assert.equal(
             (await call<Availability>("GET", path, 200, admin)).notes,
@@ -393,6 +406,49 @@ async function main() {
         } finally {
             await testDb.end();
         }
+        // Newly entitled roles use their own records on a separate date so the
+        // existing pagination and audit expectations remain unchanged.
+        const mechanic = await login("ramon.villanueva");
+        const captain = await login("nicole.bautista");
+        for (const token of [inventory, quality, mechanic, captain]) {
+            const actor = await call<Me>("GET", "/auth/me", 200, token);
+            assert.ok(actor.features.includes("Availability"));
+            const ownRoster = await call<{ emp_UUID: string }[]>(
+                "GET",
+                "/personnel/recordable-staff",
+                200,
+                token,
+            );
+            assert.deepEqual(
+                ownRoster.map((row) => row.emp_UUID),
+                [actor.emp_UUID],
+            );
+            const created = await call<Availability>("POST", base, 201, token, {
+                ...fields,
+                emp_UUID: actor.emp_UUID,
+                date: "2026-12-20",
+                notes: "Owner-only note",
+            });
+            const ownPath = `${base}/${created.availability_UUID}`;
+            assert.equal(
+                (
+                    await call<Availability>("PATCH", ownPath, 200, token, {
+                        status: "Unavailable",
+                    })
+                ).status,
+                "Unavailable",
+            );
+            await call("POST", base, 403, token, fields);
+            await call("DELETE", ownPath, 403, token);
+            assert.equal(
+                (await call<Availability>("GET", ownPath, 200, pilot)).notes,
+                null,
+            );
+            await call("DELETE", ownPath, 200, admin);
+        }
+        console.log(
+            "PASS personal availability for inventory, maintenance, quality and captain",
+        );
         console.log("\nAll PER-02 integration checks passed.");
     } finally {
         try {

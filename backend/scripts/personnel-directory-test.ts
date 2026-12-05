@@ -284,9 +284,223 @@ async function main() {
         const all = await call<Staff[]>("GET", roster, 200, admin);
         assert.ok(all.length > 1);
         assert.ok(all.some((row) => row.emp_UUID === pilotMe.emp_UUID));
+        // All active staff can record; the server ignores caller-supplied roster IDs.
         for (const token of [quality, inventory, mechanic]) {
-            await call("GET", roster, 403, token);
+            const actor = await call<Me>("GET", "/auth/me", 200, token);
+            assert.ok(actor.features.includes("Availability"));
+            const ownRoster = await call<Staff[]>(
+                "GET",
+                `${roster}?emp_UUID=${pilotMe.emp_UUID}`,
+                200,
+                token,
+            );
+            assert.deepEqual(
+                ownRoster.map((row) => row.emp_UUID),
+                [actor.emp_UUID],
+            );
+            await call("GET", "/personnel/availability", 200, token);
         }
+        // Read-only views are independent of the administrative Personnel router.
+        const view = "/personnel/record-view";
+        const own = await call<{
+            emp_UUID: string;
+            date_of_birth?: string;
+            training_records: unknown[];
+            medical_records: unknown[];
+        }>("GET", `${view}/${pilotMe.emp_UUID}`, 200, pilot);
+        assert.equal(own.emp_UUID, pilotMe.emp_UUID);
+        assert.ok(own.date_of_birth);
+        assert.ok(
+            Array.isArray(own.training_records) &&
+                Array.isArray(own.medical_records),
+        );
+        await call("GET", `${view}/${pilotMe.emp_UUID}`, 401);
+        const basic = await call<Record<string, unknown>>(
+            "GET",
+            `${view}/${managerMe.emp_UUID}`,
+            200,
+            pilot,
+        );
+        assert.equal(basic.emp_UUID, managerMe.emp_UUID);
+        const allowedBasic = new Set([
+            "emp_UUID",
+            "emp_number",
+            "f_name",
+            "m_name",
+            "l_name",
+            "suffix",
+            "position",
+            "personnel_category",
+            "department",
+            "base",
+        ]);
+        assert.ok(
+            Object.keys(basic).every((key) => allowedBasic.has(key)),
+            "Basic view returned private fields",
+        );
+        const professional = await call<Record<string, unknown>>(
+            "GET",
+            `${view}/${pilotMe.emp_UUID}`,
+            200,
+            quality,
+        );
+        assert.ok(
+            Array.isArray(professional.licenses) &&
+                Array.isArray(professional.training_records),
+        );
+        for (const field of [
+            "date_of_birth",
+            "sex",
+            "blood_type",
+            "contacts",
+            "photo",
+            "medical_records",
+            "documents",
+            "remarks",
+        ]) {
+            assert.ok(
+                !(field in professional),
+                `Professional view leaked ${field}`,
+            );
+        }
+        for (const [token, actor] of [
+            [manager, managerMe],
+            [quality, qualityMe],
+        ] as const) {
+            const record = await call<{ emp_UUID: string }>(
+                "GET",
+                `${view}/${actor.emp_UUID}`,
+                200,
+                token,
+            );
+            assert.equal(record.emp_UUID, actor.emp_UUID);
+        }
+        const inventoryMe = await call<Me>("GET", "/auth/me", 200, inventory);
+        const mechanicMe = await call<Me>("GET", "/auth/me", 200, mechanic);
+        await call("GET", `${view}/${inventoryMe.emp_UUID}`, 200, inventory);
+        await call("GET", `${view}/${mechanicMe.emp_UUID}`, 200, mechanic);
+        await call("GET", `${view}/${pilotMe.emp_UUID}`, 200, admin);
+        await call("GET", `${view}/${pilotMe.emp_UUID}/documents`, 401);
+        await call("GET", `${view}/${pilotMe.emp_UUID}/documents`, 200, pilot);
+        await call(
+            "GET",
+            `${view}/${pilotMe.emp_UUID}/documents`,
+            403,
+            quality,
+        );
+        await call(
+            "GET",
+            `${view}/${managerMe.emp_UUID}/documents`,
+            403,
+            pilot,
+        );
+        await call("PATCH", `${view}/${pilotMe.emp_UUID}`, 404, pilot, {
+            department: "Unauthorized",
+        });
+        const otherDoc = await call<{ document_UUID: string }>(
+            "POST",
+            "/personnel/documents",
+            201,
+            admin,
+            {
+                emp_UUID: managerMe.emp_UUID,
+                kind: "Company ID",
+                name: "Directory isolation test",
+                date_issued: "2026-12-01",
+            },
+        );
+        const documents = await call<{ emp_UUID: string }[]>(
+            "GET",
+            `${view}/${pilotMe.emp_UUID}/documents?emp_UUID=${managerMe.emp_UUID}`,
+            200,
+            pilot,
+        );
+        assert.ok(documents.every((doc) => doc.emp_UUID === pilotMe.emp_UUID));
+        await call(
+            "GET",
+            `${view}/${pilotMe.emp_UUID}/documents/${otherDoc.document_UUID}/file`,
+            403,
+            pilot,
+        );
+        await call(
+            "GET",
+            `${view}/${managerMe.emp_UUID}/documents/${otherDoc.document_UUID}/file`,
+            403,
+            quality,
+        );
+        await call(
+            "GET",
+            `${view}/${managerMe.emp_UUID}/documents/${otherDoc.document_UUID}/file`,
+            404,
+            manager,
+        );
+        // Exercise the real uploaded-file route; clean up its physical file even on failure.
+        const form = new FormData();
+        form.set("emp_UUID", pilotMe.emp_UUID);
+        form.set("kind", "Company ID");
+        form.set("name", "Owned file test");
+        form.set("date_issued", "2026-12-01");
+        form.set(
+            "file",
+            new Blob(["private test file"], { type: "text/plain" }),
+            "owned.txt",
+        );
+        const upload = await fetch(`${api}/personnel/documents/upload`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${admin}` },
+            body: form,
+        });
+        assert.equal(upload.status, 201, "Could not upload test document");
+        const uploaded = (await upload.json()) as { document_UUID: string };
+        try {
+            const list = await call<
+                { emp_UUID: string; document_UUID: string }[]
+            >(
+                "GET",
+                `${view}/${pilotMe.emp_UUID}/documents?emp_UUID=${managerMe.emp_UUID}`,
+                200,
+                pilot,
+            );
+            assert.ok(
+                list.some(
+                    (doc) => doc.document_UUID === uploaded.document_UUID,
+                ),
+            );
+            assert.ok(list.every((doc) => doc.emp_UUID === pilotMe.emp_UUID));
+            await call(
+                "GET",
+                `${view}/${pilotMe.emp_UUID}/documents/${uploaded.document_UUID}/file`,
+                401,
+            );
+            const file = await fetch(
+                `${api}${view}/${pilotMe.emp_UUID}/documents/${uploaded.document_UUID}/file`,
+                { headers: { Authorization: `Bearer ${pilot}` } },
+            );
+            assert.equal(file.status, 200);
+            assert.equal(await file.text(), "private test file");
+            await call(
+                "GET",
+                `${view}/${pilotMe.emp_UUID}/documents/${uploaded.document_UUID}/file`,
+                403,
+                quality,
+            );
+            await call(
+                "GET",
+                `${view}/${managerMe.emp_UUID}/documents/${uploaded.document_UUID}/file`,
+                403,
+                manager,
+            );
+        } finally {
+            await call(
+                "DELETE",
+                `/personnel/documents/${uploaded.document_UUID}`,
+                200,
+                admin,
+            );
+        }
+        console.log(
+            "PASS owned and professional record views, document scope and file access",
+        );
         console.log("\nAll PER-03 integration checks passed.");
     } finally {
         try {
