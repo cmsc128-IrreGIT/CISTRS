@@ -2,7 +2,10 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
-import { FEATURE } from "../../config/permissions.js";
+import {
+    FEATURE,
+    canManageStaffAvailability,
+} from "../../config/permissions.js";
 import type { AuthUser } from "../../middleware/auth.js";
 import { dateField, toDbDate, uuidField } from "../common/fields.js";
 
@@ -52,15 +55,11 @@ export const updateAvailabilitySchema = z
 
 export type UpdateAvailabilityInput = z.infer<typeof updateAvailabilitySchema>;
 
-// Management requires an explicit administrative feature in addition to Availability.
-// An administrator-style dashboard or position name alone is not authorization.
+// Staff-wide management requires Personnel and User Accounts in addition to the baseline Availability feature.
 type AvailabilityActor = Pick<AuthUser, "emp_UUID" | "features">;
 
 function canManageAvailability(actor: AvailabilityActor) {
-    return (
-        actor.features.includes(FEATURE.Availability) &&
-        actor.features.includes(FEATURE.UserAccounts)
-    );
+    return canManageStaffAvailability(actor.features);
 }
 
 function assertCanReadAvailability(actor: AvailabilityActor) {
@@ -108,12 +107,10 @@ function toAvailabilityResponse(
 ) {
     return {
         ...record,
-        // Keep existing Personnel access to notes. Availability-only users see
-        // colleagues' statuses, but not their private notes.
+        // All active staff can see statuses; only the owner and authorized
+        // personnel administrators can read private availability notes.
         notes:
-            actor.emp_UUID === record.emp_UUID ||
-            actor.features.includes(FEATURE.Personnel) ||
-            canManageAvailability(actor)
+            actor.emp_UUID === record.emp_UUID || canManageAvailability(actor)
                 ? record.notes
                 : null,
         date: record.date.toISOString().slice(0, 10),

@@ -1,3 +1,4 @@
+import { FEATURE } from "../config/permissions.js";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt, { type SignOptions } from "jsonwebtoken";
@@ -75,7 +76,8 @@ export function verifyToken(token: string): TokenPayload {
     return { sub: payload.sub, jti: payload.jti, exp: payload.exp };
 }
 
-// Roles and features the account holds, with duplicates removed.
+// Effective access: personal Availability is a baseline for every active employee.
+// Login and requireAuth both call this helper after checking account, employee and position status.
 export function collectAccess(
     features: {
         feature: {
@@ -84,7 +86,12 @@ export function collectAccess(
     }[],
 ) {
     return {
-        features: [...new Set(features.map((f) => f.feature.feature_name))],
+        features: [
+            ...new Set([
+                ...features.map((f) => f.feature.feature_name),
+                FEATURE.Availability,
+            ]),
+        ],
     };
 }
 
@@ -131,14 +138,6 @@ export async function login(username: string, password: string) {
     }
 
     const access = collectAccess(position.features);
-
-    // The position must have at least one active system feature.
-    if (access.features.length === 0) {
-        throw new HttpError(
-            403,
-            "No system features are assigned to your position. Contact an administrator.",
-        );
-    }
 
     await prisma.userAccount.update({
         where: { account_UUID: account.account_UUID },

@@ -19,6 +19,7 @@ import { lookupsRouter } from "./routes/lookups.js";
 import { maintenanceRouter } from "./routes/maintenance.js";
 import { personnelRouter, profilePhotoFileRouter } from "./routes/personnel.js";
 import { personnelAvailabilityRouter } from "./routes/personnel_availability.js";
+import { personnelRecordViewRouter } from "./routes/personnel_record_view.js";
 import {
     recordableStaffRouter,
     staffDirectoryRouter,
@@ -73,6 +74,8 @@ app.use(
 // All authenticated employees can browse basic work information.
 // Private employee records remain protected by the separate Personnel router.
 app.use("/api/personnel/directory", staffDirectoryRouter);
+// Read-only record views enforce ownership and professional access independently.
+app.use("/api/personnel/record-view", personnelRecordViewRouter);
 // Operational selectors use a narrower response and their own module permissions.
 app.use(
     "/api/personnel/staff-lookup",
