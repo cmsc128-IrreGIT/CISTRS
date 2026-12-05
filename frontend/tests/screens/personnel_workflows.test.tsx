@@ -1326,3 +1326,122 @@ it.each([
         ).not.toBeInTheDocument();
     },
 );
+
+it.each(["Administrator", "First Officer"])(
+    "marks only the signed-in employee in the Directory for %s",
+    async (role) => {
+        const admin = role === "Administrator";
+        mount(
+            "/personnel",
+            "directory-own-label",
+            role,
+            admin
+                ? ["Personnel", "User Accounts", "Availability"]
+                : ["Availability"],
+            admin ? "tech-1" : "pilot-1",
+        );
+        const table = within(
+            await screen.findByRole("table", { name: "Personnel directory" }),
+        );
+        const own = table.getByRole("row", {
+            name: admin ? /Demo Technician/ : /Demo Pilot/,
+        });
+        const colleague = table.getByRole("row", {
+            name: admin ? /Demo Pilot/ : /Demo Technician/,
+        });
+        expect(within(own).getByText("(You)")).toBeInTheDocument();
+        expect(within(colleague).queryByText("(You)")).not.toBeInTheDocument();
+        expect(table.getAllByText("(You)")).toHaveLength(1);
+    },
+);
+
+it.each(["Administrator", "First Officer"])(
+    "sorts Directory by surname and retains filtered order for %s",
+    async (role) => {
+        const personnel =
+            await import("../../src/features/personnel/services/personnel_service");
+        const { normalize_personnel } =
+            await import("../../src/features/personnel/utils/personnel_records");
+        const records = [
+            normalize_personnel({
+                emp_UUID: "pilot-1",
+                emp_number: "SA-0001",
+                f_name: "Aaron",
+                l_name: "Santos",
+                department: "Operations",
+                position: "Captain",
+            }),
+            normalize_personnel({
+                emp_UUID: "tech-1",
+                emp_number: "SA-0002",
+                f_name: "Zoe",
+                l_name: "De la Cruz",
+                department: "Maintenance",
+                position: "Technician",
+            }),
+            normalize_personnel({
+                emp_UUID: "staff-3",
+                emp_number: "SA-0003",
+                f_name: "Bea",
+                l_name: "Bautista",
+                department: "Operations",
+                position: "Staff",
+            }),
+        ];
+        const admin = role === "Administrator";
+        const list = admin
+            ? vi.spyOn(personnel, "list_personnel").mockResolvedValue(records)
+            : vi
+                  .spyOn(personnel, "list_staff_directory")
+                  .mockResolvedValue(records);
+        try {
+            mount(
+                "/personnel",
+                "directory-sort",
+                role,
+                admin
+                    ? ["Personnel", "User Accounts", "Availability"]
+                    : ["Availability"],
+                "pilot-1",
+            );
+            const user = userEvent.setup();
+            const table = within(
+                await screen.findByRole("table", {
+                    name: "Personnel directory",
+                }),
+            );
+            const names = () =>
+                table
+                    .getAllByRole("link", { name: /^View / })
+                    .map((link) => link.getAttribute("aria-label"));
+            expect(names()).toEqual([
+                "View Bea Bautista",
+                "View Zoe De la Cruz",
+                "View Aaron Santos",
+            ]);
+            await user.click(
+                table.getByRole("button", {
+                    name: "Sort by last name (A to Z)",
+                }),
+            );
+            expect(names()).toEqual([
+                "View Aaron Santos",
+                "View Zoe De la Cruz",
+                "View Bea Bautista",
+            ]);
+            await user.selectOptions(
+                screen.getByLabelText("Department"),
+                "Operations",
+            );
+            expect(names()).toEqual(["View Aaron Santos", "View Bea Bautista"]);
+            await user.click(
+                table.getByRole("button", {
+                    name: "Sort by last name (Z to A)",
+                }),
+            );
+            expect(names()).toEqual(["View Bea Bautista", "View Aaron Santos"]);
+        } finally {
+            list.mockRestore();
+        }
+    },
+);
