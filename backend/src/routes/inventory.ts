@@ -49,6 +49,8 @@ import {
 } from "../services/inventory/parts.service.js";
 import {
     getStock,
+    receiveStock,
+    receiveStockSchema,
     setStock,
     setStockSchema,
 } from "../services/inventory/stock.service.js";
@@ -264,6 +266,27 @@ inventoryRouter.get("/parts/:part_UUID/stock", async (req, res) => {
     const part_UUID = parseUuid(req.params.part_UUID, "part ID");
     res.json(await getStock(part_UUID));
 });
+
+// POST /api/inventory/parts/:part_UUID/stock/:location_UUID/receive
+// Adds stock and records its receipt date, supplier and delivery reference.
+inventoryRouter.post(
+    "/parts/:part_UUID/stock/:location_UUID/receive",
+    async (req, res) => {
+        const part_UUID = parseUuid(req.params.part_UUID, "part ID");
+        const location_UUID = parseUuid(
+            req.params.location_UUID,
+            "location ID",
+        );
+        const input = parseOrThrow(receiveStockSchema, req.body);
+        const stock = await receiveStock(
+            part_UUID,
+            location_UUID,
+            input,
+            req.user!.emp_UUID,
+        );
+        res.status(201).json(stock);
+    },
+);
 
 // PUT /api/inventory/parts/:part_UUID/stock/:location_UUID
 // body: { quantity (whole number, 0 or more), remarks?, reference? }

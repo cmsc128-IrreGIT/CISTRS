@@ -67,10 +67,14 @@ model InventoryTransaction {
   created_at       DateTime        @default(now()) @db.Timestamptz(6)
   remarks          String?
   reference        String?
+  received_at      DateTime?       @db.Date
+  supplier_UUID    String?         @db.Uuid
+  supplier_name    String?
   previous_values  Json?           @db.JsonB
   updated_values   Json?           @db.JsonB
   status           InventoryStatus @relation(fields: [status_UUID], references: [status_UUID])
   updater          Employee        @relation("TransactionUpdatedBy", fields: [updated_by], references: [emp_UUID])
+  supplier         Supplier?       @relation(fields: [supplier_UUID], references: [organization_UUID], onDelete: SetNull)
 
   @@index([status_UUID])
   @@index([updated_by])
@@ -91,9 +95,10 @@ model Organization {
 }
 
 model Supplier {
-  organization_UUID String         @id @db.Uuid
-  parts             PartSupplier[]
-  organization      Organization   @relation(fields: [organization_UUID], references: [organization_UUID], onDelete: Cascade)
+  organization_UUID       String                  @id @db.Uuid
+  inventory_transactions InventoryTransaction[]
+  parts                   PartSupplier[]
+  organization            Organization            @relation(fields: [organization_UUID], references: [organization_UUID], onDelete: Cascade)
 
   @@map("supplier")
 }

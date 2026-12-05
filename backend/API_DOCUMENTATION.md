@@ -650,6 +650,7 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 | `PATCH /api/inventory/parts/:part_UUID`                    | Update part details                                                                                              | 200     |
 | `GET /api/inventory/parts/:part_UUID/stock`                | Stock view (total and per location)                                                                              | 200     |
 | `PUT /api/inventory/parts/:part_UUID/stock/:location_UUID` | Set quantity at a location                                                                                       | 200     |
+| `POST /api/inventory/parts/:part_UUID/stock/:location_UUID/receive` | Receive stock at a location                                                                                | 201     |
 
 **Create body:**
 
@@ -719,6 +720,14 @@ When sending a photo as `multipart/form-data`, send each relationship array as J
 - `reference` is optional, trimmed, and max 120 characters. It is saved with the resulting `ADJUSTMENT` history record and returned in that record; blank values are stored as `null`.
 - A change is recorded as an `ADJUSTMENT` history entry. If the quantity is unchanged, nothing is recorded.
 - `409 Stock was changed by someone else. Please retry.` if another request changed that row at the same moment. Refetch and retry.
+
+**Receive stock body:** `{ "quantity": 5, "received_at": "2026-12-05", "supplier_UUID": "…", "reference": "DELIVERY-42", "remarks": "optional" }`
+
+- `quantity` is the positive whole number of units received; the backend adds it to the current location quantity.
+- `received_at` is required and must be a real `YYYY-MM-DD` date.
+- `supplier_UUID` is optional and, when provided, must identify an existing supplier from `GET /api/lookups`.
+- `reference` is the optional delivery reference (trimmed, max 120 characters); `remarks` is optional (max 500).
+- A successful request returns `201` with the updated stock view, creates a `RECEIPT` stock-history record, and atomically updates the location balance. The history response includes the received date, supplier UUID/name snapshot, and delivery reference.
 
 ### Aircraft and parts
 
@@ -811,6 +820,10 @@ Record:
     "created_at": "2026-11-10T08:00:00.000Z",
     "remarks": "Installed on left engine",
     "reference": "WORK-ORDER-42",
+    "received_at": null,
+    "movement_date": null,
+    "supplier_UUID": null,
+    "supplier_name": null,
     "previous_values": { "current_quantity": 5 },
     "updated_values": { "current_quantity": 3 },
     "aircraft": { "aircraft_UUID": "…", "registration": "RP-C1234" },
@@ -838,6 +851,7 @@ Record:
 ```
 
 `quantity_change` is signed (negative for issues). `reference` is `null` when no reference was supplied. `previous_values` and `updated_values` capture the location quantity before and after the movement; older transactions may have `null` snapshots. `aircraft` is `null` unless the entry came from an assign / return. `remarks` is already cleaned of the internal aircraft tag.
+`received_at` and `movement_date` contain the date for `RECEIPT` records and are otherwise `null`. `supplier_UUID` and `supplier_name` identify the selected supplier; the name is retained as a snapshot even if the supplier record is later removed.
 
 ### Inventory record change history
 

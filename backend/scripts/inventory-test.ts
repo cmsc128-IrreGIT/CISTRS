@@ -1137,6 +1137,90 @@ async function main() {
         ).status,
         200,
     );
+    const beforeReceipt = await call("GET", url, token);
+    const previousTotal = beforeReceipt.json.total_quantity as number;
+    const received = await call("POST", `${locUrl}/receive`, token, {
+        quantity: 2,
+        received_at: "2026-12-05",
+        supplier_UUID: supplier?.organization_UUID ?? null,
+        reference: "DELIVERY-INV-04",
+    });
+    check("receive stock returns 201", received.status, 201);
+    check(
+        "receipt increases available total",
+        received.json.total_quantity,
+        previousTotal + 2,
+    );
+    const updatedList = await call("GET", `${P}?search=${tag}`, token);
+    check(
+        "receipt quantity appears in Parts and Supplies list",
+        updatedList.json.find((part: Json) => part.part_UUID === id)
+            ?.total_quantity,
+        previousTotal + 2,
+    );
+    const receiptHistory = await call(
+        "GET",
+        `${P}/${id}/history?transaction_type=RECEIPT`,
+        token,
+    );
+    const receiptRecord = (receiptHistory.json as Json[]).find(
+        (record) => record.reference === "DELIVERY-INV-04",
+    );
+    check(
+        "receipt creates a RECEIPT ledger record",
+        receiptRecord?.transaction_type,
+        "RECEIPT",
+    );
+    check("receipt quantity is stored", receiptRecord?.quantity_change, 2);
+    check(
+        "received date appears in history",
+        receiptRecord?.movement_date,
+        "2026-12-05",
+    );
+    check(
+        "supplier UUID appears in history",
+        receiptRecord?.supplier_UUID,
+        supplier?.organization_UUID ?? null,
+    );
+    check(
+        "delivery reference appears in history",
+        receiptRecord?.reference,
+        "DELIVERY-INV-04",
+    );
+    if (supplier) {
+        check(
+            "supplier name snapshot appears in history",
+            typeof receiptRecord?.supplier_name,
+            "string",
+        );
+    }
+    check(
+        "invalid received date -> 400",
+        (
+            await call("POST", `${locUrl}/receive`, token, {
+                quantity: 1,
+                received_at: "2026-02-30",
+            })
+        ).status,
+        400,
+    );
+    check(
+        "unknown receipt supplier -> 404",
+        (
+            await call("POST", `${locUrl}/receive`, token, {
+                quantity: 1,
+                received_at: "2026-12-05",
+                supplier_UUID: MISSING_PART,
+            })
+        ).status,
+        404,
+    );
+    const afterRejectedReceipt = await call("GET", url, token);
+    check(
+        "rejected receipt leaves stock unchanged",
+        afterRejectedReceipt.json.total_quantity,
+        previousTotal + 2,
+    );
 }
 
 main()
