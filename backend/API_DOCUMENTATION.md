@@ -735,11 +735,12 @@ When sending a photo as `multipart/form-data`, send each relationship array as J
 | --- | --- |
 | `POST /api/inventory/requests` | Create a persistent restock request |
 | `GET /api/inventory/requests?status=&limit=&offset=` | List requests; requesters see their own, reviewers see all |
+| `GET /api/inventory/requests/:request_UUID` | Retrieve complete details for an owned request or any request as a reviewer |
 | `POST /api/inventory/requests/:request_UUID/decision` | Approve or reject a pending request |
 
 Create body: `{ "part_UUID": "…", "location_UUID": "…", "quantity": 5, "needed_by": "2026-12-10", "reason": "Restock for scheduled maintenance" }`. A location is required at request creation so an approval has an explicit stock destination. Quantity must be a positive whole number; the part and location must exist, the part must be active, and `needed_by` must be a real `YYYY-MM-DD` date.
 
-Requests are created with status `PENDING` and the authenticated employee as requester. Only an administrator, CEO/president, accountable manager, or Inventory Officer can decide a request. Decision body is `{ "status": "APPROVED" }` or `{ "status": "REJECTED", "review_note": "Reason for rejection" }`; a rejection note is required. The decision response contains the updated request and, for approval, the updated stock view.
+`POST /requests` submits and saves the request; clients should call it only after the user explicitly confirms submission, not when adding a local preview. A successful response is `201` and includes the generated `request_UUID` and `PENDING` status, distinguishing a persisted request from an unsaved preview. Requesters can list and retrieve only their own requests; authorized reviewers can retrieve submitted requests and see complete request details. Only an administrator, CEO/president, accountable manager, or Inventory Officer can decide a request. Decision body is `{ "status": "APPROVED" }` or `{ "status": "REJECTED", "review_note": "Reason for rejection" }`; a rejection note is required. The decision response contains the updated request and, for approval, the updated stock view.
 
 Approval atomically changes the status to `APPROVED`, records the reviewer and timestamp, increments the selected location by the requested quantity, and creates a `RECEIPT` stock-history transaction referenced as `RESTOCK-<request_UUID>`. Rejection changes status to `REJECTED` and records its note without changing stock. A second decision on an already processed request returns `409`, and failed approvals roll back both the status change and stock transaction.
 

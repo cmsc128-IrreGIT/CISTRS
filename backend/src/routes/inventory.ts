@@ -60,6 +60,7 @@ import {
     createRestockRequestSchema,
     decideRestockRequest,
     decideRestockRequestSchema,
+    getRestockRequest,
     listRestockRequests,
     restockRequestListSchema,
 } from "../services/inventory/restock-requests.service.js";
@@ -185,6 +186,23 @@ inventoryRouter.get("/requests", async (req, res) => {
         can_review,
     );
     res.set("X-Total-Count", String(result.total)).json(result);
+});
+
+inventoryRouter.get("/requests/:request_UUID", async (req, res) => {
+    const request_UUID = parseUuid(
+        req.params.request_UUID,
+        "restock request ID",
+    );
+    const can_review = canReviewRestockRequests(
+        req.user!.position.position_name,
+    );
+    res.json(
+        await getRestockRequest(
+            request_UUID,
+            req.user!.emp_UUID,
+            can_review,
+        ),
+    );
 });
 
 inventoryRouter.post(

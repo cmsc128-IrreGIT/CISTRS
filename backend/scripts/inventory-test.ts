@@ -1,6 +1,6 @@
 // Inventory API check for BE-02 (create), BE-03 (retrieve), BE-04 (update),
 // BE-05 (aircraft), BE-06 (quantity/availability), BE-07 (history),
-// and INV-06 (restock request approvals).
+// INV-06 (restock request approvals), and INV-07 (request persistence).
 // Run the API first (npm run dev), then:  npm run test:inventory
 //
 // It calls the API directly and cleans up every record it creates
@@ -1323,6 +1323,41 @@ async function main() {
             (request: Json) => request.request_UUID === request_UUID,
         ),
         true,
+    );
+    console.log("INV-07: persistent request details");
+    const requestDetails = await call(
+        "GET",
+        `/api/inventory/requests/${request_UUID}`,
+        token,
+    );
+    check("request details return 200", requestDetails.status, 200);
+    check(
+        "request details include saved identifier and status",
+        [requestDetails.json.request_UUID, requestDetails.json.status],
+        [request_UUID, "PENDING"],
+    );
+    check(
+        "request details include item and destination",
+        [
+            requestDetails.json.part.part_UUID,
+            requestDetails.json.location.location_UUID,
+        ],
+        [id, SEED_LOCATION],
+    );
+    check(
+        "request details include complete submission data",
+        [
+            requestDetails.json.quantity,
+            requestDetails.json.needed_by,
+            requestDetails.json.reason,
+            requestDetails.json.requester,
+        ],
+        [
+            requestBody.quantity,
+            requestBody.needed_by,
+            requestBody.reason,
+            restockRequest.json.requester,
+        ],
     );
     check(
         "user without Inventory feature cannot approve",

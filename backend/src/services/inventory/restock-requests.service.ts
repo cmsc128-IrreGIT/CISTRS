@@ -196,6 +196,24 @@ export async function listRestockRequests(
     };
 }
 
+export async function getRestockRequest(
+    request_UUID: string,
+    requester_emp_UUID: string,
+    can_review: boolean,
+) {
+    const request = await prisma.inventoryRestockRequest.findUnique({
+        where: { request_UUID },
+        include: restockRequestInclude,
+    });
+    if (
+        !request ||
+        (!can_review && request.requester_emp_UUID !== requester_emp_UUID)
+    ) {
+        throw new HttpError(404, "Restock request not found");
+    }
+    return serializeRestockRequest(request);
+}
+
 export async function decideRestockRequest(
     request_UUID: string,
     reviewer_emp_UUID: string,
