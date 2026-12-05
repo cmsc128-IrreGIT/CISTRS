@@ -595,6 +595,9 @@ How it works: quantity lives per **part + location**. Every change is written to
     "unit_of_measure": "pcs",
     "min_stock_level": 5,
     "description": null,
+    "category": "Filters",
+    "expiry_date": "2028-06-30",
+    "serial_number": "SN-001",
     "total_quantity": 12,
     "is_low_stock": false,
     "availability": "In Stock",
@@ -609,11 +612,13 @@ How it works: quantity lives per **part + location**. Every change is written to
         }
     ],
     "suppliers": ["Acme Aero Supply"],
-    "manufacturers": ["Lycoming"]
+    "supplier_UUIDs": ["…"],
+    "manufacturers": ["Lycoming"],
+    "manufacturer_UUIDs": ["…"]
 }
 ```
 
-`suppliers` and `manufacturers` are arrays of organisation **names** (strings, not objects). `is_low_stock` is `total_quantity < min_stock_level`.
+`category`, `expiry_date`, and `serial_number` are nullable. `expiry_date` is returned as `YYYY-MM-DD`. `suppliers` and `manufacturers` remain arrays of organisation names; the corresponding `supplier_UUIDs` and `manufacturer_UUIDs` arrays identify linked records for edit forms. The IDs are `organization_UUID` values from `suppliers` and `manufacturers` in `GET /api/lookups`. `is_low_stock` is `total_quantity < min_stock_level`.
 
 ### Locations endpoint
 
@@ -655,6 +660,11 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
     "unit_of_measure": "pcs",
     "min_stock_level": 5,
     "description": "optional",
+    "category": "Filters",
+    "expiry_date": "2028-06-30",
+    "serial_number": "SN-001",
+    "supplier_UUIDs": ["…"],
+    "manufacturer_UUIDs": ["…"],
     "initial_stock": { "location_UUID": "…", "quantity": 10 }
 }
 ```
@@ -666,9 +676,16 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 | `unit_of_measure` | required, max 20                                                                                                                                      |
 | `min_stock_level` | optional whole number ≥ 0, default 0                                                                                                                  |
 | `description`     | optional, max 500                                                                                                                                     |
+| `category`        | optional free text, max 100; `null` or an empty form value stores no category                                                                        |
+| `expiry_date`     | optional date in `YYYY-MM-DD` format; `null` or an empty form value stores no date                                                                    |
+| `serial_number`   | optional text, max 100; `null` or an empty form value stores no serial number                                                                         |
+| `supplier_UUIDs`  | optional array of supplier `organization_UUID` values from `GET /api/lookups`; each value must identify an existing supplier                          |
+| `manufacturer_UUIDs` | optional array of manufacturer `organization_UUID` values from `GET /api/lookups`; each value must identify an existing manufacturer              |
 | `initial_stock`   | optional; `quantity` is a whole number ≥ 1; the location must exist (`404 Location not found`). Creates the stock row plus a `RECEIPT` history entry. |
 
-**PATCH body:** any subset of `part_number`, `part_name`, `unit_of_measure`, `min_stock_level`, `description` (`null` clears it). Unknown fields return `400`. Returns the full part object. Stock is **not** changed here, use the stock endpoint.
+**PATCH body:** any subset of the fields above. Omitted fields are unchanged; `null` clears `description`, `category`, `expiry_date`, or `serial_number`. For `supplier_UUIDs` and `manufacturer_UUIDs`, omitting the field leaves links unchanged, while `[]` clears all links of that type. A non-empty array replaces the links. Related UUIDs must have the corresponding supplier or manufacturer role (`404` if not). Unknown fields return `400`. Updates to the part and its links are atomic. Returns the full part object. Stock is **not** changed here, use the stock endpoint.
+
+When sending a photo as `multipart/form-data`, send each relationship array as JSON text (for example, `supplier_UUIDs: ["…"]`). JSON request bodies can use arrays directly.
 
 **Stock view** (`GET .../stock` and the response of `PUT`):
 
@@ -1323,7 +1340,7 @@ Requires feature `User Accounts` (in the seeded data only President / CEO holds 
 - A supplier and a manufacturer are roles on one organization. If an organization with the same name and location already exists, the new role is attached to it (no duplicate organization, `is_supplier` / `is_manufacturer` show both). Adding a role it already has gives `409 This organization is already a supplier` (or `manufacturer`).
 - Errors: `401` without a token, `403` without `User Accounts`, `400` validation.
 
-**Not covered:** editing or deleting a dropdown entry, creating an aircraft type, and attaching suppliers or manufacturers to a part (part create does not accept them yet).
+**Not covered:** editing or deleting a dropdown entry and creating an aircraft type.
 
 ---
 

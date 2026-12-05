@@ -89,6 +89,12 @@ async function main() {
     console.log(`Inventory check against ${API}\n`);
     const tag = `${PREFIX}${Date.now()}`;
     const token = await login("joshua.garcia"); // Inventory User
+    const [supplier, manufacturer] = await Promise.all([
+        prisma.supplier.findFirst({ select: { organization_UUID: true } }),
+        prisma.manufacturer.findFirst({
+            select: { organization_UUID: true },
+        }),
+    ]);
 
     const seed = await call("GET", `${P}/${SEED_PART}`, token);
     check("seed part exists (run the seeder if this fails)", seed.status, 200);
@@ -102,6 +108,13 @@ async function main() {
         unit_of_measure: "pcs",
         min_stock_level: 5,
         description: "created by test",
+        category: "Filters",
+        expiry_date: "2028-06-30",
+        serial_number: "SN-INV-TEST",
+        supplier_UUIDs: supplier ? [supplier.organization_UUID] : [],
+        manufacturer_UUIDs: manufacturer
+            ? [manufacturer.organization_UUID]
+            : [],
         initial_stock: { location_UUID: SEED_LOCATION, quantity: 20 },
     };
     const created = await call("POST", P, token, body);
@@ -113,6 +126,19 @@ async function main() {
     check("saved part_number", created.json.part_number, tag);
     check("saved part_name", created.json.part_name, "Test Filter");
     check("saved min_stock_level", created.json.min_stock_level, 5);
+    check("saved category", created.json.category, "Filters");
+    check("saved expiry_date", created.json.expiry_date, "2028-06-30");
+    check("saved serial_number", created.json.serial_number, "SN-INV-TEST");
+    check(
+        "saved supplier UUIDs",
+        JSON.stringify(created.json.supplier_UUIDs),
+        JSON.stringify(supplier ? [supplier.organization_UUID] : []),
+    );
+    check(
+        "saved manufacturer UUIDs",
+        JSON.stringify(created.json.manufacturer_UUIDs),
+        JSON.stringify(manufacturer ? [manufacturer.organization_UUID] : []),
+    );
     check("initial stock total", created.json.total_quantity, 20);
     check("initial stock has one location", created.json.locations.length, 1);
 
@@ -127,6 +153,28 @@ async function main() {
         "duplicate part_number -> 409",
         (await call("POST", P, token, body)).status,
         409,
+    );
+    check(
+        "unknown supplier -> 404",
+        (
+            await call("POST", P, token, {
+                ...body,
+                part_number: `${tag}-BADREF`,
+                supplier_UUIDs: [MISSING_PART],
+            })
+        ).status,
+        404,
+    );
+    check(
+        "unknown manufacturer -> 404",
+        (
+            await call("POST", P, token, {
+                ...body,
+                part_number: `${tag}-BADMANUFACTURER`,
+                manufacturer_UUIDs: [MISSING_PART],
+            })
+        ).status,
+        404,
     );
 
     const base = {
@@ -236,10 +284,44 @@ async function main() {
     check("unit_of_measure untouched", r.json.unit_of_measure, "pcs");
     check("min_stock_level untouched", r.json.min_stock_level, 5);
     check("description untouched", r.json.description, "created by test");
+    check("category untouched", r.json.category, "Filters");
+    check("expiry date untouched", r.json.expiry_date, "2028-06-30");
+    check("serial number untouched", r.json.serial_number, "SN-INV-TEST");
+    check(
+        "supplier links untouched",
+        JSON.stringify(r.json.supplier_UUIDs),
+        JSON.stringify(supplier ? [supplier.organization_UUID] : []),
+    );
     check("stock untouched", r.json.total_quantity, 20);
 
+    r = await call("PATCH", url, token, {
+        category: "Aircraft Filters",
+        expiry_date: null,
+        serial_number: "SN-INV-UPDATED",
+    });
+    check("new details update", r.status, 200);
+    check("category updated", r.json.category, "Aircraft Filters");
+    check("expiry date cleared", r.json.expiry_date, null);
+    check("serial number updated", r.json.serial_number, "SN-INV-UPDATED");
+    check(
+        "invalid expiry date -> 400",
+        (
+            await call("PATCH", url, token, {
+                expiry_date: "2026-02-30",
+            })
+        ).status,
+        400,
+    );
+    r = await call("PATCH", url, token, {
+        supplier_UUIDs: [],
+        manufacturer_UUIDs: [],
+    });
+    check("empty relationship arrays clear links", r.status, 200);
+    check("supplier links cleared", r.json.supplier_UUIDs.length, 0);
+    check("manufacturer links cleared", r.json.manufacturer_UUIDs.length, 0);
+
     r = await call("GET", url, token);
-    check("update is visible on retrieval", r.json.part_name, "Renamed Filter");
+    check("update is visible on retrieval", r.json.category, "Aircraft Filters");
 
     r = await call("PATCH", url, token, { min_stock_level: 8 });
     check("second update returns 200", r.status, 200);

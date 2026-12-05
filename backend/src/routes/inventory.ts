@@ -62,6 +62,26 @@ const part_photo_upload = imageUpload("parts");
 function normalizePartBody(body: unknown) {
     if (!body || typeof body !== "object") return body;
     const values = { ...(body as Record<string, unknown>) };
+    for (const field of ["category", "expiry_date", "serial_number"]) {
+        const value = values[field];
+        if (typeof value === "string" && !value.trim()) {
+            values[field] = null;
+        }
+    }
+    for (const field of ["supplier_UUIDs", "manufacturer_UUIDs"]) {
+        if (typeof values[field] !== "string") continue;
+        const raw = values[field].trim();
+        if (!raw) {
+            values[field] = [];
+            continue;
+        }
+        try {
+            const parsed: unknown = JSON.parse(raw);
+            values[field] = Array.isArray(parsed) ? parsed : [parsed];
+        } catch {
+            values[field] = raw.split(",").map((value) => value.trim());
+        }
+    }
     if (typeof values.min_stock_level === "string") {
         const raw = values.min_stock_level.trim();
         if (raw !== "") values.min_stock_level = Number(raw);
@@ -82,6 +102,11 @@ const partFieldLabels: Record<keyof UpdatePartInput, string> = {
     unit_of_measure: "unit of measure",
     min_stock_level: "minimum stock level",
     description: "description",
+    category: "category",
+    expiry_date: "expiry date",
+    serial_number: "serial number",
+    supplier_UUIDs: "suppliers",
+    manufacturer_UUIDs: "manufacturers",
 };
 
 function requireInventoryManager(
@@ -133,7 +158,8 @@ inventoryRouter.get("/locations", async (_req, res) => {
 
 // POST /api/inventory/parts
 // body: { part_number, part_name, unit_of_measure, min_stock_level?, description?,
-//         initial_stock?: { location_UUID, quantity } }
+//         category?, expiry_date?, serial_number?, supplier_UUIDs?,
+//         manufacturer_UUIDs?, initial_stock?: { location_UUID, quantity } }
 inventoryRouter.post(
     "/parts",
     part_photo_upload.single("photo"),
@@ -177,8 +203,7 @@ inventoryRouter.get("/parts/:part_UUID", async (req, res) => {
 // BE-04: update
 
 // PATCH /api/inventory/parts/:part_UUID
-// body: any subset of { part_number, part_name, unit_of_measure,
-//                       min_stock_level, description (null clears it) }
+// body: any subset of part details; nullable fields can be cleared with null.
 inventoryRouter.patch(
     "/parts/:part_UUID",
     part_photo_upload.single("photo"),

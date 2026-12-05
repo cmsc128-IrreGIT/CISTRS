@@ -14,6 +14,9 @@ model Part {
   unit_of_measure     String
   min_stock_level     Int                @default(0)
   description         String?
+  category            String?
+  expiry_date         DateTime?          @db.Date
+  serial_number       String?
   photo_path          String?
   decommissioned_at   DateTime?          @db.Timestamptz(6)
   decommissioned_by   String?            @db.Uuid
