@@ -8,6 +8,7 @@ import {
     list_personnel,
     list_staff_directory,
     list_recordable_staff,
+    get_personnel_record_view,
 } from "../services/personnel_service";
 import type { PersonnelInput, PersonnelRecord } from "../types/personnel_types";
 import { latest_availability } from "../utils/personnel_records";
@@ -19,6 +20,7 @@ export function usePersonnelRecords(
     can_read_availability = full_access,
     availability_employee_id?: string,
     personal_roster = false,
+    record_view_id?: string,
 ) {
     const [records, set_records] = useState<PersonnelRecord[]>();
     const [error, set_error] = useState<Error>();
@@ -34,11 +36,17 @@ export function usePersonnelRecords(
     useEffect(() => {
         if (!enabled) return;
         const controller = new AbortController();
-        (full_access
-            ? list_personnel
-            : personal_roster
-              ? list_recordable_staff
-              : list_staff_directory)(controller.signal)
+        // Never load the complete private employee list for a non-admin detail view.
+        const request = record_view_id
+            ? get_personnel_record_view(record_view_id, controller.signal).then(
+                  (person) => [person],
+              )
+            : (full_access
+                  ? list_personnel
+                  : personal_roster
+                    ? list_recordable_staff
+                    : list_staff_directory)(controller.signal);
+        request
             .then((response) => {
                 if (!controller.signal.aborted) set_records(response);
             })
@@ -52,7 +60,14 @@ export function usePersonnelRecords(
                 }
             });
         return () => controller.abort();
-    }, [account_id, attempt, enabled, full_access, personal_roster]);
+    }, [
+        account_id,
+        attempt,
+        enabled,
+        full_access,
+        personal_roster,
+        record_view_id,
+    ]);
 
     const rows = records ?? [];
 
@@ -115,6 +130,9 @@ export type PersonnelDirectoryContext = ReturnType<
     full_access: boolean;
     can_view_availability: boolean;
     can_read_availability: boolean;
+    employee_id: string;
+    can_view_qualifications: boolean;
+    qualification_only: boolean;
 };
 
 export function usePersonnelDirectory() {

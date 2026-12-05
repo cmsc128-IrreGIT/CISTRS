@@ -36,6 +36,7 @@ import { workspace_tab_style } from "../../../shared/styles/tab_styles";
 import PersonnelStatus from "../components/personnel_status";
 import { usePersonnelDirectory } from "../hooks/use_personnel_directory";
 import { is_pilot, personnel_date } from "../utils/personnel_records";
+import { employee_name } from "../../../shared/utils/employee_name";
 
 const tabs = [
     { id: "overview", label: "Overview", icon: Activity },
@@ -245,7 +246,9 @@ export default function PersonnelDetailsPage() {
         ({ id }) =>
             id === "overview" ||
             (directory.full_access &&
-                (id !== "flight-hours" || is_pilot(record))),
+                (id !== "flight-hours" || is_pilot(record))) ||
+            (directory.qualification_only &&
+                ["licenses", "training", "competency"].includes(id)),
     );
     const active_tab =
         visible_tabs.find(({ id }) => id === params.get("tab")) ?? tabs[0];
@@ -392,6 +395,27 @@ export default function PersonnelDetailsPage() {
                             </h2>
                             <DetailsList
                                 entries={[
+                                    ...(!directory.full_access
+                                        ? [
+                                              {
+                                                  id: "name",
+                                                  label: "Full name",
+                                                  value: record.name,
+                                              },
+                                              {
+                                                  id: "number",
+                                                  label: "Employee ID",
+                                                  value: record.employee_number,
+                                              },
+                                              {
+                                                  id: "category",
+                                                  label: "Personnel category",
+                                                  value:
+                                                      record.category ||
+                                                      "Not recorded",
+                                              },
+                                          ]
+                                        : []),
                                     {
                                         id: "position",
                                         label: "Position",
@@ -446,7 +470,15 @@ export default function PersonnelDetailsPage() {
                                                               row.id ===
                                                               record.employee
                                                                   ?.supervisor_emp_UUID,
-                                                      )?.name || "Not recorded",
+                                                      )?.name ||
+                                                      (record.employee
+                                                          ?.supervisor
+                                                          ? employee_name(
+                                                                record.employee
+                                                                    .supervisor,
+                                                            )
+                                                          : "") ||
+                                                      "Not recorded",
                                               },
                                               ...(record.record_status &&
                                               record.record_status !==
@@ -484,7 +516,7 @@ export default function PersonnelDetailsPage() {
                                 ]}
                             />
                         </div>
-                        {directory.full_access && (
+                        {directory.can_read_availability && (
                             <div className="rounded-lg bg-slate-100 p-4">
                                 <h2 className="mb-3 font-semibold text-[#0b2238]">
                                     Availability
@@ -498,11 +530,13 @@ export default function PersonnelDetailsPage() {
                                                 <PersonnelStatus
                                                     availability
                                                     status={
-                                                        directory.availability_error
-                                                            ? "Unavailable to load"
-                                                            : directory.availability_loading
-                                                              ? "Loading…"
-                                                              : available?.status
+                                                        !directory.can_read_availability
+                                                            ? "Access restricted"
+                                                            : directory.availability_error
+                                                              ? "Unavailable to load"
+                                                              : directory.availability_loading
+                                                                ? "Loading…"
+                                                                : available?.status
                                                     }
                                                 />
                                             ),
@@ -540,6 +574,82 @@ export default function PersonnelDetailsPage() {
                                 header: "License number",
                                 render: (row) =>
                                     row.license_number || "Not recorded",
+                            },
+                            {
+                                id: "expiry",
+                                header: "Expiry date",
+                                render: (row) =>
+                                    personnel_date(row.expiry_date),
+                            },
+                        ]}
+                    />
+                ) : active_tab.id === "training" &&
+                  record.employee?.training_records ? (
+                    <DataTable
+                        inventory
+                        bounded
+                        caption="Personnel training"
+                        rows={record.employee.training_records}
+                        get_row_key={(row) => row.training_UUID}
+                        empty_title="No training records available"
+                        columns={[
+                            {
+                                id: "type",
+                                header: "Training",
+                                render: (row) =>
+                                    row.training_type.training_name,
+                            },
+                            {
+                                id: "provider",
+                                header: "Provider",
+                                render: (row) =>
+                                    row.training_provider.provider_name,
+                            },
+                            {
+                                id: "certificate",
+                                header: "Certificate number",
+                                render: (row) => row.certificate_number,
+                            },
+                            {
+                                id: "completed",
+                                header: "Date completed",
+                                render: (row) =>
+                                    personnel_date(row.date_completed),
+                            },
+                            {
+                                id: "expiry",
+                                header: "Expiry date",
+                                render: (row) =>
+                                    personnel_date(row.expiry_date),
+                            },
+                        ]}
+                    />
+                ) : active_tab.id === "medical" &&
+                  directory.full_access &&
+                  record.employee?.medical_records ? (
+                    <DataTable
+                        inventory
+                        bounded
+                        caption="Personnel medical certificates"
+                        rows={record.employee.medical_records}
+                        get_row_key={(row) => row.medical_UUID}
+                        empty_title="No medical records available"
+                        columns={[
+                            {
+                                id: "class",
+                                header: "Medical class",
+                                render: (row) => row.medical_class,
+                            },
+                            {
+                                id: "hospital",
+                                header: "Clinic / hospital",
+                                render: (row) => row.clinical_hospital,
+                            },
+                            {
+                                id: "issued",
+                                header: "Issue date",
+                                render: (row) =>
+                                    personnel_date(row.date_issued),
                             },
                             {
                                 id: "expiry",

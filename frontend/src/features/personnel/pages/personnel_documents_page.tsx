@@ -9,7 +9,12 @@ import {
     useSearchParams,
 } from "react-router";
 import { toast } from "sonner";
-import { API_BASE_URL, api_fetch } from "../../../shared/api/client";
+import {
+    API_BASE_URL,
+    api_fetch,
+    api,
+    type PersonalDocument,
+} from "../../../shared/api/client";
 import EmptyState from "../../../shared/components/feedback/empty_state";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import Button from "../../../shared/components/ui/button";
@@ -55,7 +60,7 @@ const preview_types = new Set([
     "text/plain",
 ]);
 
-async function viewUploadedFile(file_path: string) {
+async function viewUploadedFile(file_path: string, owned_endpoint?: string) {
     const tab = window.open("about:blank", "_blank");
     if (!tab) {
         toast.error("Allow pop-ups to view the document.");
@@ -76,7 +81,7 @@ async function viewUploadedFile(file_path: string) {
             throw new Error("The uploaded file address is invalid.");
         }
         const response = await api_fetch(
-            `${API_BASE_URL}/personnel/documents/file/${encodeURIComponent(filename)}`,
+            `${API_BASE_URL}${owned_endpoint ?? `/personnel/documents/file/${encodeURIComponent(filename)}`}`,
         );
         if (!response.ok) {
             throw new Error(
@@ -177,8 +182,14 @@ function PersonnelDocuments({
             const isCurrent = () =>
                 !signal?.aborted && request === latest_request.current;
 
-            return documents_service
-                .list({ emp_UUID: person.id })
+            // Non-admins read documents through the ownership-checked endpoint.
+            const list = directory.can_manage
+                ? documents_service.list({ emp_UUID: person.id })
+                : api<PersonalDocument[]>(
+                      `/personnel/record-view/${encodeURIComponent(person.id)}/documents`,
+                      { signal },
+                  ).then((items) => ({ items }));
+            return list
                 .then((response) => {
                     if (!isCurrent()) return;
                     set_documents(
@@ -208,7 +219,7 @@ function PersonnelDocuments({
                     if (isCurrent()) set_loading(false);
                 });
         },
-        [person.id],
+        [person.id, directory.can_manage],
     );
 
     useEffect(() => {
@@ -492,7 +503,7 @@ function PersonnelDocuments({
                             {
                                 id: "file",
                                 header: "File",
-                                render: ({ file_path }) => {
+                                render: ({ file_path, id }) => {
                                     if (!file_path) return "No file";
                                     if (
                                         file_path.startsWith(
@@ -505,6 +516,9 @@ function PersonnelDocuments({
                                                 onClick={() =>
                                                     void viewUploadedFile(
                                                         file_path,
+                                                        directory.can_manage
+                                                            ? undefined
+                                                            : `/personnel/record-view/${encodeURIComponent(person.id)}/documents/${encodeURIComponent(id)}/file`,
                                                     )
                                                 }
                                                 className="whitespace-nowrap text-link"

@@ -49,10 +49,14 @@ export default function UserDetailsPage() {
     const name = account_name(account);
     const status = account.account_status;
     const self = workspace.owner === id;
-    const permissions =
-        account.employee.position?.features.map(
-            ({ feature }) => feature.feature_name,
-        ) ?? [];
+    const permissions = [
+        ...new Set([
+            ...(account.employee.position?.features.map(
+                ({ feature }) => feature.feature_name,
+            ) ?? []),
+            "Availability",
+        ]),
+    ];
 
     async function deactivate() {
         if (self || status === "Inactive") return;
@@ -126,7 +130,8 @@ export default function UserDetailsPage() {
                         Permissions
                     </h2>
                     <p className="mb-3 text-sm text-slate-600">
-                        Permissions come from the employee’s position and are
+                        Availability is standard for active employees. Other
+                        permissions come from the assigned position and are
                         shared by everyone assigned to it.
                     </p>
                     {permissions.length > 0 ? (

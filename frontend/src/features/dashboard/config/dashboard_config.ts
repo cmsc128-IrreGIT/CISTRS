@@ -1,3 +1,7 @@
+import {
+    has_availability_access,
+    has_availability_management,
+} from "../../personnel/config/availability_access";
 import type { Workspace } from "../../../shared/components/navigation/workspace";
 
 export const dashboard_list_limit = 2;
@@ -101,8 +105,8 @@ export function get_dashboard_config(
     const maintenance = allowed("Maintenance");
     const logbook = allowed("Logbook");
     const personnel = allowed("Personnel");
-    const availability = allowed("Availability");
-    const manages_availability = availability && allowed("User Accounts");
+    const availability = has_availability_access(features);
+    const manages_availability = has_availability_management(features);
     const pilot = workspace === "pilot" || workspace === "pilot_mechanic";
     const config = dashboards[workspace];
     const inventory_dashboard = inventory && config.panels.includes("stock");
@@ -118,7 +122,7 @@ export function get_dashboard_config(
         staff_availability: manages_availability,
         logbook: logbook && !inventory_dashboard,
         personnel: personnel && !inventory_dashboard && !logbook,
-        availability: !manages_availability && (availability || (!inventory_dashboard && pilot && personnel)),
+        availability: availability && !manages_availability,
     };
     const panel_access: Record<Panel, boolean> = {
         stock: inventory,
@@ -145,8 +149,14 @@ export function get_dashboard_config(
             : "inventory";
     const metrics = config.metrics.filter((metric) => metric_access[metric]);
     // Keep existing layouts, adding only the availability card the account can use.
-    if (manages_availability && !metrics.includes("staff_availability")) metrics.push("staff_availability");
-    if (!manages_availability && availability && !metrics.includes("availability")) metrics.push("availability");
+    if (manages_availability && !metrics.includes("staff_availability"))
+        metrics.push("staff_availability");
+    if (
+        !manages_availability &&
+        availability &&
+        !metrics.includes("availability")
+    )
+        metrics.push("availability");
     return {
         metrics,
         panels: config.panels.filter((panel) => panel_access[panel]),

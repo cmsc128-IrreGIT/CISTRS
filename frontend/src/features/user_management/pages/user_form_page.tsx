@@ -462,7 +462,8 @@ function EditAccessDialog({
                         {account_name(account)} · {account.employee.emp_number}
                     </p>
                     <p className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700">
-                        Feature permissions are assigned by position. Changing
+                        Availability is standard for active employees. Other
+                        feature permissions are assigned by position. Changing
                         them affects everyone assigned to the selected position.
                     </p>
                     {load_error ? (
@@ -559,9 +560,17 @@ function EditAccessDialog({
                                         <input
                                             type="checkbox"
                                             value={feature.feature_UUID}
-                                            checked={feature_uuids.includes(
-                                                feature.feature_UUID,
-                                            )}
+                                            checked={
+                                                feature.feature_name ===
+                                                    "Availability" ||
+                                                feature_uuids.includes(
+                                                    feature.feature_UUID,
+                                                )
+                                            }
+                                            disabled={
+                                                feature.feature_name ===
+                                                "Availability"
+                                            }
                                             onChange={(event) => {
                                                 const { checked } =
                                                     event.currentTarget;

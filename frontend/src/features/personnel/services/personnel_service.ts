@@ -220,3 +220,15 @@ export const licenses_service = {
 
     delete: (emp_license_UUID: string) => licensesApi.delete(emp_license_UUID),
 };
+
+// Fetch only the requested authorized record, not the private staff list.
+export async function get_personnel_record_view(
+    id: string,
+    signal?: AbortSignal,
+) {
+    const employee = await api<PersonnelEmployeeResponse>(
+        `/personnel/record-view/${encodeURIComponent(id)}`,
+        { signal },
+    );
+    return normalize_personnel(employee);
+}

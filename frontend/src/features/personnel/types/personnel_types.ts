@@ -8,6 +8,23 @@ export type PersonnelLicense = {
     license_type?: { license_type_name: string };
 };
 
+export type TrainingRecordView = {
+    training_UUID: string;
+    certificate_number: string;
+    date_completed: string;
+    expiry_date: string | null;
+    training_type: { training_name: string };
+    training_provider: { provider_name: string };
+};
+
+export type MedicalRecordView = {
+    medical_UUID: string;
+    medical_class: string;
+    date_issued: string;
+    expiry_date: string;
+    clinical_hospital: string;
+};
+
 export type PersonnelEmployeeResponse = {
     emp_UUID: string;
     emp_number: string;
@@ -20,6 +37,12 @@ export type PersonnelEmployeeResponse = {
     emp_status_UUID?: string;
     personnel_category_UUID?: string;
     supervisor_emp_UUID?: string | null;
+    supervisor?: {
+        f_name?: string | null;
+        m_name?: string | null;
+        l_name?: string | null;
+        suffix?: string | null;
+    } | null;
     date_of_birth?: string;
     date_hired?: string;
     sex?: "Male" | "Female";
@@ -35,6 +58,8 @@ export type PersonnelEmployeeResponse = {
         contact?: { contact_type: string; contact_value: string } | null;
     }[];
     licenses?: PersonnelLicense[];
+    training_records?: TrainingRecordView[];
+    medical_records?: MedicalRecordView[];
 };
 
 export type PersonnelFormValues = {

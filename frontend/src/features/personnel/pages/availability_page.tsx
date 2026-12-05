@@ -1,3 +1,7 @@
+import {
+    has_availability_access,
+    has_availability_management,
+} from "../config/availability_access";
 import { CalendarDays, RefreshCw } from "lucide-react";
 import { useState, useMemo } from "react";
 import { Navigate } from "react-router";
@@ -91,11 +95,8 @@ function local_today() {
 
 export default function AvailabilityPage() {
     const { user } = useAuth();
-    const can_manage = Boolean(
-        user?.features.includes("Availability") &&
-        user.features.includes("User Accounts"),
-    );
-    const can_record = Boolean(user?.features.includes("Availability"));
+    const can_manage = has_availability_management(user?.features);
+    const can_record = has_availability_access(user?.features);
     // The Availability tab is for recording. All other staff can see the
     // current status in the read-only Personnel directory.
     if (!can_record) return <Navigate to="/personnel" replace />;

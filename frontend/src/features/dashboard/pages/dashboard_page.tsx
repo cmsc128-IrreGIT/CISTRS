@@ -1,4 +1,8 @@
 import {
+    has_availability_access,
+    has_availability_read_access,
+} from "../../personnel/config/availability_access";
+import {
     BookOpen,
     CalendarDays,
     CircleAlert,
@@ -66,9 +70,8 @@ export default function DashboardPage() {
     );
     const uses_inventory = config.panels.includes("stock");
     const uses_availability = config.panels.includes("availability");
-    const can_view_availability = features.includes("Availability");
-    const can_read_availability =
-        features.includes("Personnel") || can_view_availability;
+    const can_view_availability = has_availability_access(features);
+    const can_read_availability = has_availability_read_access(features);
     const summary = useDashboardSummary(
         uses_inventory,
         (uses_availability || config.metrics.includes("availability")) &&

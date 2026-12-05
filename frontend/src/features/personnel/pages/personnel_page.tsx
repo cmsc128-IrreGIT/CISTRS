@@ -103,23 +103,19 @@ export default function PersonnelPage() {
                 />
             ),
         },
-        ...(directory.full_access
-            ? [
-                  {
-                      id: "action",
-                      header: "Action",
-                      render: (row: PersonnelRecord) => (
-                          <Link
-                              to={`/personnel/${encodeURIComponent(row.id)}`}
-                              aria-label={`View ${row.name}`}
-                              className="font-medium text-link"
-                          >
-                              View details
-                          </Link>
-                      ),
-                  },
-              ]
-            : []),
+        {
+            id: "action",
+            header: "Action",
+            render: (row: PersonnelRecord) => (
+                <Link
+                    to={`/personnel/${encodeURIComponent(row.id)}`}
+                    aria-label={`View ${row.name}`}
+                    className="font-medium text-link"
+                >
+                    View details
+                </Link>
+            ),
+        },
     ];
 
     if (params.get("tab") === "availability")
