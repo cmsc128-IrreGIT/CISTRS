@@ -17,11 +17,12 @@ import type {
 async function list_all<T>(path: string) {
     const records: T[] = [];
     while (true) {
-        const page = await api<T[]>(
+        const page = await api<T[] | { records: T[] }>(
             `${path}?limit=200&offset=${records.length}`,
         );
-        records.push(...page);
-        if (page.length < 200) return records;
+        const page_records = Array.isArray(page) ? page : page.records;
+        records.push(...page_records);
+        if (page_records.length < 200) return records;
     }
 }
 

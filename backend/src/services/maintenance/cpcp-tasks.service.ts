@@ -19,7 +19,10 @@ import {
     uuidField,
     type ListQuery,
     type RuleIssue,
+    transactionWithRetry,
+    assertOptimisticLock,
 } from "./shared.js";
+import { createQuery, buildListQuerySchema } from "../../lib/query.js";
 
 // =============================================================================
 // CPCP (Corrosion Prevention and Control Program) tasks
@@ -127,18 +130,20 @@ export async function createCpcpTask(input: CreateCpcpInput) {
     await findAircraftOr404(input.aircraft_UUID);
     await assertActiveEmployee(input.assigned_to, "Assignee");
 
-    const created = await prisma.cpcpTask.create({
-        data: {
-            aircraft_UUID: input.aircraft_UUID,
-            assigned_to: input.assigned_to,
-            task_reference: input.task_reference,
-            description: input.description,
-            due_hours: input.due_hours,
-            due_date: dateData(input.due_date),
-            last_accomplished_date: dateData(input.last_accomplished_date),
-            remarks: input.remarks,
-        },
-        select: { cpcp_UUID: true },
+    const created = await transactionWithRetry(async (tx) => {
+        return tx.cpcpTask.create({
+            data: {
+                aircraft_UUID: input.aircraft_UUID,
+                assigned_to: input.assigned_to,
+                task_reference: input.task_reference,
+                description: input.description,
+                due_hours: input.due_hours,
+                due_date: dateData(input.due_date),
+                last_accomplished_date: dateData(input.last_accomplished_date),
+                remarks: input.remarks,
+            },
+            select: { cpcp_UUID: true },
+        });
     });
     return getCpcpTask(created.cpcp_UUID);
 }
@@ -178,6 +183,53 @@ export async function listCpcpTasks(filters: ListQuery) {
         }),
     ]);
     return { total, records: rows.map(toCpcpResponse) };
+}
+
+// QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
+export const listCpcpTasksQuerySchema = buildListQuerySchema({
+    allowedSortFields: ["due_date", "task_reference", "created_at", "last_updated"],
+    defaultSortField: "due_date",
+    searchFields: ["task_reference", "description", "remarks"],
+    requireAllSearchTokens: true,
+    extraFields: {
+        aircraft_UUID: uuidField("aircraft_UUID").optional(),
+    },
+});
+
+export type ListCpcpTasksQueryV2 = z.infer<typeof listCpcpTasksQuerySchema>;
+
+export async function listCpcpTasksWithQuery(query: ListCpcpTasksQueryV2) {
+    type CpcpRowWithRelations = Prisma.CpcpTaskGetPayload<{ include: typeof cpcpInclude }>;
+
+    const builder = createQuery<CpcpRowWithRelations>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        model: prisma.cpcpTask as any,
+        include: cpcpInclude,
+        search: { fields: ["task_reference", "description", "remarks"], requireAllTokens: true },
+        sort: {
+            allowedFields: ["due_date", "task_reference", "created_at", "last_updated"],
+            defaultField: "due_date",
+            defaultOrder: "asc",
+        },
+    });
+
+    if (query.aircraft_UUID) builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
+    builder.search(typeof query.search === "string" ? query.search : "");
+    builder.sort(
+        typeof query.sort_by === "string" ? query.sort_by : undefined,
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+    );
+    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+
+    const result = await builder.execute();
+
+    return {
+        total: result.total,
+        records: result.records.map(toCpcpResponse),
+        page: result.page,
+        pageSize: result.pageSize,
+        totalPages: result.totalPages,
+    };
 }
 
 // -----------------------------------------------------------------------------
@@ -225,18 +277,24 @@ export async function updateCpcpTask(
         await assertActiveEmployee(input.assigned_to, "Assignee");
     }
 
-    // last_updated refreshes itself (@updatedAt).
-    await prisma.cpcpTask.update({
-        where: { cpcp_UUID },
-        data: {
-            assigned_to: input.assigned_to,
-            task_reference: input.task_reference,
-            description: input.description,
-            due_hours: input.due_hours,
-            due_date: dateData(input.due_date),
-            last_accomplished_date: dateData(input.last_accomplished_date),
-            remarks: input.remarks,
-        },
+    const data: Prisma.CpcpTaskUncheckedUpdateInput = {
+        assigned_to: input.assigned_to,
+        task_reference: input.task_reference,
+        description: input.description,
+        due_hours: input.due_hours,
+        due_date: dateData(input.due_date),
+        last_accomplished_date: dateData(input.last_accomplished_date),
+        remarks: input.remarks,
+    };
+
+    // Optimistic lock: update only if last_updated hasn't changed
+    const count = await transactionWithRetry(async (tx) => {
+        return tx.cpcpTask.updateMany({
+            where: { cpcp_UUID, last_updated: existing.last_updated },
+            data,
+        });
     });
+    assertOptimisticLock(count, "cpcpTask");
+
     return getCpcpTask(cpcp_UUID);
 }

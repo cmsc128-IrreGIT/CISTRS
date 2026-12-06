@@ -1,5 +1,6 @@
 // Inventory API check for BE-02 (create), BE-03 (retrieve), BE-04 (update),
-// BE-05 (aircraft), BE-06 (quantity/availability), BE-07 (history).
+// BE-05 (aircraft), BE-06 (quantity/availability), BE-07 (history),
+// INV-06 (restock request approvals), and INV-07 (request persistence).
 // Run the API first (npm run dev), then:  npm run test:inventory
 //
 // It calls the API directly and cleans up every record it creates
@@ -76,6 +77,9 @@ async function cleanup() {
     });
     const ids = parts.map((p) => p.part_UUID);
     if (ids.length === 0) return;
+    await prisma.inventoryRestockRequest.deleteMany({
+        where: { part_UUID: { in: ids } },
+    });
     await prisma.inventoryTransaction.deleteMany({
         where: { status: { part_UUID: { in: ids } } },
     });
@@ -89,6 +93,12 @@ async function main() {
     console.log(`Inventory check against ${API}\n`);
     const tag = `${PREFIX}${Date.now()}`;
     const token = await login("joshua.garcia"); // Inventory User
+    const [supplier, manufacturer] = await Promise.all([
+        prisma.supplier.findFirst({ select: { organization_UUID: true } }),
+        prisma.manufacturer.findFirst({
+            select: { organization_UUID: true },
+        }),
+    ]);
 
     const seed = await call("GET", `${P}/${SEED_PART}`, token);
     check("seed part exists (run the seeder if this fails)", seed.status, 200);
@@ -102,6 +112,13 @@ async function main() {
         unit_of_measure: "pcs",
         min_stock_level: 5,
         description: "created by test",
+        category: "Filters",
+        expiry_date: "2028-06-30",
+        serial_number: "SN-INV-TEST",
+        supplier_UUIDs: supplier ? [supplier.organization_UUID] : [],
+        manufacturer_UUIDs: manufacturer
+            ? [manufacturer.organization_UUID]
+            : [],
         initial_stock: { location_UUID: SEED_LOCATION, quantity: 20 },
     };
     const created = await call("POST", P, token, body);
@@ -113,8 +130,55 @@ async function main() {
     check("saved part_number", created.json.part_number, tag);
     check("saved part_name", created.json.part_name, "Test Filter");
     check("saved min_stock_level", created.json.min_stock_level, 5);
+    check("saved category", created.json.category, "Filters");
+    check("saved expiry_date", created.json.expiry_date, "2028-06-30");
+    check("saved serial_number", created.json.serial_number, "SN-INV-TEST");
+    check(
+        "saved supplier UUIDs",
+        JSON.stringify(created.json.supplier_UUIDs),
+        JSON.stringify(supplier ? [supplier.organization_UUID] : []),
+    );
+    check(
+        "saved manufacturer UUIDs",
+        JSON.stringify(created.json.manufacturer_UUIDs),
+        JSON.stringify(manufacturer ? [manufacturer.organization_UUID] : []),
+    );
     check("initial stock total", created.json.total_quantity, 20);
     check("initial stock has one location", created.json.locations.length, 1);
+
+    const changeFeed = await call(
+        "GET",
+        `/api/inventory/changes?part_UUID=${encodeURIComponent(id)}`,
+        token,
+    );
+    check("inventory change history returns 200", changeFeed.status, 200);
+    const createChange = (changeFeed.json.records as Json[]).find(
+        (change) =>
+            change.source === "part" &&
+            change.action === "CREATE" &&
+            change.part_UUID === id,
+    );
+    check("part creation is logged", createChange?.action, "CREATE");
+    check(
+        "part creation stores updated values",
+        createChange?.updated_values?.part_name,
+        "Test Filter",
+    );
+    check(
+        "change actor is recorded",
+        createChange?.actor_username,
+        "joshua.garcia",
+    );
+    check(
+        "change timestamp is recorded",
+        typeof createChange?.created_at,
+        "string",
+    );
+    check(
+        "change history is read-only",
+        (await call("POST", "/api/inventory/changes", token, {})).status,
+        405,
+    );
 
     const ledger = await call("GET", "/api/inventory/transactions", token);
     const entry = (ledger.json as Json[]).find(
@@ -127,6 +191,28 @@ async function main() {
         "duplicate part_number -> 409",
         (await call("POST", P, token, body)).status,
         409,
+    );
+    check(
+        "unknown supplier -> 404",
+        (
+            await call("POST", P, token, {
+                ...body,
+                part_number: `${tag}-BADREF`,
+                supplier_UUIDs: [MISSING_PART],
+            })
+        ).status,
+        404,
+    );
+    check(
+        "unknown manufacturer -> 404",
+        (
+            await call("POST", P, token, {
+                ...body,
+                part_number: `${tag}-BADMANUFACTURER`,
+                manufacturer_UUIDs: [MISSING_PART],
+            })
+        ).status,
+        404,
     );
 
     const base = {
@@ -236,10 +322,64 @@ async function main() {
     check("unit_of_measure untouched", r.json.unit_of_measure, "pcs");
     check("min_stock_level untouched", r.json.min_stock_level, 5);
     check("description untouched", r.json.description, "created by test");
+    check("category untouched", r.json.category, "Filters");
+    check("expiry date untouched", r.json.expiry_date, "2028-06-30");
+    check("serial number untouched", r.json.serial_number, "SN-INV-TEST");
+    check(
+        "supplier links untouched",
+        JSON.stringify(r.json.supplier_UUIDs),
+        JSON.stringify(supplier ? [supplier.organization_UUID] : []),
+    );
     check("stock untouched", r.json.total_quantity, 20);
+    const partUpdates = await call(
+        "GET",
+        `/api/inventory/changes?part_UUID=${encodeURIComponent(id)}&action=UPDATE`,
+        token,
+    );
+    const nameUpdate = (partUpdates.json.records as Json[]).find(
+        (change) =>
+            change.source === "part" &&
+            change.updated_values?.part_name === "Renamed Filter",
+    );
+    check(
+        "part update stores previous value",
+        nameUpdate?.previous_values?.part_name,
+        "Test Filter",
+    );
+    check(
+        "part update stores updated value",
+        nameUpdate?.updated_values?.part_name,
+        "Renamed Filter",
+    );
+
+    r = await call("PATCH", url, token, {
+        category: "Aircraft Filters",
+        expiry_date: null,
+        serial_number: "SN-INV-UPDATED",
+    });
+    check("new details update", r.status, 200);
+    check("category updated", r.json.category, "Aircraft Filters");
+    check("expiry date cleared", r.json.expiry_date, null);
+    check("serial number updated", r.json.serial_number, "SN-INV-UPDATED");
+    check(
+        "invalid expiry date -> 400",
+        (
+            await call("PATCH", url, token, {
+                expiry_date: "2026-02-30",
+            })
+        ).status,
+        400,
+    );
+    r = await call("PATCH", url, token, {
+        supplier_UUIDs: [],
+        manufacturer_UUIDs: [],
+    });
+    check("empty relationship arrays clear links", r.status, 200);
+    check("supplier links cleared", r.json.supplier_UUIDs.length, 0);
+    check("manufacturer links cleared", r.json.manufacturer_UUIDs.length, 0);
 
     r = await call("GET", url, token);
-    check("update is visible on retrieval", r.json.part_name, "Renamed Filter");
+    check("update is visible on retrieval", r.json.category, "Aircraft Filters");
 
     r = await call("PATCH", url, token, { min_stock_level: 8 });
     check("second update returns 200", r.status, 200);
@@ -331,9 +471,54 @@ async function main() {
         "Available",
     );
 
-    r = await call("PUT", locUrl, token, { quantity: 5 });
+    r = await call("PUT", locUrl, token, {
+        quantity: 5,
+        remarks: "Counted during monthly reconciliation",
+        reference: "COUNT-SHEET-42",
+    });
     check("quantity update returns 200", r.status, 200);
     check("updated quantity returned", r.json.total_quantity, 5);
+    const correctionHistory = await call(
+        "GET",
+        `/api/inventory/transactions?part_UUID=${encodeURIComponent(id)}`,
+        token,
+    );
+    const referencedAdjustment = (correctionHistory.json as Json[]).find(
+        (record) =>
+            record.transaction_type === "ADJUSTMENT" &&
+            record.reference === "COUNT-SHEET-42",
+    );
+    check(
+        "stock correction reference appears in history",
+        referencedAdjustment?.reference,
+        "COUNT-SHEET-42",
+    );
+    check(
+        "stock correction reason remains in history",
+        referencedAdjustment?.remarks,
+        "Counted during monthly reconciliation",
+    );
+    const stockChanges = await call(
+        "GET",
+        `/api/inventory/changes?q=${encodeURIComponent(tag)}&action=ADJUSTMENT`,
+        token,
+    );
+    const quantityChange = (stockChanges.json.records as Json[]).find(
+        (change) =>
+            change.source === "stock" &&
+            change.previous_values?.current_quantity === 20 &&
+            change.updated_values?.current_quantity === 5,
+    );
+    check(
+        "stock correction stores previous quantity",
+        quantityChange?.previous_values?.current_quantity,
+        20,
+    );
+    check(
+        "stock correction stores updated quantity",
+        quantityChange?.updated_values?.current_quantity,
+        5,
+    );
     check(
         "availability follows quantity (below min)",
         r.json.availability,
@@ -375,6 +560,10 @@ async function main() {
         ["missing quantity", {}],
         ["quantity over int32", { quantity: 2147483648 }],
         ["unknown field", { quantity: 1, availability: "In Stock" }],
+        [
+            "reference over 120 characters",
+            { quantity: 1, reference: "R".repeat(121) },
+        ],
         [
             "forged aircraft tag in remarks",
             { quantity: 1, remarks: `[aircraft:${SEED_AIRCRAFT}] x` },
@@ -483,6 +672,13 @@ async function main() {
     );
     r = await call("GET", url, token);
     check("assigning took stock out of the location", r.json.total_quantity, 7);
+    const listedAfterIssue = await call("GET", `${P}?search=${tag}`, token);
+    check(
+        "issue quantity appears in Parts and Supplies list",
+        listedAfterIssue.json.find((part: Json) => part.part_UUID === id)
+            ?.total_quantity,
+        7,
+    );
 
     check(
         "unknown aircraft -> 404",
@@ -523,6 +719,42 @@ async function main() {
                 aircraft_UUID: SEED_AIRCRAFT,
                 location_UUID: SEED_LOCATION,
                 quantity: 0,
+            })
+        ).status,
+        400,
+    );
+    check(
+        "invalid issue date -> 400",
+        (
+            await call("POST", acUrl, token, {
+                aircraft_UUID: SEED_AIRCRAFT,
+                location_UUID: SEED_LOCATION,
+                quantity: 1,
+                issued_at: "2026-02-30",
+            })
+        ).status,
+        400,
+    );
+    check(
+        "recipient over 150 characters -> 400",
+        (
+            await call("POST", acUrl, token, {
+                aircraft_UUID: SEED_AIRCRAFT,
+                location_UUID: SEED_LOCATION,
+                quantity: 1,
+                recipient: "R".repeat(151),
+            })
+        ).status,
+        400,
+    );
+    check(
+        "work order reference over 120 characters -> 400",
+        (
+            await call("POST", acUrl, token, {
+                aircraft_UUID: SEED_AIRCRAFT,
+                location_UUID: SEED_LOCATION,
+                quantity: 1,
+                reference: "R".repeat(121),
             })
         ).status,
         400,
@@ -621,6 +853,9 @@ async function main() {
         aircraft_UUID: SEED_AIRCRAFT,
         location_UUID: SEED_LOCATION,
         quantity: 2,
+        issued_at: "2026-12-05",
+        recipient: "Alex Smith",
+        reference: "WO-INV-05",
         remarks: "Final install",
     });
 
@@ -669,6 +904,21 @@ async function main() {
     );
     const issue = records.find((x) => x.remarks === "Final install");
     check("aircraft shown on record", issue?.aircraft?.registration, "RP-C208");
+    check(
+        "issue date appears in history",
+        issue?.movement_date,
+        "2026-12-05",
+    );
+    check(
+        "issue recipient appears in history",
+        issue?.recipient,
+        "Alex Smith",
+    );
+    check(
+        "issue reference appears in history",
+        issue?.reference,
+        "WO-INV-05",
+    );
     check(
         "remarks have no internal tag",
         records.every((x) => !String(x.remarks ?? "").startsWith("[aircraft:")),
@@ -951,6 +1201,288 @@ async function main() {
             })
         ).status,
         200,
+    );
+    const beforeReceipt = await call("GET", url, token);
+    const previousTotal = beforeReceipt.json.total_quantity as number;
+    const received = await call("POST", `${locUrl}/receive`, token, {
+        quantity: 2,
+        received_at: "2026-12-05",
+        supplier_UUID: supplier?.organization_UUID ?? null,
+        reference: "DELIVERY-INV-04",
+    });
+    check("receive stock returns 201", received.status, 201);
+    check(
+        "receipt increases available total",
+        received.json.total_quantity,
+        previousTotal + 2,
+    );
+    const updatedList = await call("GET", `${P}?search=${tag}`, token);
+    check(
+        "receipt quantity appears in Parts and Supplies list",
+        updatedList.json.find((part: Json) => part.part_UUID === id)
+            ?.total_quantity,
+        previousTotal + 2,
+    );
+    const receiptHistory = await call(
+        "GET",
+        `${P}/${id}/history?transaction_type=RECEIPT`,
+        token,
+    );
+    const receiptRecord = (receiptHistory.json as Json[]).find(
+        (record) => record.reference === "DELIVERY-INV-04",
+    );
+    check(
+        "receipt creates a RECEIPT ledger record",
+        receiptRecord?.transaction_type,
+        "RECEIPT",
+    );
+    check("receipt quantity is stored", receiptRecord?.quantity_change, 2);
+    check(
+        "received date appears in history",
+        receiptRecord?.movement_date,
+        "2026-12-05",
+    );
+    check(
+        "supplier UUID appears in history",
+        receiptRecord?.supplier_UUID,
+        supplier?.organization_UUID ?? null,
+    );
+    check(
+        "delivery reference appears in history",
+        receiptRecord?.reference,
+        "DELIVERY-INV-04",
+    );
+    if (supplier) {
+        check(
+            "supplier name snapshot appears in history",
+            typeof receiptRecord?.supplier_name,
+            "string",
+        );
+    }
+    check(
+        "invalid received date -> 400",
+        (
+            await call("POST", `${locUrl}/receive`, token, {
+                quantity: 1,
+                received_at: "2026-02-30",
+            })
+        ).status,
+        400,
+    );
+    check(
+        "unknown receipt supplier -> 404",
+        (
+            await call("POST", `${locUrl}/receive`, token, {
+                quantity: 1,
+                received_at: "2026-12-05",
+                supplier_UUID: MISSING_PART,
+            })
+        ).status,
+        404,
+    );
+    const afterRejectedReceipt = await call("GET", url, token);
+    check(
+        "rejected receipt leaves stock unchanged",
+        afterRejectedReceipt.json.total_quantity,
+        previousTotal + 2,
+    );
+
+    // --- INV-06: restock request approval ------------------------------------
+    console.log("INV-06: restock request approval");
+    const requestBody = {
+        part_UUID: id,
+        location_UUID: SEED_LOCATION,
+        quantity: 3,
+        needed_by: "2026-12-10",
+        reason: "Restock for scheduled maintenance",
+    };
+    const restockRequest = await call(
+        "POST",
+        "/api/inventory/requests",
+        token,
+        requestBody,
+    );
+    check("restock request creation -> 201", restockRequest.status, 201);
+    const request_UUID = restockRequest.json.request_UUID as string;
+    check("new request is pending", restockRequest.json.status, "PENDING");
+    check(
+        "request saves selected destination",
+        restockRequest.json.location.location_UUID,
+        SEED_LOCATION,
+    );
+
+    const requestsBeforeReview = await call(
+        "GET",
+        "/api/inventory/requests?status=PENDING",
+        token,
+    );
+    check("requester can list own requests", requestsBeforeReview.status, 200);
+    check(
+        "pending request appears in list",
+        requestsBeforeReview.json.records.some(
+            (request: Json) => request.request_UUID === request_UUID,
+        ),
+        true,
+    );
+    console.log("INV-07: persistent request details");
+    const requestDetails = await call(
+        "GET",
+        `/api/inventory/requests/${request_UUID}`,
+        token,
+    );
+    check("request details return 200", requestDetails.status, 200);
+    check(
+        "request details include saved identifier and status",
+        [requestDetails.json.request_UUID, requestDetails.json.status],
+        [request_UUID, "PENDING"],
+    );
+    check(
+        "request details include item and destination",
+        [
+            requestDetails.json.part.part_UUID,
+            requestDetails.json.location.location_UUID,
+        ],
+        [id, SEED_LOCATION],
+    );
+    check(
+        "request details include complete submission data",
+        [
+            requestDetails.json.quantity,
+            requestDetails.json.needed_by,
+            requestDetails.json.reason,
+            requestDetails.json.requester,
+        ],
+        [
+            requestBody.quantity,
+            requestBody.needed_by,
+            requestBody.reason,
+            restockRequest.json.requester,
+        ],
+    );
+    check(
+        "user without Inventory feature cannot approve",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${request_UUID}/decision`,
+                noInv,
+                { status: "APPROVED" },
+            )
+        ).status,
+        403,
+    );
+
+    const stockBeforeApproval = await call("GET", url, token);
+    const approved = await call(
+        "POST",
+        `/api/inventory/requests/${request_UUID}/decision`,
+        token,
+        { status: "APPROVED" },
+    );
+    check("restock approval returns 200", approved.status, 200);
+    check("approved status persisted", approved.json.request.status, "APPROVED");
+    check(
+        "reviewer recorded",
+        typeof approved.json.request.reviewer,
+        "string",
+    );
+    check(
+        "approval increments stock",
+        approved.json.stock.total_quantity,
+        stockBeforeApproval.json.total_quantity + requestBody.quantity,
+    );
+    const partsAfterApproval = await call("GET", `${P}?search=${tag}`, token);
+    check(
+        "approved stock appears in Parts and Supplies",
+        partsAfterApproval.json.find((part: Json) => part.part_UUID === id)
+            ?.total_quantity,
+        stockBeforeApproval.json.total_quantity + requestBody.quantity,
+    );
+    const approvalHistory = await call(
+        "GET",
+        `${P}/${id}/history?transaction_type=RECEIPT`,
+        token,
+    );
+    const approvalReceipt = (approvalHistory.json as Json[]).find(
+        (record) => record.reference === `RESTOCK-${request_UUID}`,
+    );
+    check(
+        "approval creates a stock receipt",
+        approvalReceipt?.quantity_change,
+        requestBody.quantity,
+    );
+    check(
+        "receipt identifies restock approval",
+        approvalReceipt?.remarks,
+        "Restock request approved",
+    );
+    check(
+        "duplicate approval is rejected",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${request_UUID}/decision`,
+                token,
+                { status: "APPROVED" },
+            )
+        ).status,
+        409,
+    );
+
+    const rejectedRequest = await call(
+        "POST",
+        "/api/inventory/requests",
+        token,
+        { ...requestBody, quantity: 1 },
+    );
+    check(
+        "second restock request creation -> 201",
+        rejectedRequest.status,
+        201,
+    );
+    const rejected_UUID = rejectedRequest.json.request_UUID as string;
+    check(
+        "rejection requires a reason",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${rejected_UUID}/decision`,
+                token,
+                { status: "REJECTED" },
+            )
+        ).status,
+        400,
+    );
+    const stockBeforeRejection = await call("GET", url, token);
+    const rejected = await call(
+        "POST",
+        `/api/inventory/requests/${rejected_UUID}/decision`,
+        token,
+        { status: "REJECTED", review_note: "Request is not needed" },
+    );
+    check("restock rejection returns 200", rejected.status, 200);
+    check("rejected status persisted", rejected.json.request.status, "REJECTED");
+    check(
+        "rejection reason persisted",
+        rejected.json.request.review_note,
+        "Request is not needed",
+    );
+    check(
+        "rejection does not change stock",
+        (await call("GET", url, token)).json.total_quantity,
+        stockBeforeRejection.json.total_quantity,
+    );
+    check(
+        "duplicate rejection is rejected",
+        (
+            await call(
+                "POST",
+                `/api/inventory/requests/${rejected_UUID}/decision`,
+                token,
+                { status: "REJECTED", review_note: "Duplicate" },
+            )
+        ).status,
+        409,
     );
 }
 

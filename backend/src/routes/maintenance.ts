@@ -6,6 +6,8 @@ import {
     createAdSchema,
     getAdRecord,
     listAdRecords,
+    listAdRecordsWithQuery,
+    listAdRecordsQuerySchema,
     updateAdRecord,
     updateAdSchema,
 } from "../services/maintenance/ad-records.service.js";
@@ -15,10 +17,13 @@ import {
     createCpcpTask,
     getCpcpTask,
     listCpcpTasks,
+    listCpcpTasksWithQuery,
+    listCpcpTasksQuerySchema,
     updateCpcpSchema,
     updateCpcpTask,
 } from "../services/maintenance/cpcp-tasks.service.js";
 import { listQuerySchema } from "../services/maintenance/shared.js";
+import { formatPagedResponse, setTotalCountHeader } from "../lib/query.js";
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Maintenance).
 export const maintenanceRouter = Router();
@@ -45,7 +50,15 @@ maintenanceRouter.post("/ad-records", async (req, res) => {
 
 // BE-10  GET /api/maintenance/ad-records?aircraft_UUID=&limit=&offset=
 // -> newest effective date first; X-Total-Count holds the total match count
+// Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 maintenanceRouter.get("/ad-records", async (req, res) => {
+    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    if (hasPagingParams) {
+        const query = parseOrThrow(listAdRecordsQuerySchema, req.query);
+        const result = await listAdRecordsWithQuery(query);
+        setTotalCountHeader(res, result.total);
+        return res.json(formatPagedResponse(result));
+    }
     const filters = parseOrThrow(listQuerySchema, req.query);
     const { total, records } = await listAdRecords(filters);
     res.set("X-Total-Count", String(total)).json(records);
@@ -91,7 +104,15 @@ maintenanceRouter.post("/cpcp-tasks", async (req, res) => {
 });
 
 // BE-10  GET /api/maintenance/cpcp-tasks?aircraft_UUID=&limit=&offset=
+// Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 maintenanceRouter.get("/cpcp-tasks", async (req, res) => {
+    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    if (hasPagingParams) {
+        const query = parseOrThrow(listCpcpTasksQuerySchema, req.query);
+        const result = await listCpcpTasksWithQuery(query);
+        setTotalCountHeader(res, result.total);
+        return res.json(formatPagedResponse(result));
+    }
     const filters = parseOrThrow(listQuerySchema, req.query);
     const { total, records } = await listCpcpTasks(filters);
     res.set("X-Total-Count", String(total)).json(records);

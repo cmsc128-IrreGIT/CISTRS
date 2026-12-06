@@ -107,6 +107,17 @@ export async function toTransactionResponses(rows: TransactionWithRelations[]) {
         quantity_change: row.quantity_change,
         created_at: row.created_at,
         remarks,
+        reference: row.reference,
+        received_at: row.received_at,
+        issued_at: row.issued_at,
+        movement_date:
+            (row.received_at ?? row.issued_at)?.toISOString().slice(0, 10) ??
+            null,
+        supplier_UUID: row.supplier_UUID,
+        supplier_name: row.supplier_name,
+        recipient: row.recipient,
+        previous_values: row.previous_values,
+        updated_values: row.updated_values,
         aircraft: aircraft_UUID
             ? {
                   aircraft_UUID,

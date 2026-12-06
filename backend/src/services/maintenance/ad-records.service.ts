@@ -20,7 +20,10 @@ import {
     uuidField,
     type ListQuery,
     type RuleIssue,
+    transactionWithRetry,
+    assertOptimisticLock,
 } from "./shared.js";
+import { createQuery, buildListQuerySchema } from "../../lib/query.js";
 
 // =============================================================================
 // Airworthiness Directive (AD) records
@@ -157,25 +160,27 @@ export async function createAdRecord(input: CreateAdInput) {
     await findAircraftOr404(input.aircraft_UUID);
     await assertActiveEmployee(input.mechanic_emp_UUID, "Mechanic");
 
-    const created = await prisma.adRecord.create({
-        data: {
-            aircraft_UUID: input.aircraft_UUID,
-            mechanic_emp_UUID: input.mechanic_emp_UUID,
-            faa_ad_number: input.faa_ad_number,
-            amendment_number: input.amendment_number,
-            subject: input.subject,
-            ad_category: input.ad_category,
-            effective_date: dateData(input.effective_date)!,
-            compliance_method: input.compliance_method,
-            frequency: input.frequency,
-            date_of_compliance: dateData(input.date_of_compliance),
-            next_due_date: dateData(input.next_due_date),
-            next_due_hours: input.next_due_hours,
-            mechanic_license_number: input.mechanic_license_number,
-            remarks: input.remarks,
-            pdf_link: input.pdf_link,
-        },
-        select: { ad_UUID: true },
+    const created = await transactionWithRetry(async (tx) => {
+        return tx.adRecord.create({
+            data: {
+                aircraft_UUID: input.aircraft_UUID,
+                mechanic_emp_UUID: input.mechanic_emp_UUID,
+                faa_ad_number: input.faa_ad_number,
+                amendment_number: input.amendment_number,
+                subject: input.subject,
+                ad_category: input.ad_category,
+                effective_date: dateData(input.effective_date)!,
+                compliance_method: input.compliance_method,
+                frequency: input.frequency,
+                date_of_compliance: dateData(input.date_of_compliance),
+                next_due_date: dateData(input.next_due_date),
+                next_due_hours: input.next_due_hours,
+                mechanic_license_number: input.mechanic_license_number,
+                remarks: input.remarks,
+                pdf_link: input.pdf_link,
+            },
+            select: { ad_UUID: true },
+        });
     });
     return getAdRecord(created.ad_UUID);
 }
@@ -212,6 +217,53 @@ export async function listAdRecords(filters: ListQuery) {
         }),
     ]);
     return { total, records: rows.map(toAdResponse) };
+}
+
+// QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
+export const listAdRecordsQuerySchema = buildListQuerySchema({
+    allowedSortFields: ["effective_date", "faa_ad_number", "ad_category", "created_at"],
+    defaultSortField: "effective_date",
+    searchFields: ["faa_ad_number", "subject", "ad_category"],
+    requireAllSearchTokens: true,
+    extraFields: {
+        aircraft_UUID: uuidField("aircraft_UUID").optional(),
+    },
+});
+
+export type ListAdRecordsQueryV2 = z.infer<typeof listAdRecordsQuerySchema>;
+
+export async function listAdRecordsWithQuery(query: ListAdRecordsQueryV2) {
+    type AdRowWithRelations = Prisma.AdRecordGetPayload<{ include: typeof adInclude }>;
+
+    const builder = createQuery<AdRowWithRelations>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        model: prisma.adRecord as any,
+        include: adInclude,
+        search: { fields: ["faa_ad_number", "subject", "ad_category"], requireAllTokens: true },
+        sort: {
+            allowedFields: ["effective_date", "faa_ad_number", "ad_category", "created_at"],
+            defaultField: "effective_date",
+            defaultOrder: "desc",
+        },
+    });
+
+    if (query.aircraft_UUID) builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
+    builder.search(typeof query.search === "string" ? query.search : "");
+    builder.sort(
+        typeof query.sort_by === "string" ? query.sort_by : undefined,
+        (typeof query.sort_order === "string" ? query.sort_order : "desc") as "asc" | "desc",
+    );
+    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+
+    const result = await builder.execute();
+
+    return {
+        total: result.total,
+        records: result.records.map(toAdResponse),
+        page: result.page,
+        pageSize: result.pageSize,
+        totalPages: result.totalPages,
+    };
 }
 
 // -----------------------------------------------------------------------------
@@ -265,24 +317,31 @@ export async function updateAdRecord(ad_UUID: string, input: UpdateAdInput) {
         await assertActiveEmployee(input.mechanic_emp_UUID, "Mechanic");
     }
 
-    await prisma.adRecord.update({
-        where: { ad_UUID },
-        data: {
-            mechanic_emp_UUID: input.mechanic_emp_UUID,
-            faa_ad_number: input.faa_ad_number,
-            amendment_number: input.amendment_number,
-            subject: input.subject,
-            ad_category: input.ad_category,
-            effective_date: dateData(input.effective_date) ?? undefined,
-            compliance_method: input.compliance_method,
-            frequency: input.frequency,
-            date_of_compliance: dateData(input.date_of_compliance),
-            next_due_date: dateData(input.next_due_date),
-            next_due_hours: input.next_due_hours,
-            mechanic_license_number: input.mechanic_license_number,
-            remarks: input.remarks,
-            pdf_link: input.pdf_link,
-        },
+    const data: Prisma.AdRecordUncheckedUpdateInput = {
+        mechanic_emp_UUID: input.mechanic_emp_UUID,
+        faa_ad_number: input.faa_ad_number,
+        amendment_number: input.amendment_number,
+        subject: input.subject,
+        ad_category: input.ad_category,
+        effective_date: dateData(input.effective_date) ?? undefined,
+        compliance_method: input.compliance_method,
+        frequency: input.frequency,
+        date_of_compliance: dateData(input.date_of_compliance),
+        next_due_date: dateData(input.next_due_date),
+        next_due_hours: input.next_due_hours,
+        mechanic_license_number: input.mechanic_license_number,
+        remarks: input.remarks,
+        pdf_link: input.pdf_link,
+    };
+
+    // Optimistic lock: update only if updated_at hasn't changed
+    const count = await transactionWithRetry(async (tx) => {
+        return tx.adRecord.updateMany({
+            where: { ad_UUID, updated_at: existing.updated_at },
+            data,
+        });
     });
+    assertOptimisticLock(count, "adRecord");
+
     return getAdRecord(ad_UUID);
 }
