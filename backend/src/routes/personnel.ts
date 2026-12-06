@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { FEATURE as EMPLOYEE_CONTACT_FEATURE } from "../config/permissions.js";
 import {
     createImageFileRouter,
     discardUploadedImage,
@@ -53,10 +54,15 @@ export const personnelRouter = Router();
 export const profilePhotoFileRouter = createImageFileRouter("profile");
 const profile_photo_upload = imageUpload("profile");
 
+function canManageEmployeeContactFields(features: string[]) {
+    return [EMPLOYEE_CONTACT_FEATURE.Personnel, EMPLOYEE_CONTACT_FEATURE.Availability, EMPLOYEE_CONTACT_FEATURE.UserAccounts].every((feature) => features.includes(feature));
+}
+
 function normalizeEmployeeBody(body: unknown) {
     if (!body || typeof body !== "object") return body;
     const values = { ...(body as Record<string, unknown>) };
-    for (const field of [
+    for (const field of [        "work_email",
+        "contact_number",
         "m_name",
         "suffix",
         "blood_type",
@@ -92,10 +98,16 @@ personnelRouter.post(
             discardUploadedImage(req.file);
             throw error;
         }
+        if ((input.emp_number === undefined || input.work_email !== undefined || input.contact_number !== undefined) && !canManageEmployeeContactFields(req.user?.features ?? [])) {
+            discardUploadedImage(req.file);
+            res.status(403).json({ message: "Personnel management permission required" });
+            return;
+        }
         const employee = await createEmployee(
             input,
             req.user!.emp_UUID,
             req.file,
+            canManageEmployeeContactFields(req.user?.features ?? []),
         );
         await recordAuditEvent(req.user!, {
             record_type: "Employee",
@@ -156,11 +168,17 @@ personnelRouter.patch(
             discardUploadedImage(req.file);
             throw error;
         }
+        if ((input.work_email !== undefined || input.contact_number !== undefined) && !canManageEmployeeContactFields(req.user?.features ?? [])) {
+            discardUploadedImage(req.file);
+            res.status(403).json({ message: "Personnel management permission required" });
+            return;
+        }
         const employee = await updateEmployee(
             emp_UUID,
             input,
             req.user!.emp_UUID,
             req.file,
+            canManageEmployeeContactFields(req.user?.features ?? []),
         );
         await recordAuditEvent(req.user!, {
             record_type: "Employee",

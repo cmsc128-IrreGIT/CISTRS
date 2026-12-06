@@ -178,6 +178,14 @@ model Base {
   @@map("base")
 }
 
+model Department {
+  department_UUID String @id @default(uuid()) @db.Uuid
+  department_name String
+  normalized_name String @unique
+
+  @@map("department")
+}
+
 model EmploymentStatus {
   emp_status_UUID String     @id @default(uuid()) @db.Uuid
   status_name     String     @unique
