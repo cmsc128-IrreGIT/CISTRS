@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { add_inventory_request_preview } from "../../src/features/inventory/hooks/use_inventory_request_previews";
 import DashboardPage from "../../src/features/dashboard/pages/dashboard_page";
+import { availability_service } from "../../src/features/personnel/services/personnel_service";
 import Sidebar from "../../src/shared/components/navigation/sidebar";
 import useInventory from "../../src/features/inventory/hooks/use_inventory";
 import {
@@ -149,6 +150,9 @@ it.each([
 it.each([
     [["Personnel", "Availability"], "/personnel"],
     [["Availability"], "/personnel"],
+    [["Personnel"], "/personnel"],
+    [["Inventory"], "/personnel"],
+    [["Dashboard"], "/personnel"],
 ] as const)(
     "keeps one Personnel sidebar entry with %j access",
     (features, href) => {
@@ -435,12 +439,12 @@ it("keeps pilot navigation usable and retries failed records", async () => {
             );
         }
 
-        if (url.endsWith("/personnel/employees")) {
+        if (url.endsWith("/personnel/employees/e")) {
             reminder_requests += 1;
-
             if (reminder_requests === 1) {
                 throw new Error("Network failure");
             }
+            return Response.json({ emp_UUID: "e", licenses: [] });
         }
 
         return new Response(JSON.stringify([]));
@@ -512,8 +516,9 @@ it("shows today beside Overview and summarizes the mechanic’s workspace", asyn
 });
 
 it.each([
-    [["Dashboard", "Personnel"], true],
-    [["Dashboard", "Availability"], true],
+    [["Dashboard", "Availability", "Personnel", "User Accounts"], true],
+    [["Dashboard", "Personnel"], false],
+    [["Dashboard", "Availability"], false],
     [["Dashboard"], false],
 ] as const)(
     "shows the admin availability shortcut only with an allowed feature",
@@ -522,7 +527,7 @@ it.each([
         state.features = [...features];
         show();
         const shortcut = screen.queryByRole("link", {
-            name: "Personnel availability",
+            name: /^Personnel availability/,
         });
         if (allowed)
             expect(shortcut).toHaveAttribute("href", "/personnel/availability");
@@ -563,6 +568,155 @@ it("links the dashboard to Restock Requests and counts only open restock preview
     expect(
         screen.getByText("1 open restock request in this session."),
     ).toBeInTheDocument();
+});
+
+function availability_test_date(offset = 0) {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 10);
+}
+
+function availability_test_record(
+    employee: string,
+    date: string,
+    status: "Available" | "Unavailable",
+) {
+    return {
+        availability_UUID: `${employee}-${date}`,
+        emp_UUID: employee,
+        date,
+        status,
+        notes: null,
+        created_at: `${date}T00:00:00Z`,
+        updated_at: `${date}T00:00:00Z`,
+    };
+}
+
+it.each([
+    "First Officer",
+    "Accountable Manager",
+    "Inventory Officer",
+    "Chief Aircraft Mechanic",
+    "Quality Manager",
+    "Other staff",
+])(
+    "shows today's saved personal availability in Overview for %s",
+    async (position) => {
+        state.position = position;
+        state.features = ["Dashboard", "Availability"];
+        const today = availability_test_date();
+        const future = availability_test_date(1);
+        const list = vi.spyOn(availability_service, "list").mockResolvedValue({
+            items: [
+                availability_test_record("e", today, "Unavailable"),
+                availability_test_record("e", future, "Available"),
+            ],
+            total: 2,
+            page: 1,
+            limit: 200,
+        });
+        try {
+            show();
+            const card = await screen.findByRole("link", {
+                name: /My availability.*Unavailable/,
+            });
+            expect(card).toHaveAttribute("href", "/personnel/availability");
+            expect(list).toHaveBeenCalledWith(
+                expect.objectContaining({ emp_UUID: "e" }),
+            );
+            expect(
+                screen.queryByRole("link", { name: /^Personnel availability/ }),
+            ).not.toBeInTheDocument();
+        } finally {
+            list.mockRestore();
+        }
+    },
+);
+
+it("shows staff availability counts for today in the administrator Overview", async () => {
+    state.position = "President / CEO";
+    state.features = [
+        "Dashboard",
+        "Availability",
+        "Personnel",
+        "User Accounts",
+    ];
+    const today = availability_test_date();
+    const list = vi.spyOn(availability_service, "list").mockResolvedValue({
+        items: [
+            availability_test_record("e", today, "Available"),
+            availability_test_record("other", today, "Unavailable"),
+            availability_test_record(
+                "other",
+                availability_test_date(1),
+                "Available",
+            ),
+        ],
+        total: 3,
+        page: 1,
+        limit: 200,
+    });
+    try {
+        show();
+        const card = await screen.findByRole("link", {
+            name: /Personnel availability.*1 available.*1 unavailable/i,
+        });
+        expect(card).toHaveAttribute("href", "/personnel/availability");
+        expect(list).toHaveBeenCalledWith(
+            expect.objectContaining({ emp_UUID: undefined }),
+        );
+        expect(
+            screen.queryByRole("link", { name: /^My availability/ }),
+        ).not.toBeInTheDocument();
+    } finally {
+        list.mockRestore();
+    }
+});
+
+it("does not request availability for an account without either read permission", async () => {
+    state.position = "Inventory Officer";
+    state.features = ["Dashboard"];
+    const list = vi
+        .spyOn(availability_service, "list")
+        .mockResolvedValue({ items: [], total: 0, page: 1, limit: 200 });
+    try {
+        show();
+        expect(
+            screen.queryByRole("link", { name: /^My availability/ }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("link", { name: /^Personnel availability/ }),
+        ).not.toBeInTheDocument();
+        expect(list).not.toHaveBeenCalled();
+    } finally {
+        list.mockRestore();
+    }
+});
+
+it("does not turn User Accounts permission into staff availability management", async () => {
+    state.position = "President / CEO";
+    state.features = ["Dashboard", "Availability", "User Accounts"];
+    const list = vi
+        .spyOn(availability_service, "list")
+        .mockResolvedValue({ items: [], total: 0, page: 1, limit: 200 });
+    try {
+        show();
+        expect(
+            await screen.findByRole("link", {
+                name: /My availability.*Not recorded/i,
+            }),
+        ).toHaveAttribute("href", "/personnel/availability");
+        expect(
+            screen.queryByRole("link", { name: /^Personnel availability/ }),
+        ).not.toBeInTheDocument();
+        expect(list).toHaveBeenCalledWith(
+            expect.objectContaining({ emp_UUID: "e" }),
+        );
+    } finally {
+        list.mockRestore();
+    }
 });
 
 it("shows aircraft document activity to the accountable manager without inventory access", async () => {

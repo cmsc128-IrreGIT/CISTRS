@@ -30,7 +30,7 @@ export default function NavigationLinks({
         "/users": "User Accounts",
         "/audit": "Audit Trail",
     };
-    // Personnel also has a read-only directory for authenticated staff.
+    // Every authenticated employee can browse the basic read-only Directory.
     const items = navigation_items
         .filter(
             (item) =>

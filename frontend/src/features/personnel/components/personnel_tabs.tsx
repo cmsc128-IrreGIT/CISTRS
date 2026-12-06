@@ -1,3 +1,6 @@
+import usePersonnelTabMotion from "../hooks/use_personnel_tab_motion";
+import { useAuth } from "../../auth/hooks/auth_context";
+import { has_availability_management } from "../config/availability_access";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import { CalendarDays, UsersRound } from "lucide-react";
 import { Link } from "react-router";
@@ -12,8 +15,16 @@ export default function PersonnelTabs({
     directory_available?: boolean;
     availability_visible?: boolean;
 }) {
+    const { user } = useAuth();
+    const can_manage = has_availability_management(user?.features);
+    const indicator_ref = usePersonnelTabMotion(active);
     return (
         <WorkspaceTabs label="Personnel sections">
+            <span
+                ref={indicator_ref}
+                className="personnel-tab-motion-indicator"
+                aria-hidden="true"
+            />
             {directory_available && (
                 <Link
                     to="/personnel"
@@ -31,7 +42,8 @@ export default function PersonnelTabs({
                     }
                     className={workspace_tab_style(active === "availability")}
                 >
-                    <CalendarDays size={16} aria-hidden="true" /> Availability
+                    <CalendarDays size={16} aria-hidden="true" />{" "}
+                    {can_manage ? "Availability" : "My Availability"}
                 </Link>
             )}
         </WorkspaceTabs>

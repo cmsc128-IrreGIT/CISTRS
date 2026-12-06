@@ -79,7 +79,9 @@ export default function NotificationItem({
                             </span>
                         )}
                 </h3>
-                <p className="mt-0.5 wrap-anywhere text-sm text-slate-600">
+                <p
+                    className={`mt-0.5 wrap-anywhere text-sm text-slate-600 ${notification.event_code === "PER_CORRECTION_REQUESTED" ? "whitespace-pre-line" : ""}`}
+                >
                     {notification.message}
                 </p>
                 <span className="sr-only">{unread ? "Unread" : "Read"}</span>

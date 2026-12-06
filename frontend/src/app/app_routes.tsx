@@ -342,11 +342,11 @@ export default function AppRoutes() {
                         path="/personnel/:personnel_id/documents"
                         element={<PersonnelDocumentsPage />}
                     />
+                    <Route
+                        path="/personnel/availability"
+                        element={<AvailabilityPage />}
+                    />
                 </Route>
-                <Route
-                    path="/personnel/availability"
-                    element={<AvailabilityPage />}
-                />
 
                 <Route path="/notifications" element={<NotificationsPage />} />
                 <Route

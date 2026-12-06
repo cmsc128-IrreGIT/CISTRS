@@ -26,14 +26,16 @@ function employee_form_data(values: Partial<PersonnelInput>, photo: File) {
 }
 
 export async function create_personnel(values: PersonnelInput, photo?: File) {
+    const payload: Partial<PersonnelInput> = { ...values };
+    if (!payload.emp_number) delete payload.emp_number;
     return normalize_personnel(
         await api<PersonnelEmployeeResponse>("/personnel/employees", {
             method: "POST",
             ...(photo
-                ? { body: employee_form_data(values, photo) }
+                ? { body: employee_form_data(payload, photo) }
                 : {
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify(values),
+                      body: JSON.stringify(payload),
                   }),
         }),
     );
@@ -96,6 +98,15 @@ export async function list_staff_directory(signal?: AbortSignal) {
     return employees.map(normalize_personnel);
 }
 
+// An availability-only account needs recordable employees, not the Directory.
+export async function list_recordable_staff(signal?: AbortSignal) {
+    const employees = await api<PersonnelEmployeeResponse[]>(
+        "/personnel/recordable-staff",
+        { signal },
+    );
+    return employees.map(normalize_personnel);
+}
+
 export async function list_personnel(signal?: AbortSignal) {
     const employees = await api<PersonnelEmployeeResponse[]>(
         "/personnel/employees",
@@ -106,6 +117,18 @@ export async function list_personnel(signal?: AbortSignal) {
 
 // Availability API wrappers
 export const availability_service = {
+    save_range: (values: {
+        emp_UUID: string;
+        date: string;
+        end_date: string;
+        status: "Available" | "Unavailable";
+        notes?: string | null;
+    }) =>
+        api<{ count: number }>("/personnel/availability/range", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(values),
+        }),
     list: (params?: {
         emp_UUID?: string;
         from?: string;
@@ -211,3 +234,15 @@ export const licenses_service = {
 
     delete: (emp_license_UUID: string) => licensesApi.delete(emp_license_UUID),
 };
+
+// Fetch only the requested authorized record, not the private staff list.
+export async function get_personnel_record_view(
+    id: string,
+    signal?: AbortSignal,
+) {
+    const employee = await api<PersonnelEmployeeResponse>(
+        `/personnel/record-view/${encodeURIComponent(id)}`,
+        { signal },
+    );
+    return normalize_personnel(employee);
+}

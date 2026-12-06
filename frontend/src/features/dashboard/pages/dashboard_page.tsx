@@ -1,4 +1,8 @@
 import {
+    has_availability_access,
+    has_availability_read_access,
+} from "../../personnel/config/availability_access";
+import {
     BookOpen,
     CalendarDays,
     CircleAlert,
@@ -76,11 +80,15 @@ export default function DashboardPage() {
     );
     const uses_inventory = config.panels.includes("stock");
     const uses_availability = config.panels.includes("availability");
-    const can_view_availability = features.includes("Availability");
-    const can_read_availability = features.includes("Personnel");
+    const can_view_availability = has_availability_access(features);
+    const can_read_availability = has_availability_read_access(features);
     const summary = useDashboardSummary(
         uses_inventory,
-        uses_availability && can_read_availability ? user?.emp_UUID : undefined,
+        (uses_availability || config.metrics.includes("availability")) &&
+            can_read_availability
+            ? user?.emp_UUID
+            : undefined,
+        config.metrics.includes("staff_availability"),
     );
     const reminders = usePilotReminders(
         (workspace === "pilot" || workspace === "pilot_mechanic") &&
@@ -224,6 +232,7 @@ export default function DashboardPage() {
         },
         availability: {
             label: "My availability",
+            inline_value: true,
             value: (
                 <StatusBadge
                     tone={
@@ -238,7 +247,7 @@ export default function DashboardPage() {
                         ? "Loading..."
                         : summary.availability_state.error ||
                             !summary.availability_state.enabled
-                          ? "Unavailable"
+                          ? "Unable to load"
                           : availability || "Not recorded"}
                 </StatusBadge>
             ),
@@ -247,6 +256,22 @@ export default function DashboardPage() {
         },
         staff_availability: {
             label: "Personnel availability",
+            value: summary.availability_state.loading ? (
+                "Loading…"
+            ) : summary.availability_state.error ? (
+                "Unable to load"
+            ) : (
+                <div className="inline-flex flex-nowrap items-center gap-2 whitespace-nowrap text-xs">
+                    <span className="font-medium text-emerald-700">
+                        {summary.staff_availability_counts.available} available
+                    </span>
+                    <span className="font-medium text-red-700">
+                        {summary.staff_availability_counts.unavailable}{" "}
+                        unavailable
+                    </span>
+                </div>
+            ),
+            hint: "Recorded today",
             icon: CalendarDays,
             to: "/personnel/availability",
         },

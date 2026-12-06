@@ -4,9 +4,8 @@ import { prisma } from "../lib/prisma.js";
 
 // =============================================================================
 // Staff directory service
-//   Basic work details of active employees, readable by any authenticated
-//   account (no Personnel feature). Feeds the pilot / mechanic dropdowns, the
-//   fuel `issued_to` picker and the supervisor field.
+//   Basic work details of active employees, readable by authenticated staff.
+//   Operational staff lookups and availability rosters use a smaller response.
 //   Never returns sensitive Personnel data (birth date, blood type, contacts...).
 // =============================================================================
 
@@ -57,11 +56,16 @@ export function toStaffDirectoryEntry<
     };
 }
 
-export async function listStaffDirectory(query: ListStaffDirectoryQuery = {}) {
+export async function listStaffDirectory(
+    query: ListStaffDirectoryQuery = {},
+    employeeUUID?: string,
+) {
     const tokens = (query.q ?? "").split(/\s+/).filter(Boolean);
 
     const where: Prisma.EmployeeWhereInput = {
         record_status: "Active",
+        // The availability roster supplies the authenticated employee ID for personal access.
+        ...(employeeUUID !== undefined ? { emp_UUID: employeeUUID } : {}),
         ...(query.category
             ? {
                   personnel_category: {
@@ -94,4 +98,23 @@ export async function listStaffDirectory(query: ListStaffDirectoryQuery = {}) {
     });
 
     return employees.map(toStaffDirectoryEntry);
+}
+
+// Employee selectors need identity and role information, not department or base.
+// Do not expose the full directory response through operational lookup routes.
+export async function listStaffLookup(
+    query: ListStaffDirectoryQuery = {},
+    employeeUUID?: string,
+) {
+    const employees = await listStaffDirectory(query, employeeUUID);
+    return employees.map((employee) => ({
+        emp_UUID: employee.emp_UUID,
+        emp_number: employee.emp_number,
+        f_name: employee.f_name,
+        m_name: employee.m_name,
+        l_name: employee.l_name,
+        suffix: employee.suffix,
+        position: employee.position,
+        personnel_category: employee.personnel_category,
+    }));
 }

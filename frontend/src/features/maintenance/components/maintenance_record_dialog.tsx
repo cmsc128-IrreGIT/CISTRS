@@ -111,7 +111,7 @@ export default function MaintenanceRecordDialog({
         : undefined;
     useEffect(() => {
         const controller = new AbortController();
-        api<MaintenanceEmployee[]>("/personnel/directory", {
+        api<MaintenanceEmployee[]>("/personnel/staff-lookup", {
             signal: controller.signal,
         })
             .then((rows) => {

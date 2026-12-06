@@ -225,16 +225,20 @@ describe("preview records", () => {
             const dialog = within(
                 screen.getByRole("dialog", { name: "Record availability" }),
             );
-            await user.selectOptions(
+            await select_personnel_test_option(
+                user,
                 dialog.getByRole("combobox", { name: /^Personnel/ }),
                 "personnel-demo-1",
             );
-            fireEvent.change(dialog.getByLabelText(/^Date/), {
-                target: { value: "2026-10-07" },
-            });
-            await user.selectOptions(
-                dialog.getByRole("combobox", { name: /^Availability/ }),
-                value,
+            select_personnel_test_date(
+                dialog.getByLabelText(/^Date/),
+                "2026-10-07",
+            );
+            await user.click(
+                dialog.getByRole("combobox", { name: /Availability/ }),
+            );
+            await user.click(
+                dialog.getByRole("option", { name: value, exact: true }),
             );
             await user.click(
                 dialog.getByRole("button", { name: "Save availability" }),
@@ -258,7 +262,8 @@ describe("preview records", () => {
                 "Not recorded",
             ),
         ).toBeInTheDocument();
-        await user.selectOptions(
+        await select_personnel_test_option(
+            user,
             screen.getByLabelText("Availability"),
             "Not recorded",
         );
@@ -270,3 +275,36 @@ describe("preview records", () => {
         ).toBeInTheDocument();
     });
 });
+
+async function select_personnel_test_option(
+    user: ReturnType<typeof userEvent.setup>,
+    control: HTMLElement,
+    value: string,
+) {
+    await user.click(control);
+    const option = within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .find((item) => item.getAttribute("data-value") === value);
+    if (!option) throw new Error(`Option not found: ${value}`);
+    await user.click(option);
+}
+
+function select_personnel_test_date(control: HTMLElement, date: string) {
+    fireEvent.click(control);
+    const picker = within(screen.getByRole("dialog", { name: "Choose date" }));
+    const month = picker.getByRole("button", { name: "Calendar month" });
+    if (month.getAttribute("data-month") !== date.slice(0, 7)) {
+        fireEvent.click(month);
+        fireEvent.change(picker.getByLabelText("Calendar year"), {
+            target: { value: date.slice(0, 4) },
+        });
+        const month_name = new Intl.DateTimeFormat("en-GB", {
+            month: "long",
+            timeZone: "UTC",
+        }).format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
+        fireEvent.click(
+            picker.getByRole("button", { name: month_name, exact: true }),
+        );
+    }
+    fireEvent.click(picker.getByRole("button", { name: date, exact: true }));
+}
