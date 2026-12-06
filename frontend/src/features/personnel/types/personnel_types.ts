@@ -26,6 +26,8 @@ export type MedicalRecordView = {
 };
 
 export type PersonnelEmployeeResponse = {
+    work_email?: string | null;
+    contact_number?: string | null;
     emp_UUID: string;
     emp_number: string;
     f_name: string;
@@ -83,6 +85,8 @@ export type PersonnelRecord = PersonnelFormValues & {
 };
 
 export type PersonnelInput = {
+    work_email?: string | null;
+    contact_number?: string | null;
     emp_number: string;
     f_name: string;
     m_name?: string | null;
@@ -109,7 +113,13 @@ export type PersonnelLookups = {
         personnel_category_UUID: string;
         category_name: string;
     }[];
-    positions: { position_UUID: string; position_name: string }[];
+    departments?: string[];
+    positions: {
+        position_UUID: string;
+        position_name: string;
+        default_department?: string | null;
+        default_personnel_category_UUID?: string | null;
+    }[];
 };
 
 export type LookupItem = { id: string; name: string };

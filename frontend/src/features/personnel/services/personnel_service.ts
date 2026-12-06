@@ -26,14 +26,16 @@ function employee_form_data(values: Partial<PersonnelInput>, photo: File) {
 }
 
 export async function create_personnel(values: PersonnelInput, photo?: File) {
+    const payload: Partial<PersonnelInput> = { ...values };
+    if (!payload.emp_number) delete payload.emp_number;
     return normalize_personnel(
         await api<PersonnelEmployeeResponse>("/personnel/employees", {
             method: "POST",
             ...(photo
-                ? { body: employee_form_data(values, photo) }
+                ? { body: employee_form_data(payload, photo) }
                 : {
                       headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify(values),
+                      body: JSON.stringify(payload),
                   }),
         }),
     );

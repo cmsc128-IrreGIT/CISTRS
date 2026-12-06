@@ -447,9 +447,7 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
         dialog.queryByRole("option", { name: "Not recorded" }),
     ).not.toBeInTheDocument();
     await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
-    await user.click(
-        dialog.getByRole("option", { name: "Unavailable", exact: true }),
-    );
+    await user.click(dialog.getByRole("option", { name: "Unavailable" }));
     await user.click(dialog.getByRole("button", { name: "Save availability" }));
     await waitFor(() =>
         expect(personal_record()).toHaveTextContent("Unavailable"),
@@ -509,13 +507,62 @@ it("blocks direct edit routes for read-only personnel viewers", async () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
+async function choose_personnel_option(
+    user: ReturnType<typeof userEvent.setup>,
+    control: HTMLElement,
+    value: string,
+) {
+    await user.click(control);
+    const list = screen.getByRole("listbox");
+    const option = within(list)
+        .getAllByRole("option")
+        .find((item) => item.getAttribute("data-value") === value);
+    expect(option).toBeDefined();
+    await user.click(option!);
+    expect(control).toHaveAttribute("data-value", value);
+}
+
+async function choose_personnel_date(
+    user: ReturnType<typeof userEvent.setup>,
+    control: HTMLElement,
+    date: string,
+) {
+    await user.click(control);
+    const calendar = within(
+        screen.getByRole("dialog", { name: "Choose date" }),
+    );
+    await user.click(calendar.getByRole("button", { name: "Calendar month" }));
+    const picker = within(
+        calendar.getByRole("group", { name: "Choose month and year" }),
+    );
+    fireEvent.change(picker.getByLabelText("Calendar year"), {
+        target: { value: date.slice(0, 4) },
+    });
+    const month = new Intl.DateTimeFormat("en-US", {
+        month: "long",
+        timeZone: "UTC",
+    }).format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
+    await user.click(picker.getByRole("button", { name: month }));
+    await user.click(calendar.getByRole("button", { name: date }));
+    expect(control).toHaveAttribute("data-date", date);
+}
 it("adds and edits live personnel records through the review workflow", async () => {
     const fetch_employees = mount("/personnel", "admin-live-editor");
     const fallback = fetch_employees.getMockImplementation()!;
     const position_id = "83000000-0000-4000-8000-000000000003";
+    const existing_id = employees[1].emp_number;
+    const generated_id = "SA-0003";
+    const updated_email = "updated@example.test";
+    const updated_phone = "+639171234567";
     const lookups = {
+        departments: ["Aircraft Maintenance Technician", "Maintenance"],
         positions: [
-            { position_UUID: position_id, position_name: "Technician" },
+            {
+                position_UUID: position_id,
+                position_name: "Technician",
+                default_department: "Maintenance",
+                default_personnel_category_UUID: "category-1",
+            },
         ],
         bases: [{ base_UUID: "base-1", base_name: "Main base" }],
         employment_statuses: [
@@ -535,9 +582,25 @@ it("adds and edits live personnel records through the review workflow", async ()
             path.endsWith("/personnel/employees/tech-1") &&
             init?.method === "PATCH"
         ) {
+            const body = JSON.parse(String(init.body));
             return Response.json({
                 ...employees[1],
-                ...JSON.parse(String(init.body)),
+                ...body,
+                emp_number: existing_id,
+                contacts: [
+                    {
+                        contact: {
+                            contact_type: "Email",
+                            contact_value: body.work_email,
+                        },
+                    },
+                    {
+                        contact: {
+                            contact_type: "Phone",
+                            contact_value: body.contact_number,
+                        },
+                    },
+                ],
             });
         }
         if (path.endsWith("/personnel/employees") && init?.method === "POST") {
@@ -545,6 +608,7 @@ it("adds and edits live personnel records through the review workflow", async ()
                 {
                     ...JSON.parse(String(init.body)),
                     emp_UUID: "new-staff",
+                    emp_number: generated_id,
                     position: { position_name: "Technician" },
                     employment_status: { status_name: "Active" },
                 },
@@ -568,44 +632,68 @@ it("adds and edits live personnel records through the review workflow", async ()
     expect(first).toHaveValue("Demo");
     await user.clear(first);
     await user.type(first, "Updated");
-    fireEvent.change(edit.getByLabelText(/Date of birth/), {
-        target: { value: "1990-01-01" },
-    });
-    await user.selectOptions(edit.getByLabelText(/^Sex/), "Male");
+    await choose_personnel_date(
+        user,
+        edit.getByLabelText(/Date of birth/),
+        "1990-01-01",
+    );
+    await choose_personnel_option(user, edit.getByLabelText(/^Sex/), "Male");
     await user.click(edit.getByRole("button", { name: "Next" }));
     expect(edit.getByLabelText(/Work email/)).toHaveValue(
         "technician@example.test",
     );
-    expect(edit.getByLabelText(/Work email/)).toBeDisabled();
-    async function fillWork(dialog: ReturnType<typeof within>, id: string) {
+    const workEmail = edit.getByLabelText(/Work email/);
+    const contactNumber = edit.getByLabelText(/Contact number/);
+    expect(workEmail).toBeEnabled();
+    expect(contactNumber).toBeEnabled();
+    await user.clear(workEmail);
+    await user.type(workEmail, updated_email);
+    await user.clear(contactNumber);
+    await user.type(contactNumber, updated_phone);
+    async function fillWork(
+        dialog: ReturnType<typeof within>,
+        expectedId: string,
+    ) {
         const employeeId = dialog.getByLabelText(/Employee ID/);
-        await user.clear(employeeId);
-        await user.type(employeeId, id);
-        const department = dialog.getByLabelText(/Department/);
-        await user.clear(department);
-        await user.type(department, "Aircraft Maintenance Technician");
-        await user.selectOptions(
+        expect(employeeId).toHaveAttribute("readonly");
+        expect(employeeId).toHaveValue(expectedId);
+        await choose_personnel_option(
+            user,
             dialog.getByLabelText(/^Position/),
             position_id,
         );
-        await user.selectOptions(
+        if (expectedId === existing_id) {
+            await choose_personnel_option(
+                user,
+                dialog.getByLabelText(/Department/),
+                "department:Aircraft Maintenance Technician",
+            );
+        }
+        await choose_personnel_option(
+            user,
             dialog.getByLabelText(/Employment status/),
             "status-1",
         );
-        await user.selectOptions(
+        await choose_personnel_option(
+            user,
             dialog.getByLabelText(/Assigned base/),
             "base-1",
         );
-        await user.selectOptions(
-            dialog.getByLabelText(/Personnel category/),
-            "category-1",
+        if (expectedId === existing_id) {
+            await choose_personnel_option(
+                user,
+                dialog.getByLabelText(/Personnel category/),
+                "category-1",
+            );
+        }
+        await choose_personnel_date(
+            user,
+            dialog.getByLabelText(/Date hired/),
+            "2020-01-01",
         );
-        fireEvent.change(dialog.getByLabelText(/Date hired/), {
-            target: { value: "2020-01-01" },
-        });
         await user.click(dialog.getByRole("button", { name: "Review entry" }));
     }
-    await fillWork(edit, "SA-0002");
+    await fillWork(edit, existing_id);
     expect(
         edit.getByRole("heading", { name: "Review personnel entry" }),
     ).toBeInTheDocument();
@@ -621,10 +709,13 @@ it("adds and edits live personnel records through the review workflow", async ()
             String(input).endsWith("/personnel/employees/tech-1") &&
             init?.method === "PATCH",
     );
-    expect(JSON.parse(String(update?.[1]?.body))).toMatchObject({
+    const updateBody = JSON.parse(String(update?.[1]?.body));
+    expect(updateBody).toMatchObject({
         f_name: "Updated",
-        emp_number: "SA-0002",
+        work_email: updated_email,
+        contact_number: updated_phone,
     });
+    expect(updateBody).not.toHaveProperty("emp_number");
     await user.click(
         within(
             screen.getByRole("navigation", { name: "Breadcrumb" }),
@@ -641,18 +732,18 @@ it("adds and edits live personnel records through the review workflow", async ()
     expect(add.getByText("Enter the first name.")).toBeInTheDocument();
     await user.type(add.getByLabelText(/First name/), "New");
     await user.type(add.getByLabelText(/Last name/), "Staff");
-    fireEvent.change(add.getByLabelText(/Date of birth/), {
-        target: { value: "1995-01-01" },
-    });
-    await user.selectOptions(add.getByLabelText(/^Sex/), "Female");
+    await choose_personnel_date(
+        user,
+        add.getByLabelText(/Date of birth/),
+        "1995-01-01",
+    );
+    await choose_personnel_option(user, add.getByLabelText(/^Sex/), "Female");
     await user.click(add.getByRole("button", { name: "Next" }));
-    await fillWork(add, "SA-0002");
-    await user.click(add.getByRole("button", { name: "Save personnel" }));
+    await fillWork(add, "Auto-generated on save");
+    expect(add.getByText("Auto-generated on save")).toBeInTheDocument();
     expect(
-        await add.findByText(/This employee ID is already in use/),
-    ).toBeInTheDocument();
-    await user.click(add.getByRole("button", { name: "Back" }));
-    await fillWork(add, "SA-0003");
+        fetch_employees.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
     await user.click(add.getByRole("button", { name: "Save personnel" }));
     expect(
         await screen.findByRole("heading", { name: "New Staff" }),
@@ -664,11 +755,17 @@ it("adds and edits live personnel records through the review workflow", async ()
             init?.method === "POST",
     );
     expect(creates).toHaveLength(1);
-    expect(JSON.parse(String(creates[0][1]?.body))).toMatchObject({
-        emp_number: "SA-0003",
+    const createBody = JSON.parse(String(creates[0][1]?.body));
+    expect(createBody).toMatchObject({
         f_name: "New",
         l_name: "Staff",
+        department: "Maintenance",
+        personnel_category_UUID: "category-1",
+        work_email: null,
+        contact_number: null,
     });
+    expect(createBody).not.toHaveProperty("emp_number");
+    expect(await screen.findAllByText(generated_id)).not.toHaveLength(0);
 }, 15_000);
 
 it("shows a saved availability record on the matching live personnel profile", async () => {
@@ -698,9 +795,7 @@ it("shows a saved availability record on the matching live personnel profile", a
         "pilot-1",
     );
     await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
-    await user.click(
-        dialog.getByRole("option", { name: "Unavailable", exact: true }),
-    );
+    await user.click(dialog.getByRole("option", { name: "Unavailable" }));
     await user.click(dialog.getByRole("button", { name: "Save availability" }));
     await waitFor(() =>
         expect(
@@ -1015,7 +1110,6 @@ it("records different personal dates independently and edits only the selected r
         await user.click(
             dialog.getByRole("option", {
                 name: index === 0 ? "Available" : "Unavailable",
-                exact: true,
             }),
         );
         await user.click(
@@ -1043,9 +1137,7 @@ it("records different personal dates independently and edits only the selected r
         screen.getByRole("dialog", { name: "Change availability" }),
     );
     await user.click(edit.getByRole("combobox", { name: /Availability/ }));
-    await user.click(
-        edit.getByRole("option", { name: "Unavailable", exact: true }),
-    );
+    await user.click(edit.getByRole("option", { name: "Unavailable" }));
     await user.click(edit.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
         expect(personal_record()).toHaveTextContent("Unavailable"),
@@ -1209,9 +1301,7 @@ it("keeps the availability form open after a failed save and allows retry", asyn
         screen.getByRole("dialog", { name: "Record availability" }),
     );
     await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
-    await user.click(
-        dialog.getByRole("option", { name: "Unavailable", exact: true }),
-    );
+    await user.click(dialog.getByRole("option", { name: "Unavailable" }));
     await user.click(dialog.getByRole("button", { name: "Save availability" }));
     expect(
         await screen.findByText("Unable to save availability"),
@@ -1614,9 +1704,7 @@ it.each([
         await user.click(
             create.getByRole("combobox", { name: /Availability/ }),
         );
-        await user.click(
-            create.getByRole("option", { name: "Available", exact: true }),
-        );
+        await user.click(create.getByRole("option", { name: "Available" }));
         await user.type(create.getByLabelText(/Notes/), "Initial note");
         await user.click(
             create.getByRole("button", { name: "Save availability" }),
@@ -1676,9 +1764,7 @@ it.each([
         ).toHaveTextContent("Available");
         expect(edit.getByLabelText(/Notes/)).toHaveValue("Initial note");
         await user.click(edit.getByRole("combobox", { name: /Availability/ }));
-        await user.click(
-            edit.getByRole("option", { name: "Unavailable", exact: true }),
-        );
+        await user.click(edit.getByRole("option", { name: "Unavailable" }));
         await user.click(edit.getByRole("button", { name: "Save changes" }));
         await waitFor(() => expect(record()).toHaveTextContent("Unavailable"));
         const mutations = fetch_employees.mock.calls.filter(
@@ -1808,9 +1894,7 @@ function select_personal_date(date: string) {
             month: "long",
             timeZone: "UTC",
         }).format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
-        fireEvent.click(
-            picker.getByRole("button", { name: label, exact: true }),
-        );
+        fireEvent.click(picker.getByRole("button", { name: label }));
     }
     fireEvent.click(
         calendar.getByRole("button", { name: new RegExp(`^${date}:`) }),
@@ -1832,7 +1916,6 @@ it.each(["Administrator", "First Officer"])(
         );
         const tab = await screen.findByRole("link", {
             name: admin ? "Availability" : "My Availability",
-            exact: true,
         });
         expect(tab).toHaveAttribute("aria-current", "page");
         if (admin) {
@@ -1875,9 +1958,7 @@ it.each(["Administrator", "First Officer"])(
             fireEvent.change(picker.getByLabelText("Calendar year"), {
                 target: { value: "2090" },
             });
-            fireEvent.click(
-                picker.getByRole("button", { name: "June", exact: true }),
-            );
+            fireEvent.click(picker.getByRole("button", { name: "June" }));
             expect(trigger).toHaveAttribute("data-month", "2090-06");
             expect(
                 calendar.queryByRole("group", {
@@ -1949,14 +2030,10 @@ it("records an inclusive personal date range in one request", async () => {
         dialog.getByRole("region", { name: "Availability date range" }),
     );
     await user.click(range.getByRole("button", { name: "Next range month" }));
-    await user.click(
-        range.getByRole("button", { name: "2090-07-01", exact: true }),
-    );
+    await user.click(range.getByRole("button", { name: "2090-07-01" }));
     expect(range.getByText("3 dates selected")).toBeInTheDocument();
     await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
-    await user.click(
-        dialog.getByRole("option", { name: "Unavailable", exact: true }),
-    );
+    await user.click(dialog.getByRole("option", { name: "Unavailable" }));
     await user.type(dialog.getByLabelText(/Notes/), "Planned leave");
     await user.click(dialog.getByRole("button", { name: "Record 3 dates" }));
     await waitFor(() =>
@@ -2016,9 +2093,7 @@ it("blocks a personal date range containing an existing date", async () => {
     expect(
         range.getByRole("button", { name: "2090-06-16: Already recorded" }),
     ).toBeDisabled();
-    await user.click(
-        range.getByRole("button", { name: "2090-06-17", exact: true }),
-    );
+    await user.click(range.getByRole("button", { name: "2090-06-17" }));
     expect(dialog.getByRole("alert")).toHaveTextContent(
         "already recorded dates",
     );
@@ -2060,11 +2135,9 @@ function select_personnel_test_date(control: HTMLElement, date: string) {
             month: "long",
             timeZone: "UTC",
         }).format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
-        fireEvent.click(
-            picker.getByRole("button", { name: month_name, exact: true }),
-        );
+        fireEvent.click(picker.getByRole("button", { name: month_name }));
     }
-    fireEvent.click(picker.getByRole("button", { name: date, exact: true }));
+    fireEvent.click(picker.getByRole("button", { name: date }));
 }
 
 it("sorts the admin availability register by personnel name in either direction", async () => {
