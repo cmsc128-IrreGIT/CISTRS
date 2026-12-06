@@ -48,17 +48,33 @@ const bloodTypeField = z.enum(
     "Blood type must be one of A+, A-, B+, B-, AB+, AB-, O+, O-",
 );
 
-const workEmailField = z.string().trim().max(254).refine(
-    (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "Enter a valid email address."
-);
-const contactNumberField = z.string().trim().max(40).refine(
-    (value) => /^\+?[\d ()-]+$/.test(value) && /^\d{7,15}$/.test(value.replace(/\D/g, "")),
-    "Enter a valid contact number."
-);
+const workEmailField = z
+    .string()
+    .trim()
+    .max(254)
+    .refine(
+        (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+        "Enter a valid email address.",
+    );
+const contactNumberField = z
+    .string()
+    .trim()
+    .max(40)
+    .refine(
+        (value) =>
+            /^\+?[\d ()-]+$/.test(value) &&
+            /^\d{7,15}$/.test(value.replace(/\D/g, "")),
+        "Enter a valid contact number.",
+    );
 
 // Update only the employee's link; never mutate a shared Contact record.
 // Multiple existing values of the same type need explicit contact management.
-async function employeeContactPatch(tx: Prisma.TransactionClient, employee_UUID: string, type: "Email" | "Phone", value: string | null | undefined) {
+async function employeeContactPatch(
+    tx: Prisma.TransactionClient,
+    employee_UUID: string,
+    type: "Email" | "Phone",
+    value: string | null | undefined,
+) {
     if (value === undefined) return;
     const links = await tx.employeeContact.findMany({
         where: { employee_UUID, contact: { contact_type: type } },
@@ -67,24 +83,48 @@ async function employeeContactPatch(tx: Prisma.TransactionClient, employee_UUID:
     if (links.length === 0 && value === null) return;
     if (links.length === 1 && links[0].contact.contact_value === value) return;
     if (links.length > 1) {
-        if (value !== null && links.some((link) => link.contact.contact_value === value)) return;
-        throw new HttpError(409, `Multiple ${type === "Email" ? "email addresses" : "phone numbers"} are recorded. Resolve the existing contacts before replacing them.`);
+        if (
+            value !== null &&
+            links.some((link) => link.contact.contact_value === value)
+        )
+            return;
+        throw new HttpError(
+            409,
+            `Multiple ${type === "Email" ? "email addresses" : "phone numbers"} are recorded. Resolve the existing contacts before replacing them.`,
+        );
     }
     if (value !== null) {
         const contact = await tx.contact.upsert({
-            where: { contact_type_contact_value: { contact_type: type, contact_value: value } },
+            where: {
+                contact_type_contact_value: {
+                    contact_type: type,
+                    contact_value: value,
+                },
+            },
             create: { contact_type: type, contact_value: value },
             update: {},
             select: { contact_UUID: true },
         });
         await tx.employeeContact.upsert({
-            where: { employee_UUID_contact_UUID: { employee_UUID, contact_UUID: contact.contact_UUID } },
+            where: {
+                employee_UUID_contact_UUID: {
+                    employee_UUID,
+                    contact_UUID: contact.contact_UUID,
+                },
+            },
             create: { employee_UUID, contact_UUID: contact.contact_UUID },
             update: {},
         });
     }
     if (links.length === 1) {
-        await tx.employeeContact.delete({ where: { employee_UUID_contact_UUID: { employee_UUID, contact_UUID: links[0].contact_UUID } } });
+        await tx.employeeContact.delete({
+            where: {
+                employee_UUID_contact_UUID: {
+                    employee_UUID,
+                    contact_UUID: links[0].contact_UUID,
+                },
+            },
+        });
     }
 }
 
@@ -362,7 +402,8 @@ async function assertNoDuplicate(
 //   POST /api/personnel/employees
 
 export const createEmployeeSchema = z
-    .object({        emp_number: employeeFields.emp_number.optional(),
+    .object({
+        emp_number: employeeFields.emp_number.optional(),
         work_email: workEmailField.nullish(),
         contact_number: contactNumberField.nullish(),
         f_name: employeeFields.f_name,
@@ -409,35 +450,57 @@ export async function createEmployee(
         await assertReferences(input);
 
         const created = await prisma.$transaction(async (tx) => {
-            const department = await resolve_department(tx, input.department, can_create_department);
+            const department = await resolve_department(
+                tx,
+                input.department,
+                can_create_department,
+            );
             await tx.$executeRaw`LOCK TABLE "employee" IN SHARE ROW EXCLUSIVE MODE`;
-            const emp_number = input.emp_number ?? nextEmployeeNumber((await tx.employee.findMany({select: {emp_number: true}})).map((row) => row.emp_number));
+            const emp_number =
+                input.emp_number ??
+                nextEmployeeNumber(
+                    (
+                        await tx.employee.findMany({
+                            select: { emp_number: true },
+                        })
+                    ).map((row) => row.emp_number),
+                );
             const employee = await tx.employee.create({
-            data: {
-                emp_number,
-                f_name: input.f_name,
-                m_name: input.m_name ?? null,
-                l_name: input.l_name,
-                suffix: input.suffix ?? null,
-                date_of_birth: toDbDate(input.date_of_birth),
-                sex: input.sex,
-                blood_type: input.blood_type ?? null,
-                photo: photo?.filename ?? input.photo ?? null,
-                date_hired: toDbDate(input.date_hired),
-                department,
-                record_status: input.record_status,
-                supervisor_emp_UUID: input.supervisor_emp_UUID ?? null,
-                base_UUID: input.base_UUID,
-                emp_status_UUID: input.emp_status_UUID,
-                position_UUID: input.position_UUID,
-                personnel_category_UUID: input.personnel_category_UUID,
-                created_by: actor_emp_UUID,
-                updated_by: actor_emp_UUID,
-            },
-            select: { emp_UUID: true },
+                data: {
+                    emp_number,
+                    f_name: input.f_name,
+                    m_name: input.m_name ?? null,
+                    l_name: input.l_name,
+                    suffix: input.suffix ?? null,
+                    date_of_birth: toDbDate(input.date_of_birth),
+                    sex: input.sex,
+                    blood_type: input.blood_type ?? null,
+                    photo: photo?.filename ?? input.photo ?? null,
+                    date_hired: toDbDate(input.date_hired),
+                    department,
+                    record_status: input.record_status,
+                    supervisor_emp_UUID: input.supervisor_emp_UUID ?? null,
+                    base_UUID: input.base_UUID,
+                    emp_status_UUID: input.emp_status_UUID,
+                    position_UUID: input.position_UUID,
+                    personnel_category_UUID: input.personnel_category_UUID,
+                    created_by: actor_emp_UUID,
+                    updated_by: actor_emp_UUID,
+                },
+                select: { emp_UUID: true },
             });
-            await employeeContactPatch(tx, employee.emp_UUID, "Email", input.work_email);
-            await employeeContactPatch(tx, employee.emp_UUID, "Phone", input.contact_number);
+            await employeeContactPatch(
+                tx,
+                employee.emp_UUID,
+                "Email",
+                input.work_email,
+            );
+            await employeeContactPatch(
+                tx,
+                employee.emp_UUID,
+                "Phone",
+                input.contact_number,
+            );
             return employee;
         });
         persisted = true;
@@ -553,7 +616,8 @@ export async function getEmployee(emp_UUID: string) {
 //   optional ones (middle name, suffix, blood type, photo, supervisor).
 
 export const updateEmployeeSchema = z
-    .object({        emp_number: employeeFields.emp_number,
+    .object({
+        emp_number: employeeFields.emp_number,
         work_email: workEmailField.nullable(),
         contact_number: contactNumberField.nullable(),
         f_name: employeeFields.f_name,
@@ -604,16 +668,28 @@ export async function updateEmployee(
 
         // Only fields that were sent AND differ from what is stored.
         const { work_email, contact_number, ...employee_input } = input;
-        const changes: Omit<UpdateEmployeeInput, "work_email" | "contact_number"> = {};
-        for (const key of Object.keys(employee_input) as (keyof typeof employee_input)[]) {
-            if (employee_input[key] !== undefined && employee_input[key] !== current[key]) {
+        const changes: Omit<
+            UpdateEmployeeInput,
+            "work_email" | "contact_number"
+        > = {};
+        for (const key of Object.keys(
+            employee_input,
+        ) as (keyof typeof employee_input)[]) {
+            if (
+                employee_input[key] !== undefined &&
+                employee_input[key] !== current[key]
+            ) {
                 Object.assign(changes, { [key]: employee_input[key] });
             }
         }
         if (photo) changes.photo = photo.filename;
 
         // Nothing to change: leave the record, and its audit columns, untouched.
-        if (Object.keys(changes).length === 0 && work_email === undefined && contact_number === undefined) {
+        if (
+            Object.keys(changes).length === 0 &&
+            work_email === undefined &&
+            contact_number === undefined
+        ) {
             return toEmployeeResponse(existing);
         }
 
@@ -672,7 +748,11 @@ export async function updateEmployee(
 
         await prisma.$transaction(async (tx) => {
             if (changes.department !== undefined) {
-                data.department = await resolve_department(tx, changes.department, can_create_department);
+                data.department = await resolve_department(
+                    tx,
+                    changes.department,
+                    can_create_department,
+                );
             }
             await tx.employee.update({ where: { emp_UUID }, data });
             await employeeContactPatch(tx, emp_UUID, "Email", work_email);

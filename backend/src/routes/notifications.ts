@@ -42,7 +42,9 @@ notificationsRouter.get("/", async (req, res, next) => {
                 unreadOnly: query.unread === "true",
                 page: query.page,
                 limit: query.limit,
-                allowCorrectionRequests: canReadPersonnelCorrection(req.user!.features),
+                allowCorrectionRequests: canReadPersonnelCorrection(
+                    req.user!.features,
+                ),
             }),
         );
     } catch (error) {
@@ -53,7 +55,12 @@ notificationsRouter.get("/", async (req, res, next) => {
 // GET /api/notifications/unread-count  -> { unread_count }
 notificationsRouter.get("/unread-count", async (req, res, next) => {
     try {
-        res.json({ unread_count: await getUnreadCount(currentEmpUUID(req), canReadPersonnelCorrection(req.user!.features)) });
+        res.json({
+            unread_count: await getUnreadCount(
+                currentEmpUUID(req),
+                canReadPersonnelCorrection(req.user!.features),
+            ),
+        });
     } catch (error) {
         next(error);
     }
@@ -63,7 +70,13 @@ notificationsRouter.get("/unread-count", async (req, res, next) => {
 notificationsRouter.post("/read-all", async (req, res, next) => {
     try {
         const { category } = parseOrThrow(readAllSchema, req.body ?? {});
-        res.json(await markAllRead(currentEmpUUID(req), category, canReadPersonnelCorrection(req.user!.features)));
+        res.json(
+            await markAllRead(
+                currentEmpUUID(req),
+                category,
+                canReadPersonnelCorrection(req.user!.features),
+            ),
+        );
     } catch (error) {
         next(error);
     }
@@ -76,7 +89,13 @@ notificationsRouter.patch("/:recipient_UUID/read", async (req, res, next) => {
             idSchema,
             String(req.params.recipient_UUID),
         );
-        res.json(await markRead(currentEmpUUID(req), recipientUUID, canReadPersonnelCorrection(req.user!.features)));
+        res.json(
+            await markRead(
+                currentEmpUUID(req),
+                recipientUUID,
+                canReadPersonnelCorrection(req.user!.features),
+            ),
+        );
     } catch (error) {
         next(error);
     }

@@ -73,7 +73,11 @@ export function usePersonnelRecords(
 
     async function save(values: PersonnelInput, id?: string, photo?: File) {
         if (!full_access) throw new Error("Staff directory is read-only.");
-        if (values.emp_number && rows.some((row) => row.id !== id &&
+        if (
+            values.emp_number &&
+            rows.some(
+                (row) =>
+                    row.id !== id &&
                     row.employee_number.trim().toLowerCase() ===
                         values.emp_number.toLowerCase(),
             )
@@ -85,7 +89,12 @@ export function usePersonnelRecords(
         const changes = Object.fromEntries(
             Object.entries(values).filter(
                 ([key, value]) =>
-                    value !== (key === "work_email" ? current_row?.email || null : key === "contact_number" ? current_row?.phone || null : current?.[key as keyof PersonnelInput] ?? null),
+                    value !==
+                    (key === "work_email"
+                        ? current_row?.email || null
+                        : key === "contact_number"
+                          ? current_row?.phone || null
+                          : (current?.[key as keyof PersonnelInput] ?? null)),
             ),
         ) as Partial<PersonnelInput>;
         if (id && !Object.keys(changes).length && !photo) return id;

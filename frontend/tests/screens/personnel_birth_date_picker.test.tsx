@@ -37,16 +37,10 @@ it("opens an empty birth-date calendar at the age cutoff without selecting a dat
     expect(
         calendar.queryByRole("button", { name: "Today" }),
     ).not.toBeInTheDocument();
-    expect(
-        calendar.getByRole("button", { name: "2008-03-16" }),
-    ).toBeDisabled();
-    expect(
-        calendar.getByRole("button", { name: "2008-03-15" }),
-    ).toBeEnabled();
+    expect(calendar.getByRole("button", { name: "2008-03-16" })).toBeDisabled();
+    expect(calendar.getByRole("button", { name: "2008-03-15" })).toBeEnabled();
     expect(on_change).not.toHaveBeenCalled();
-    fireEvent.click(
-        calendar.getByRole("button", { name: "2008-03-15" }),
-    );
+    fireEvent.click(calendar.getByRole("button", { name: "2008-03-15" }));
     expect(on_change).toHaveBeenCalledWith("2008-03-15");
 });
 
@@ -79,9 +73,7 @@ it("opens an existing birth date in its saved month and supports direct year ent
     fireEvent.change(months.getByLabelText("Calendar year"), {
         target: { value: "1985" },
     });
-    fireEvent.click(
-        months.getByRole("button", { name: "January" }),
-    );
+    fireEvent.click(months.getByRole("button", { name: "January" }));
     expect(
         calendar.getByRole("button", { name: "Calendar month" }),
     ).toHaveTextContent("January 1985");

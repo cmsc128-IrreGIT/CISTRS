@@ -60,7 +60,11 @@ const employees = [
 
 function PersonnelRouteProbe() {
     const location = useLocation();
-    return <span hidden data-testid="personnel-route-location">{location.pathname + location.search + location.hash}</span>;
+    return (
+        <span hidden data-testid="personnel-route-location">
+            {location.pathname + location.search + location.hash}
+        </span>
+    );
 }
 
 function mount(
@@ -879,26 +883,54 @@ it("filters personnel documents and persists an uploaded credential through the 
         await dialog.findByLabelText(/Document name/),
         "Safety training certificate",
     );
-    await choose_personnel_option(user, dialog.getByLabelText(/Training type/), "lookup-1");
-    await choose_personnel_option(user, dialog.getByLabelText(/Training provider/), "lookup-1");
+    await choose_personnel_option(
+        user,
+        dialog.getByLabelText(/Training type/),
+        "lookup-1",
+    );
+    await choose_personnel_option(
+        user,
+        dialog.getByLabelText(/Training provider/),
+        "lookup-1",
+    );
     await user.type(dialog.getByLabelText(/Certificate number/), "TR-100");
     await user.click(dialog.getByRole("button", { name: "Next" }));
-    expect(dialog.getByRole("heading", { name: "Validity & attachment" })).toBeInTheDocument();
-    await choose_personnel_date(user, dialog.getByLabelText(/Date completed/), "2090-06-15");
-    await choose_personnel_date(user, dialog.getByLabelText(/Issue date/), "2090-06-15");
-    await choose_personnel_date(user, dialog.getByLabelText(/Expiry date/), "2090-06-01");
+    expect(
+        dialog.getByRole("heading", { name: "Validity & attachment" }),
+    ).toBeInTheDocument();
+    await choose_personnel_date(
+        user,
+        dialog.getByLabelText(/Date completed/),
+        "2090-06-15",
+    );
+    await choose_personnel_date(
+        user,
+        dialog.getByLabelText(/Issue date/),
+        "2090-06-15",
+    );
+    await choose_personnel_date(
+        user,
+        dialog.getByLabelText(/Expiry date/),
+        "2090-06-01",
+    );
     await user.click(dialog.getByRole("button", { name: "Review entry" }));
     expect(
         dialog.getByText("Expiry date must be on or after the issue date."),
     ).toBeInTheDocument();
     expect(saved_documents).toHaveLength(0);
-    await choose_personnel_date(user, dialog.getByLabelText(/Expiry date/), "2091-06-15");
+    await choose_personnel_date(
+        user,
+        dialog.getByLabelText(/Expiry date/),
+        "2091-06-15",
+    );
     const file = new File(["certificate"], "training.pdf", {
         type: "application/pdf",
     });
     await user.upload(dialog.getByLabelText(/Credential file/), file);
     await user.click(dialog.getByRole("button", { name: "Review entry" }));
-    expect(dialog.getByRole("heading", { name: "Review document entry" })).toBeInTheDocument();
+    expect(
+        dialog.getByRole("heading", { name: "Review document entry" }),
+    ).toBeInTheDocument();
     await user.click(dialog.getByRole("button", { name: "Save document" }));
     expect(
         await screen.findByText("Safety training certificate"),
@@ -972,8 +1004,12 @@ it("opens the signed-in employee's own Directory details read-only", async () =>
     expect(
         await screen.findByRole("heading", { name: "Demo Pilot" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "All documents" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Request correction" })).toBeInTheDocument();
+    expect(
+        screen.getByRole("link", { name: "All documents" }),
+    ).toBeInTheDocument();
+    expect(
+        screen.getByRole("button", { name: "Request correction" }),
+    ).toBeInTheDocument();
     expect(
         screen.queryByRole("link", { name: "Documents" }),
     ).not.toBeInTheDocument();
@@ -1023,7 +1059,8 @@ it("shows only basic work details and availability for another employee", async 
         "Medical",
         "Competency",
         "Flight Hours",
-        "Documents", "All documents",
+        "Documents",
+        "All documents",
         "Edit personnel",
     ]) {
         expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
@@ -2247,54 +2284,150 @@ it("collapses all compact personal notes and resets expansion on date change", a
     ).toHaveAttribute("aria-expanded", "false");
 });
 
-
 it("resolves the readable own profile route through the UUID API", async () => {
-    const requests = mount("/personnel/me?tab=documents", "readable-own", "First Officer", ["Availability"], "pilot-1");
-    expect(await screen.findByRole("heading", { name: "Demo Pilot" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/personnel/me");
-    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent("/personnel/me?tab=documents");
-    expect(screen.getByRole("link", { name: "All documents" })).toHaveAttribute("aria-current", "page");
-    await waitFor(() => expect(requests).toHaveBeenCalledWith(expect.stringContaining("/personnel/record-view/pilot-1/documents"), expect.anything()));
-    expect(screen.queryByRole("button", { name: "Add document" })).not.toBeInTheDocument();
+    const requests = mount(
+        "/personnel/me?tab=documents",
+        "readable-own",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    expect(
+        await screen.findByRole("heading", { name: "Demo Pilot" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+        "href",
+        "/personnel/me",
+    );
+    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent(
+        "/personnel/me?tab=documents",
+    );
+    expect(screen.getByRole("link", { name: "All documents" })).toHaveAttribute(
+        "aria-current",
+        "page",
+    );
+    await waitFor(() =>
+        expect(requests).toHaveBeenCalledWith(
+            expect.stringContaining("/personnel/record-view/pilot-1/documents"),
+            expect.anything(),
+        ),
+    );
+    expect(
+        screen.queryByRole("button", { name: "Add document" }),
+    ).not.toBeInTheDocument();
 });
 
 it("resolves readable colleague URLs without granting private profile actions", async () => {
-    const requests = mount("/personnel/EMP-02", "readable-colleague", "First Officer", ["Availability"], "pilot-1");
-    expect(await screen.findByRole("heading", { name: "Demo Technician" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/personnel/EMP-02");
-    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent("/personnel/EMP-02");
-    expect(requests).toHaveBeenCalledWith(expect.stringContaining("/personnel/record-view/tech-1"), expect.anything());
-    expect(screen.queryByRole("link", { name: "All documents" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Request correction" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Edit personnel" })).not.toBeInTheDocument();
+    const requests = mount(
+        "/personnel/EMP-02",
+        "readable-colleague",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    expect(
+        await screen.findByRole("heading", { name: "Demo Technician" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+        "href",
+        "/personnel/EMP-02",
+    );
+    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent(
+        "/personnel/EMP-02",
+    );
+    expect(requests).toHaveBeenCalledWith(
+        expect.stringContaining("/personnel/record-view/tech-1"),
+        expect.anything(),
+    );
+    expect(
+        screen.queryByRole("link", { name: "All documents" }),
+    ).not.toBeInTheDocument();
+    expect(
+        screen.queryByRole("button", { name: "Request correction" }),
+    ).not.toBeInTheDocument();
+    expect(
+        screen.queryByRole("link", { name: "Edit personnel" }),
+    ).not.toBeInTheDocument();
 });
 
-it.each(["/personnel/EMP-02/documents", "/personnel/EMP-02/edit", "/personnel/me/edit"])("keeps readable private management route restricted: %s", async (route) => {
-    const requests = mount(route, "readable-denied", "First Officer", ["Availability"], "pilot-1");
+it.each([
+    "/personnel/EMP-02/documents",
+    "/personnel/EMP-02/edit",
+    "/personnel/me/edit",
+])("keeps readable private management route restricted: %s", async (route) => {
+    const requests = mount(
+        route,
+        "readable-denied",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
     expect(await screen.findByText("Access denied")).toBeInTheDocument();
     expect(requests).not.toHaveBeenCalled();
 });
 
 it("redirects an existing own-record URL and preserves the requested tab", async () => {
-    const requests = mount("/personnel/pilot-1?tab=training#section", "readable-legacy", "First Officer", ["Availability"], "pilot-1");
-    expect(await screen.findByRole("heading", { name: "Demo Pilot" })).toBeInTheDocument();
-    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent("/personnel/me?tab=training#section");
-    expect(screen.getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
-    expect(requests).toHaveBeenCalledWith(expect.stringContaining("/personnel/record-view/pilot-1"), expect.anything());
+    const requests = mount(
+        "/personnel/pilot-1?tab=training#section",
+        "readable-legacy",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    expect(
+        await screen.findByRole("heading", { name: "Demo Pilot" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent(
+        "/personnel/me?tab=training#section",
+    );
+    expect(screen.getByRole("link", { name: "Training" })).toHaveAttribute(
+        "aria-current",
+        "page",
+    );
+    expect(requests).toHaveBeenCalledWith(
+        expect.stringContaining("/personnel/record-view/pilot-1"),
+        expect.anything(),
+    );
 });
 
 it("redirects the owner's legacy documents page to the read-only tab", async () => {
-    const requests = mount("/personnel/pilot-1/documents", "readable-own-legacy-documents", "First Officer", ["Availability"], "pilot-1");
-    expect(await screen.findByRole("heading", { name: "Demo Pilot" })).toBeInTheDocument();
-    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent("/personnel/me?tab=documents");
-    await waitFor(() => expect(requests).toHaveBeenCalledWith(expect.stringContaining("/personnel/record-view/pilot-1/documents"), expect.anything()));
-    expect(screen.queryByRole("button", { name: "Add document" })).not.toBeInTheDocument();
+    const requests = mount(
+        "/personnel/pilot-1/documents",
+        "readable-own-legacy-documents",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    expect(
+        await screen.findByRole("heading", { name: "Demo Pilot" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent(
+        "/personnel/me?tab=documents",
+    );
+    await waitFor(() =>
+        expect(requests).toHaveBeenCalledWith(
+            expect.stringContaining("/personnel/record-view/pilot-1/documents"),
+            expect.anything(),
+        ),
+    );
+    expect(
+        screen.queryByRole("button", { name: "Add document" }),
+    ).not.toBeInTheDocument();
 });
 
 it("retains an administrator's readable edit and document destinations", async () => {
     mount("/personnel/tech-1", "readable-admin");
-    expect(await screen.findByRole("heading", { name: "Demo Technician" })).toBeInTheDocument();
-    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent("/personnel/EMP-02");
-    expect(screen.getByRole("link", { name: "Edit personnel" })).toHaveAttribute("href", "/personnel/EMP-02/edit");
-    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/personnel/EMP-02/documents");
+    expect(
+        await screen.findByRole("heading", { name: "Demo Technician" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("personnel-route-location")).toHaveTextContent(
+        "/personnel/EMP-02",
+    );
+    expect(
+        screen.getByRole("link", { name: "Edit personnel" }),
+    ).toHaveAttribute("href", "/personnel/EMP-02/edit");
+    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute(
+        "href",
+        "/personnel/EMP-02/documents",
+    );
 });

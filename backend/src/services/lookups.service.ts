@@ -1,7 +1,10 @@
 import { prisma } from "../lib/prisma.js";
 import { listAircraftStatuses } from "./aircraft.service.js";
 import { listPositions } from "./user.service.js";
-import { merge_department_names, position_assignment_defaults } from "./personnel/department.js";
+import {
+    merge_department_names,
+    position_assignment_defaults,
+} from "./personnel/department.js";
 
 // =============================================================================
 // Lookups: every dropdown list the forms need, in one call
@@ -84,8 +87,15 @@ export async function listLookups() {
         listAircraftStatuses(),
         listSuppliers(),
         listManufacturers(),
-        prisma.department.findMany({ orderBy: { department_name: "asc" }, select: { department_name: true } }),
-        prisma.employee.findMany({ distinct: ["department"], select: { department: true }, orderBy: { department: "asc" } }),
+        prisma.department.findMany({
+            orderBy: { department_name: "asc" },
+            select: { department_name: true },
+        }),
+        prisma.employee.findMany({
+            distinct: ["department"],
+            select: { department: true },
+            orderBy: { department: "asc" },
+        }),
     ]);
     const departments = merge_department_names(
         department_catalog.map((row) => row.department_name),
@@ -101,13 +111,16 @@ export async function listLookups() {
         personnel_categories,
         departments,
         positions: positions.map((position) => {
-            const defaults = position_assignment_defaults(position.position_name);
+            const defaults = position_assignment_defaults(
+                position.position_name,
+            );
             return {
                 ...position,
                 default_department: defaults?.[0] ?? null,
-                default_personnel_category_UUID: personnel_categories.find(
-                    (category) => category.category_name === defaults?.[1],
-                )?.personnel_category_UUID ?? null,
+                default_personnel_category_UUID:
+                    personnel_categories.find(
+                        (category) => category.category_name === defaults?.[1],
+                    )?.personnel_category_UUID ?? null,
             };
         }),
         aircraft_types,

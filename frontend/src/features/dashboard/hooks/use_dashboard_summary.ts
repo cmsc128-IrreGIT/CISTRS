@@ -36,7 +36,8 @@ export default function useDashboardSummary(
     );
     const availability_enabled = Boolean(
         (employee_id || include_staff_availability) &&
-            (user?.features.includes("Personnel") || user?.features.includes("Availability")),
+        (user?.features.includes("Personnel") ||
+            user?.features.includes("Availability")),
     );
     const availability = useAvailability(
         availability_enabled,
@@ -84,11 +85,17 @@ export default function useDashboardSummary(
             new Date(`${row.date}T00:00:00`).getTime() === today.getTime(),
     );
     const today_staff = include_staff_availability
-        ? availability.records.filter((row) => new Date(`${row.date}T00:00:00`).getTime() === today.getTime())
+        ? availability.records.filter(
+              (row) =>
+                  new Date(`${row.date}T00:00:00`).getTime() ===
+                  today.getTime(),
+          )
         : [];
     const staff_availability_counts = {
-        available: today_staff.filter((row) => row.status === "Available").length,
-        unavailable: today_staff.filter((row) => row.status === "Unavailable").length,
+        available: today_staff.filter((row) => row.status === "Available")
+            .length,
+        unavailable: today_staff.filter((row) => row.status === "Unavailable")
+            .length,
     };
     const status_names = [
         ...new Set([

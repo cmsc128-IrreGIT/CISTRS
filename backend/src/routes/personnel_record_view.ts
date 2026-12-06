@@ -1,4 +1,8 @@
-import { canReadPersonnelCorrection, correctionRequestSchema, sendPersonnelCorrection } from "../services/personnel/correction.service.js";
+import {
+    canReadPersonnelCorrection,
+    correctionRequestSchema,
+    sendPersonnelCorrection,
+} from "../services/personnel/correction.service.js";
 import { Router } from "express";
 import { FEATURE } from "../config/permissions.js";
 import { HttpError } from "../lib/httpError.js";
@@ -163,17 +167,26 @@ personnelRecordViewRouter.get(
 
 // POST /api/personnel/record-view/:emp_UUID/correction-request
 // The mounted router already requires an active authenticated account.
-personnelRecordViewRouter.post("/:emp_UUID/correction-request", async (req, res) => {
-    const id = parseUuid(req.params.emp_UUID, "employee ID");
-    const actor = req.user!;
-    if (actor.emp_UUID !== id || canReadPersonnelCorrection(actor.features)) {
-        res.status(403).json({ message: "Only non-administrators may request a correction to their own personnel record" });
-        return;
-    }
-    const input = parseOrThrow(correctionRequestSchema, req.body);
-    const result = await sendPersonnelCorrection(actor.emp_UUID, input);
-    res.status(201).json(result);
-});
+personnelRecordViewRouter.post(
+    "/:emp_UUID/correction-request",
+    async (req, res) => {
+        const id = parseUuid(req.params.emp_UUID, "employee ID");
+        const actor = req.user!;
+        if (
+            actor.emp_UUID !== id ||
+            canReadPersonnelCorrection(actor.features)
+        ) {
+            res.status(403).json({
+                message:
+                    "Only non-administrators may request a correction to their own personnel record",
+            });
+            return;
+        }
+        const input = parseOrThrow(correctionRequestSchema, req.body);
+        const result = await sendPersonnelCorrection(actor.emp_UUID, input);
+        res.status(201).json(result);
+    },
+);
 
 // No mutations or fallback into the administrative Personnel router.
 personnelRecordViewRouter.use((_req, res) => {

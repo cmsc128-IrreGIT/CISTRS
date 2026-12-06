@@ -1,4 +1,7 @@
-import { find_personnel_route_record, personnel_profile_path } from "../utils/personnel_routes";
+import {
+    find_personnel_route_record,
+    personnel_profile_path,
+} from "../utils/personnel_routes";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -123,7 +126,11 @@ async function viewUploadedFile(file_path: string, owned_endpoint?: string) {
 export default function PersonnelDocumentsPage() {
     const directory = usePersonnelDirectory();
     const { personnel_id } = useParams();
-    const person = find_personnel_route_record(directory.rows, personnel_id, directory.employee_id);
+    const person = find_personnel_route_record(
+        directory.rows,
+        personnel_id,
+        directory.employee_id,
+    );
 
     if (
         person &&
@@ -398,7 +405,7 @@ function PersonnelDocuments({
             (active_tab !== "all" && active_tab !== draft.kind)
         ) {
             void navigate(
-                `${personnel_profile_path(directory.rows.find(row => row.id === draft.personnel_id) ?? { id: draft.personnel_id, employee_number: "" }, directory)}/documents`,
+                `${personnel_profile_path(directory.rows.find((row) => row.id === draft.personnel_id) ?? { id: draft.personnel_id, employee_number: "" }, directory)}/documents`,
             );
         }
         toast.success("Document saved", { position: "bottom-right" });

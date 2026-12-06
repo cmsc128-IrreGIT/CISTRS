@@ -1,9 +1,24 @@
-import { find_personnel_route_record, personnel_profile_path } from "../utils/personnel_routes";
+import {
+    find_personnel_route_record,
+    personnel_profile_path,
+} from "../utils/personnel_routes";
 import PersonnelCorrectionRequest from "../components/personnel_correction_request";
 
 import { OwnPersonnelDocuments } from "./personnel_documents_page";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
-import { ArrowLeft, Activity, Clock3, FileText, GraduationCap, HeartPulse, ImagePlus, IdCard, Pencil, Trash2, UserRound } from "lucide-react";
+import {
+    ArrowLeft,
+    Activity,
+    Clock3,
+    FileText,
+    GraduationCap,
+    HeartPulse,
+    ImagePlus,
+    IdCard,
+    Pencil,
+    Trash2,
+    UserRound,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -325,7 +340,11 @@ export default function PersonnelDetailsPage() {
     const directory = usePersonnelDirectory();
     const { personnel_id } = useParams();
     const [params] = useSearchParams();
-    const record = find_personnel_route_record(directory.rows, personnel_id, directory.employee_id);
+    const record = find_personnel_route_record(
+        directory.rows,
+        personnel_id,
+        directory.employee_id,
+    );
     const parents = [{ label: "Personnel", to: "/personnel" }];
 
     if (!record) {
@@ -403,7 +422,10 @@ export default function PersonnelDetailsPage() {
                         }
                     />
                 </div>
-                <nav aria-label="Back navigation" className="flex justify-end lg:hidden">
+                <nav
+                    aria-label="Back navigation"
+                    className="flex justify-end lg:hidden"
+                >
                     <Link
                         to={overview ? "/personnel" : profile_path}
                         className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-[#526273] transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0b2238] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
@@ -434,7 +456,11 @@ export default function PersonnelDetailsPage() {
                                     Documents
                                 </Link>
                             ) : can_view_own_documents ? (
-                                <PersonnelCorrectionRequest key={record.id} person={record} pilot={is_pilot(record)} />
+                                <PersonnelCorrectionRequest
+                                    key={record.id}
+                                    person={record}
+                                    pilot={is_pilot(record)}
+                                />
                             ) : null)}
                         {directory.can_manage && (
                             <Link
@@ -876,8 +902,6 @@ export default function PersonnelDetailsPage() {
         </section>
     );
 }
-
-
 
 // Admin directory list rows omit training/medical relations. Read only the selected
 // authorized employee through the same scoped endpoint used by staff profiles.

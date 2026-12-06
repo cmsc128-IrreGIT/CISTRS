@@ -20,8 +20,12 @@ export function assignment_defaults(
         ...(!overrides.department && (!editing || !current.department)
             ? { department: defaults?.default_department ?? "" }
             : {}),
-        ...(!overrides.personnel_category_UUID && (!editing || !current.personnel_category_UUID)
-            ? { personnel_category_UUID: defaults?.default_personnel_category_UUID ?? "" }
+        ...(!overrides.personnel_category_UUID &&
+        (!editing || !current.personnel_category_UUID)
+            ? {
+                  personnel_category_UUID:
+                      defaults?.default_personnel_category_UUID ?? "",
+              }
             : {}),
     };
 }
@@ -33,6 +37,7 @@ export function department_options(names: string[], current: string) {
         if (key && !values.has(key)) values.set(key, name);
     }
     // Preserve the exact saved value when editing a legacy record.
-    if (current.trim()) values.set(current.trim().replace(/\s+/g, " ").toLowerCase(), current);
+    if (current.trim())
+        values.set(current.trim().replace(/\s+/g, " ").toLowerCase(), current);
     return [...values.values()].sort((a, b) => a.localeCompare(b));
 }

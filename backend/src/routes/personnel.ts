@@ -55,13 +55,18 @@ export const profilePhotoFileRouter = createImageFileRouter("profile");
 const profile_photo_upload = imageUpload("profile");
 
 function canManageEmployeeContactFields(features: string[]) {
-    return [EMPLOYEE_CONTACT_FEATURE.Personnel, EMPLOYEE_CONTACT_FEATURE.Availability, EMPLOYEE_CONTACT_FEATURE.UserAccounts].every((feature) => features.includes(feature));
+    return [
+        EMPLOYEE_CONTACT_FEATURE.Personnel,
+        EMPLOYEE_CONTACT_FEATURE.Availability,
+        EMPLOYEE_CONTACT_FEATURE.UserAccounts,
+    ].every((feature) => features.includes(feature));
 }
 
 function normalizeEmployeeBody(body: unknown) {
     if (!body || typeof body !== "object") return body;
     const values = { ...(body as Record<string, unknown>) };
-    for (const field of [        "work_email",
+    for (const field of [
+        "work_email",
         "contact_number",
         "m_name",
         "suffix",
@@ -98,9 +103,16 @@ personnelRouter.post(
             discardUploadedImage(req.file);
             throw error;
         }
-        if ((input.emp_number === undefined || input.work_email !== undefined || input.contact_number !== undefined) && !canManageEmployeeContactFields(req.user?.features ?? [])) {
+        if (
+            (input.emp_number === undefined ||
+                input.work_email !== undefined ||
+                input.contact_number !== undefined) &&
+            !canManageEmployeeContactFields(req.user?.features ?? [])
+        ) {
             discardUploadedImage(req.file);
-            res.status(403).json({ message: "Personnel management permission required" });
+            res.status(403).json({
+                message: "Personnel management permission required",
+            });
             return;
         }
         const employee = await createEmployee(
@@ -168,9 +180,15 @@ personnelRouter.patch(
             discardUploadedImage(req.file);
             throw error;
         }
-        if ((input.work_email !== undefined || input.contact_number !== undefined) && !canManageEmployeeContactFields(req.user?.features ?? [])) {
+        if (
+            (input.work_email !== undefined ||
+                input.contact_number !== undefined) &&
+            !canManageEmployeeContactFields(req.user?.features ?? [])
+        ) {
             discardUploadedImage(req.file);
-            res.status(403).json({ message: "Personnel management permission required" });
+            res.status(403).json({
+                message: "Personnel management permission required",
+            });
             return;
         }
         const employee = await updateEmployee(

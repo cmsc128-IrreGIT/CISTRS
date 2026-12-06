@@ -5,8 +5,18 @@ import { EVENT, type CATEGORIES } from "./shared.js";
 
 type Category = (typeof CATEGORIES)[number];
 
-function correctionVisibility(allowed: boolean): Prisma.NotificationRecipientWhereInput {
-    return allowed ? {} : { NOT: { notification: { type: { event_code: EVENT.PER_CORRECTION_REQUESTED } } } };
+function correctionVisibility(
+    allowed: boolean,
+): Prisma.NotificationRecipientWhereInput {
+    return allowed
+        ? {}
+        : {
+              NOT: {
+                  notification: {
+                      type: { event_code: EVENT.PER_CORRECTION_REQUESTED },
+                  },
+              },
+          };
 }
 
 const inboxSelect = {
@@ -55,7 +65,13 @@ export async function listInbox(
         }),
         prisma.notificationRecipient.count({ where }),
         prisma.notificationRecipient.count({
-            where: { emp_UUID: empUUID, read_at: null, ...correctionVisibility(options.allowCorrectionRequests === true) },
+            where: {
+                emp_UUID: empUUID,
+                read_at: null,
+                ...correctionVisibility(
+                    options.allowCorrectionRequests === true,
+                ),
+            },
         }),
     ]);
 
@@ -79,16 +95,31 @@ export async function listInbox(
     };
 }
 
-export async function getUnreadCount(empUUID: string, allowCorrectionRequests = false): Promise<number> {
+export async function getUnreadCount(
+    empUUID: string,
+    allowCorrectionRequests = false,
+): Promise<number> {
     return prisma.notificationRecipient.count({
-        where: { emp_UUID: empUUID, read_at: null, ...correctionVisibility(allowCorrectionRequests) },
+        where: {
+            emp_UUID: empUUID,
+            read_at: null,
+            ...correctionVisibility(allowCorrectionRequests),
+        },
     });
 }
 
 // Marks ONE notification as read. Only the owner of the row can do this.
-export async function markRead(empUUID: string, recipientUUID: string, allowCorrectionRequests = false) {
+export async function markRead(
+    empUUID: string,
+    recipientUUID: string,
+    allowCorrectionRequests = false,
+) {
     const row = await prisma.notificationRecipient.findFirst({
-        where: { recipient_UUID: recipientUUID, emp_UUID: empUUID, ...correctionVisibility(allowCorrectionRequests) },
+        where: {
+            recipient_UUID: recipientUUID,
+            emp_UUID: empUUID,
+            ...correctionVisibility(allowCorrectionRequests),
+        },
         select: { read_at: true },
     });
 
@@ -105,7 +136,11 @@ export async function markRead(empUUID: string, recipientUUID: string, allowCorr
 }
 
 // Marks all of the person's unread notifications as read (optionally one category).
-export async function markAllRead(empUUID: string, category?: Category, allowCorrectionRequests = false) {
+export async function markAllRead(
+    empUUID: string,
+    category?: Category,
+    allowCorrectionRequests = false,
+) {
     const result = await prisma.notificationRecipient.updateMany({
         where: {
             emp_UUID: empUUID,

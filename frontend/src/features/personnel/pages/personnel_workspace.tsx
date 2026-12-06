@@ -1,4 +1,8 @@
-import { find_personnel_route_record, personnel_profile_path, personnel_uuid_pattern } from "../utils/personnel_routes";
+import {
+    find_personnel_route_record,
+    personnel_profile_path,
+    personnel_uuid_pattern,
+} from "../utils/personnel_routes";
 import { list_staff_directory } from "../services/personnel_service";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -41,7 +45,10 @@ function DirectoryOutlet({
     record_view_id?: string;
 }) {
     const location = useLocation();
-    const route_match = useMatch({ path: "/personnel/:personnel_id/*", end: true });
+    const route_match = useMatch({
+        path: "/personnel/:personnel_id/*",
+        end: true,
+    });
     const directory = usePersonnelRecords(
         account_id,
         true,
@@ -92,10 +99,23 @@ function DirectoryOutlet({
     const route = route_match?.params.personnel_id;
     const suffix = route_match?.params["*"] ?? "";
     if (route && ["", "edit", "documents"].includes(suffix)) {
-        const record = find_personnel_route_record(context.rows, route, context.employee_id);
+        const record = find_personnel_route_record(
+            context.rows,
+            route,
+            context.employee_id,
+        );
         if (record) {
-            const canonical = personnel_profile_path(record, context) + (suffix ? "/" + suffix : "");
-            if (location.pathname !== canonical) return <Navigate to={canonical + location.search + location.hash} state={location.state} replace />;
+            const canonical =
+                personnel_profile_path(record, context) +
+                (suffix ? "/" + suffix : "");
+            if (location.pathname !== canonical)
+                return (
+                    <Navigate
+                        to={canonical + location.search + location.hash}
+                        state={location.state}
+                        replace
+                    />
+                );
         }
     }
     return <Outlet context={context} />;
@@ -103,26 +123,54 @@ function DirectoryOutlet({
 
 // A result is tied to both the current account and the requested alias. A
 // previous account's lookup can never grant private access after switching users.
-function usePersonnelAlias(account: string | undefined, alias: string | undefined) {
+function usePersonnelAlias(
+    account: string | undefined,
+    alias: string | undefined,
+) {
     // Fresh identity per account/alias transition: never reuse an earlier lookup
     // merely because the user navigated back to the same employee number.
     const request = useMemo(() => ({ account, alias }), [account, alias]);
-    const [result, set_result] = useState<{ request: typeof request; id?: string; error?: string }>();
+    const [result, set_result] = useState<{
+        request: typeof request;
+        id?: string;
+        error?: string;
+    }>();
     const [attempt, set_attempt] = useState(0);
     useEffect(() => {
         if (!request.account || !request.alias) return;
         const controller = new AbortController();
-        void list_staff_directory(controller.signal).then(rows => {
-            if (controller.signal.aborted) return;
-            const row = find_personnel_route_record(rows, request.alias);
-            set_result(row ? { request, id: row.id } : { request, error: "Personnel record not found." });
-        }).catch((cause: unknown) => {
-            if (!controller.signal.aborted) set_result({ request, error: cause instanceof Error ? cause.message : "Unable to locate personnel record." });
-        });
+        void list_staff_directory(controller.signal)
+            .then((rows) => {
+                if (controller.signal.aborted) return;
+                const row = find_personnel_route_record(rows, request.alias);
+                set_result(
+                    row
+                        ? { request, id: row.id }
+                        : { request, error: "Personnel record not found." },
+                );
+            })
+            .catch((cause: unknown) => {
+                if (!controller.signal.aborted)
+                    set_result({
+                        request,
+                        error:
+                            cause instanceof Error
+                                ? cause.message
+                                : "Unable to locate personnel record.",
+                    });
+            });
         return () => controller.abort();
     }, [request, attempt]);
     const current = result?.request === request ? result : undefined;
-    return { id: current?.id, error: current?.error, loading: Boolean(alias && !current), retry: () => { set_result(undefined); set_attempt(value => value + 1); } };
+    return {
+        id: current?.id,
+        error: current?.error,
+        loading: Boolean(alias && !current),
+        retry: () => {
+            set_result(undefined);
+            set_attempt((value) => value + 1);
+        },
+    };
 }
 
 export default function PersonnelWorkspace() {
@@ -141,23 +189,63 @@ export default function PersonnelWorkspace() {
         end: true,
     });
     const raw_target = (document_route ?? detail_route)?.params.personnel_id;
-    const is_admin = Boolean(user?.features.includes("Personnel") && user.features.includes("User Accounts"));
+    const is_admin = Boolean(
+        user?.features.includes("Personnel") &&
+        user.features.includes("User Accounts"),
+    );
     // For non-admins, only the own-profile alias or the existing own UUID may
     // enter the standalone legacy document route. Others' documents stay denied.
-    const alias = user && !is_admin && !directory_route && !availability_route && detail_route && raw_target && raw_target !== "new" && raw_target !== "me" && raw_target !== user.emp_UUID && !personnel_uuid_pattern.test(raw_target) ? raw_target : undefined;
+    const alias =
+        user &&
+        !is_admin &&
+        !directory_route &&
+        !availability_route &&
+        detail_route &&
+        raw_target &&
+        raw_target !== "new" &&
+        raw_target !== "me" &&
+        raw_target !== user.emp_UUID &&
+        !personnel_uuid_pattern.test(raw_target)
+            ? raw_target
+            : undefined;
     const resolution = usePersonnelAlias(user?.account_UUID, alias);
     if (!user) return <Navigate to="/403" replace />;
-    if (resolution.loading || resolution.error) return (
-        <section className="space-y-4">
-            <WorkspaceBreadcrumbs current="Personnel" />
-            <Card>{resolution.error ? <><p role="alert" className="mb-3 text-sm text-red-700">{resolution.error}</p><Button variant="secondary" onClick={resolution.retry}>Retry</Button></> : <ScreenLoading label="Loading personnel…" />}</Card>
-        </section>
-    );
+    if (resolution.loading || resolution.error)
+        return (
+            <section className="space-y-4">
+                <WorkspaceBreadcrumbs current="Personnel" />
+                <Card>
+                    {resolution.error ? (
+                        <>
+                            <p
+                                role="alert"
+                                className="mb-3 text-sm text-red-700"
+                            >
+                                {resolution.error}
+                            </p>
+                            <Button
+                                variant="secondary"
+                                onClick={resolution.retry}
+                            >
+                                Retry
+                            </Button>
+                        </>
+                    ) : (
+                        <ScreenLoading label="Loading personnel…" />
+                    )}
+                </Card>
+            </section>
+        );
     const has_personnel = user.features.includes("Personnel");
     const admin = has_personnel && user.features.includes("User Accounts");
     const can_view_availability = has_availability_access(user.features);
     const manages_availability = has_availability_management(user.features);
-    const target = raw_target === "me" ? user.emp_UUID : alias ? resolution.id : raw_target;
+    const target =
+        raw_target === "me"
+            ? user.emp_UUID
+            : alias
+              ? resolution.id
+              : raw_target;
     const record_route =
         !directory_route &&
         !availability_route &&
