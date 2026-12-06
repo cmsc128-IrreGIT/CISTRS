@@ -16,6 +16,8 @@ export type TableRowHighlight = {
 };
 
 type DataTableProps<T> = {
+    responsive_personnel?: "documents" | "qualification";
+
     columns: TableColumn<T>[];
     rows: T[];
     get_row_key: (row: T) => string | number;
@@ -32,6 +34,7 @@ type DataTableProps<T> = {
 };
 
 export default function DataTable<T>({
+    responsive_personnel,
     columns,
     rows,
     get_row_key,
@@ -48,6 +51,7 @@ export default function DataTable<T>({
 }: DataTableProps<T>) {
     return (
         <div
+            data-personnel-table={responsive_personnel}
             role="region"
             aria-label={caption}
             data-mobile-cards={mobile_cards ? "" : undefined}
@@ -73,6 +77,14 @@ export default function DataTable<T>({
                     <tr role={mobile_cards ? "row" : undefined}>
                         {columns.map((column) => (
                             <th
+                                data-personnel-column={
+                                    responsive_personnel ? column.id : undefined
+                                }
+                                data-personnel-label={
+                                    responsive_personnel
+                                        ? column.header
+                                        : undefined
+                                }
                                 key={column.id}
                                 scope="col"
                                 role={mobile_cards ? "columnheader" : undefined}
@@ -131,6 +143,16 @@ export default function DataTable<T>({
                                     >
                                         {columns.map((column, index) => (
                                             <td
+                                                data-personnel-column={
+                                                    responsive_personnel
+                                                        ? column.id
+                                                        : undefined
+                                                }
+                                                data-personnel-label={
+                                                    responsive_personnel
+                                                        ? column.header
+                                                        : undefined
+                                                }
                                                 key={column.id}
                                                 role={
                                                     mobile_cards

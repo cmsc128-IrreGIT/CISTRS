@@ -1,17 +1,9 @@
+import PersonnelCorrectionRequest from "../components/personnel_correction_request";
+
+import { OwnPersonnelDocuments } from "./personnel_documents_page";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
-import {
-    Activity,
-    Clock3,
-    FileText,
-    GraduationCap,
-    HeartPulse,
-    ImagePlus,
-    IdCard,
-    Pencil,
-    Trash2,
-    UserRound,
-} from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowLeft, Activity, Clock3, FileText, GraduationCap, HeartPulse, ImagePlus, IdCard, Pencil, Trash2, UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import ConfirmDialog from "../../../shared/components/feedback/confirm_dialog";
@@ -28,6 +20,7 @@ import {
 } from "../../../shared/config/image_types";
 import { button_styles } from "../../../shared/styles/button_styles";
 import {
+    get_personnel_record_view,
     remove_personnel_photo,
     upload_personnel_photo,
 } from "../services/personnel_service";
@@ -39,6 +32,7 @@ import { employee_name } from "../../../shared/utils/employee_name";
 
 const tabs = [
     { id: "overview", label: "Overview", icon: Activity },
+    { id: "documents", label: "All documents", icon: FileText },
     { id: "licenses", label: "Licenses", icon: IdCard },
     { id: "training", label: "Training", icon: GraduationCap },
     { id: "medical", label: "Medical", icon: HeartPulse },
@@ -358,13 +352,18 @@ export default function PersonnelDetailsPage() {
     }
 
     const profile_path = `/personnel/${encodeURIComponent(record.id)}`;
-    const visible_tabs = tabs.filter(
-        ({ id }) =>
-            id === "overview" ||
-            (directory.full_access &&
-                (id !== "flight-hours" || is_pilot(record))) ||
-            (directory.qualification_only &&
-                ["licenses", "training"].includes(id)),
+    const can_view_own_documents =
+        !directory.can_manage &&
+        directory.full_access &&
+        record.id === directory.employee_id;
+    const visible_tabs = tabs.filter(({ id }) =>
+        id === "documents"
+            ? can_view_own_documents
+            : id === "overview" ||
+              (directory.full_access &&
+                  (id !== "flight-hours" || is_pilot(record))) ||
+              (directory.qualification_only &&
+                  ["licenses", "training"].includes(id)),
     );
     const active_tab =
         visible_tabs.find(({ id }) => id === params.get("tab")) ?? tabs[0];
@@ -379,24 +378,42 @@ export default function PersonnelDetailsPage() {
             aria-labelledby="page_title"
             className="w-full min-w-0 space-y-4"
         >
-            <WorkspaceBreadcrumbs
-                parents={
-                    overview
-                        ? parents
-                        : [
-                              ...parents,
-                              {
-                                  label: record.name || record.employee_number,
-                                  to: profile_path,
-                              },
-                          ]
-                }
-                current={
-                    overview
-                        ? record.name || record.employee_number
-                        : active_tab.label
-                }
-            />
+            <>
+                {/* CISTRS compact profile navigation */}
+                <div className="hidden lg:block">
+                    <WorkspaceBreadcrumbs
+                        parents={
+                            overview
+                                ? parents
+                                : [
+                                      ...parents,
+                                      {
+                                          label:
+                                              record.name ||
+                                              record.employee_number,
+                                          to: profile_path,
+                                      },
+                                  ]
+                        }
+                        current={
+                            overview
+                                ? record.name || record.employee_number
+                                : active_tab.label
+                        }
+                    />
+                </div>
+                <nav aria-label="Back navigation" className="flex justify-end lg:hidden">
+                    <Link
+                        to={overview ? "/personnel" : profile_path}
+                        className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-[#526273] transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0b2238] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
+                    >
+                        <ArrowLeft size={16} aria-hidden="true" />
+                        {overview
+                            ? "Back to Personnel Directory"
+                            : "Back to Overview"}
+                    </Link>
+                </nav>
+            </>
             <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1
@@ -406,15 +423,18 @@ export default function PersonnelDetailsPage() {
                         {record.name}
                     </h1>
                     <div className="flex flex-wrap gap-2">
-                        {directory.full_access && (
-                            <Link
-                                to={`${profile_path}/documents`}
-                                className={button_styles("secondary")}
-                            >
-                                <FileText size={16} aria-hidden="true" />{" "}
-                                Documents
-                            </Link>
-                        )}
+                        {directory.full_access &&
+                            (directory.can_manage ? (
+                                <Link
+                                    to={`${profile_path}/documents`}
+                                    className={button_styles("secondary")}
+                                >
+                                    <FileText size={16} aria-hidden="true" />{" "}
+                                    Documents
+                                </Link>
+                            ) : can_view_own_documents ? (
+                                <PersonnelCorrectionRequest key={record.id} person={record} pilot={is_pilot(record)} />
+                            ) : null)}
                         {directory.can_manage && (
                             <Link
                                 to={`${profile_path}/edit${overview ? "" : `?tab=${active_tab.id}`}`}
@@ -453,7 +473,13 @@ export default function PersonnelDetailsPage() {
                         Preview record · Changes reset on reload.
                     </p>
                 )}
-                {overview ? (
+                {can_view_own_documents && active_tab.id === "documents" ? (
+                    <OwnPersonnelDocuments
+                        key={record.id}
+                        person={record}
+                        directory={directory}
+                    />
+                ) : overview ? (
                     <div className="space-y-4">
                         {directory.full_access && (
                             <section className="space-y-3">
@@ -712,6 +738,7 @@ export default function PersonnelDetailsPage() {
                     </div>
                 ) : active_tab.id === "licenses" ? (
                     <DataTable
+                        responsive_personnel="qualification"
                         inventory
                         bounded
                         caption="Personnel licenses"
@@ -740,82 +767,97 @@ export default function PersonnelDetailsPage() {
                             },
                         ]}
                     />
-                ) : active_tab.id === "training" &&
-                  record.employee?.training_records ? (
-                    <DataTable
-                        inventory
-                        bounded
-                        caption="Personnel training"
-                        rows={record.employee.training_records}
-                        get_row_key={(row) => row.training_UUID}
-                        empty_title="No training records available"
-                        columns={[
-                            {
-                                id: "type",
-                                header: "Training",
-                                render: (row) =>
-                                    row.training_type.training_name,
-                            },
-                            {
-                                id: "provider",
-                                header: "Provider",
-                                render: (row) =>
-                                    row.training_provider.provider_name,
-                            },
-                            {
-                                id: "certificate",
-                                header: "Certificate number",
-                                render: (row) => row.certificate_number,
-                            },
-                            {
-                                id: "completed",
-                                header: "Date completed",
-                                render: (row) =>
-                                    personnel_date(row.date_completed),
-                            },
-                            {
-                                id: "expiry",
-                                header: "Expiry date",
-                                render: (row) =>
-                                    personnel_date(row.expiry_date),
-                            },
-                        ]}
-                    />
-                ) : active_tab.id === "medical" &&
-                  directory.full_access &&
-                  record.employee?.medical_records ? (
-                    <DataTable
-                        inventory
-                        bounded
-                        caption="Personnel medical certificates"
-                        rows={record.employee.medical_records}
-                        get_row_key={(row) => row.medical_UUID}
-                        empty_title="No medical records available"
-                        columns={[
-                            {
-                                id: "class",
-                                header: "Medical class",
-                                render: (row) => row.medical_class,
-                            },
-                            {
-                                id: "hospital",
-                                header: "Clinic / hospital",
-                                render: (row) => row.clinical_hospital,
-                            },
-                            {
-                                id: "issued",
-                                header: "Issue date",
-                                render: (row) =>
-                                    personnel_date(row.date_issued),
-                            },
-                            {
-                                id: "expiry",
-                                header: "Expiry date",
-                                render: (row) =>
-                                    personnel_date(row.expiry_date),
-                            },
-                        ]}
-                    />
+                ) : active_tab.id === "training" ? (
+                    <PersonnelQualificationRecords
+                        key={record.id + ":training"}
+                        record={record}
+                        field="training_records"
+                    >
+                        {(qualification_rows) => (
+                            <DataTable
+                                responsive_personnel="qualification"
+                                inventory
+                                bounded
+                                caption="Personnel training"
+                                rows={qualification_rows}
+                                get_row_key={(row) => row.training_UUID}
+                                empty_title="No training records available"
+                                columns={[
+                                    {
+                                        id: "type",
+                                        header: "Training",
+                                        render: (row) =>
+                                            row.training_type.training_name,
+                                    },
+                                    {
+                                        id: "provider",
+                                        header: "Provider",
+                                        render: (row) =>
+                                            row.training_provider.provider_name,
+                                    },
+                                    {
+                                        id: "certificate",
+                                        header: "Certificate number",
+                                        render: (row) => row.certificate_number,
+                                    },
+                                    {
+                                        id: "completed",
+                                        header: "Date completed",
+                                        render: (row) =>
+                                            personnel_date(row.date_completed),
+                                    },
+                                    {
+                                        id: "expiry",
+                                        header: "Expiry date",
+                                        render: (row) =>
+                                            personnel_date(row.expiry_date),
+                                    },
+                                ]}
+                            />
+                        )}
+                    </PersonnelQualificationRecords>
+                ) : active_tab.id === "medical" && directory.full_access ? (
+                    <PersonnelQualificationRecords
+                        key={record.id + ":medical"}
+                        record={record}
+                        field="medical_records"
+                    >
+                        {(qualification_rows) => (
+                            <DataTable
+                                responsive_personnel="qualification"
+                                inventory
+                                bounded
+                                caption="Personnel medical certificates"
+                                rows={qualification_rows}
+                                get_row_key={(row) => row.medical_UUID}
+                                empty_title="No medical records available"
+                                columns={[
+                                    {
+                                        id: "class",
+                                        header: "Medical class",
+                                        render: (row) => row.medical_class,
+                                    },
+                                    {
+                                        id: "hospital",
+                                        header: "Clinic / hospital",
+                                        render: (row) => row.clinical_hospital,
+                                    },
+                                    {
+                                        id: "issued",
+                                        header: "Issue date",
+                                        render: (row) =>
+                                            personnel_date(row.date_issued),
+                                    },
+                                    {
+                                        id: "expiry",
+                                        header: "Expiry date",
+                                        render: (row) =>
+                                            personnel_date(row.expiry_date),
+                                    },
+                                ]}
+                            />
+                        )}
+                    </PersonnelQualificationRecords>
                 ) : active_tab.id === "flight-hours" ? (
                     <EmptyState
                         compact
@@ -831,5 +873,91 @@ export default function PersonnelDetailsPage() {
             </Card>
             <Outlet context={directory} />
         </section>
+    );
+}
+
+
+
+// Admin directory list rows omit training/medical relations. Read only the selected
+// authorized employee through the same scoped endpoint used by staff profiles.
+type PersonnelQualificationField = "training_records" | "medical_records";
+type PersonnelQualificationResponse =
+    import("../types/personnel_types").PersonnelEmployeeResponse;
+type PersonnelQualificationRow =
+    import("../types/personnel_types").PersonnelRecord;
+function PersonnelQualificationRecords<K extends PersonnelQualificationField>({
+    record,
+    field,
+    children,
+}: {
+    record: PersonnelQualificationRow;
+    field: K;
+    children: (
+        rows: NonNullable<PersonnelQualificationResponse[K]>,
+    ) => import("react").ReactNode;
+}) {
+    const existing = record.employee?.[field];
+    const needs_fetch = existing == null;
+    const [loaded, set_loaded] = useState<PersonnelQualificationResponse>();
+    const [error, set_error] = useState<string>();
+    const [attempt, set_attempt] = useState(0);
+    useEffect(() => {
+        if (!needs_fetch) return;
+        const controller = new AbortController();
+        void get_personnel_record_view(record.id, controller.signal)
+            .then((response) => {
+                if (controller.signal.aborted) return;
+                if (
+                    !response.employee ||
+                    !Array.isArray(response.employee[field])
+                ) {
+                    set_error(
+                        "The server did not return these qualification records.",
+                    );
+                    return;
+                }
+                set_loaded(response.employee);
+            })
+            .catch((cause: unknown) => {
+                if (!controller.signal.aborted)
+                    set_error(
+                        cause instanceof Error
+                            ? cause.message
+                            : "Unable to load qualification records.",
+                    );
+            });
+        return () => controller.abort();
+    }, [record.id, field, needs_fetch, attempt]);
+    const rows = existing ?? loaded?.[field];
+    if (rows != null)
+        return (
+            <>
+                {children(
+                    rows as NonNullable<PersonnelQualificationResponse[K]>,
+                )}
+            </>
+        );
+    if (error)
+        return (
+            <div className="space-y-3 py-4">
+                <p role="alert" className="text-sm text-red-700">
+                    {error}
+                </p>
+                <button
+                    type="button"
+                    className={button_styles("secondary")}
+                    onClick={() => {
+                        set_error(undefined);
+                        set_attempt((value) => value + 1);
+                    }}
+                >
+                    Retry
+                </button>
+            </div>
+        );
+    return (
+        <p role="status" className="py-6 text-center text-sm text-slate-500">
+            Loading qualification records...
+        </p>
     );
 }

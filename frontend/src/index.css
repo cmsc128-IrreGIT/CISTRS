@@ -4919,3 +4919,86 @@ dialog[data-soft-backdrop]::backdrop {
         }
     }
 }
+
+/* Personnel document and qualification tables: scoped responsive layout. */
+[data-personnel-table] {
+    container: personnel-record-table / inline-size;
+}
+[data-personnel-table] td {
+    vertical-align: top;
+}
+[data-personnel-table="documents"] table {
+    table-layout: fixed;
+}
+[data-personnel-table="documents"] th[data-personnel-column="type"] {
+    width: 9%;
+}
+[data-personnel-table="documents"] th[data-personnel-column="document"] {
+    width: auto;
+}
+[data-personnel-table="documents"] th[data-personnel-column="issued"],
+[data-personnel-table="documents"] th[data-personnel-column="expires"] {
+    width: 12%;
+}
+[data-personnel-table="documents"] th[data-personnel-column="status"] {
+    width: 15%;
+}
+[data-personnel-table="documents"] th[data-personnel-column="renewal"] {
+    width: 15%;
+}
+[data-personnel-table="documents"] th[data-personnel-column="file"] {
+    width: 9%;
+}
+[data-personnel-table="documents"] th[data-personnel-column="actions"] {
+    width: 10%;
+}
+[data-personnel-table="documents"] td[data-personnel-column] {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+[data-personnel-table="documents"] td[data-personnel-column="issued"],
+[data-personnel-table="documents"] td[data-personnel-column="expires"],
+[data-personnel-table="documents"] td[data-personnel-column="file"] {
+    white-space: nowrap;
+}
+/* Personnel compact mobile tables: preserve table rows and horizontal scrolling. */
+[data-personnel-table] {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+}
+@container personnel-record-table (width < 64rem) {
+    [data-personnel-table="documents"] table {
+        min-width: 60rem;
+    }
+    [data-personnel-table="documents"]
+        table:has(th[data-personnel-column="actions"]) {
+        min-width: 68rem;
+    }
+    [data-personnel-table="documents"] th,
+    [data-personnel-table="documents"] td[data-personnel-column] {
+        padding: 0.625rem 0.625rem;
+        font-size: 0.8125rem;
+        line-height: 1.375;
+    }
+}
+
+@container personnel-record-table (width < 42rem) {
+    [data-personnel-table="qualification"] table {
+        table-layout: auto;
+        min-width: 34rem;
+    }
+    [data-personnel-table="qualification"] th,
+    [data-personnel-table="qualification"] td[data-personnel-column] {
+        padding: 0.625rem 0.625rem;
+        font-size: 0.8125rem;
+        line-height: 1.375;
+    }
+}
+
+@media (max-width: 1023px) {
+    [data-personnel-table] {
+        max-height: none;
+    }
+}
