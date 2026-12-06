@@ -18,6 +18,8 @@ import {
     getLicense,
     listEmployees,
     listEmployeesQuerySchema,
+    listEmployeesWithQuery,
+    listEmployeesQuerySchemaV2,
     listExpiringLicenses,
     listLicenses,
     updateEmployee,
@@ -29,6 +31,7 @@ import {
     updateLicenseSchema,
     type UpdateLicenseInput,
 } from "../services/personnel.service.js";
+import { formatPagedResponse, setTotalCountHeader } from "../lib/query.js";
 import {
     createAvailability,
     createAvailabilitySchema,
@@ -124,7 +127,15 @@ personnelRouter.post(
 //   ?record_status=&personnel_category_UUID=&base_UUID=&q=&limit=&offset=
 // -> employees with base, status, position, supervisor, contacts, licenses.
 //    X-Total-Count holds the total number of matches.
+// Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 personnelRouter.get("/employees", async (req, res) => {
+    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    if (hasPagingParams) {
+        const query = parseOrThrow(listEmployeesQuerySchemaV2, req.query);
+        const result = await listEmployeesWithQuery(query);
+        setTotalCountHeader(res, result.total);
+        return res.json(formatPagedResponse(result));
+    }
     const query = parseOrThrow(listEmployeesQuerySchema, req.query);
     const { total, records } = await listEmployees(query);
     res.set("X-Total-Count", String(total)).json(records);

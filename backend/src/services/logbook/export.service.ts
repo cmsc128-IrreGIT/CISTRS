@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
-import { dateField, throwIfIssues, uuidField } from "../common/fields.js";
+import { dateField, throwIfIssues, uuidField } from "../../lib/validate.js";
 import { findAircraftOr404 } from "../common/lookups.js";
 import { toCsv, type CsvValue } from "./csv.js";
 import {

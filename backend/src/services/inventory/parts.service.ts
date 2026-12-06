@@ -16,8 +16,10 @@ import {
     fromDbDate,
     textField,
     uuidField,
-} from "../common/fields.js";
+} from "../../lib/validate.js";
 import { lockPart, locationAvailability, partAvailability } from "./shared.js";
+import { assertOptimisticLock, transactionWithRetry } from "../../lib/dbErrors.js";
+import { createQuery, buildListQuerySchema } from "../../lib/query.js";
 
 // =============================================================================
 // Inventory parts service
@@ -219,8 +221,8 @@ export async function createPart(
         });
         if (existing) throw new HttpError(409, "Part number already exists");
 
-        // All-or-nothing: no half-created records.
-        const created = await prisma.$transaction(async (tx) => {
+        // All-or-nothing: no half-created records. With deadlock retry (BE-38).
+        const created = await transactionWithRetry(async (tx) => {
             await assertPartReferencesExist(tx, input);
             if (input.initial_stock) {
                 const location = await tx.inventoryLocation.findUnique({
@@ -334,19 +336,27 @@ export async function savePartPhoto(
     try {
         const uploadedPhoto = photo;
         assertImageFile(uploadedPhoto);
-        const { existing, updated } = await prisma.$transaction(async (tx) => {
+        const { existing, updated } = await transactionWithRetry(async (tx) => {
             await lockPart(tx, part_UUID);
             const existing = await tx.part.findUnique({
                 where: { part_UUID },
-                select: { photo_path: true, part_number: true },
+                select: { photo_path: true, part_number: true, updated_at: true },
             });
             if (!existing) throw new HttpError(404, "Part not found");
 
-            const updated = await tx.part.update({
-                where: { part_UUID },
+            // Optimistic locking for photo update
+            const result = await tx.part.updateMany({
+                where: { part_UUID, updated_at: existing.updated_at },
                 data: { photo_path: uploadedPhoto.filename },
+            });
+            assertOptimisticLock(result, "Part");
+
+            const updated = await tx.part.findUnique({
+                where: { part_UUID },
                 include: partInclude,
             });
+            if (!updated) throw new HttpError(404, "Part not found");
+
             await recordAuditEvent(
                 actor,
                 {
@@ -380,20 +390,23 @@ export async function deletePartPhoto(
     part_UUID: string,
     actor: AuditActor,
 ) {
-    const existing = await prisma.$transaction(async (tx) => {
+    const existing = await transactionWithRetry(async (tx) => {
         await lockPart(tx, part_UUID);
         const existing = await tx.part.findUnique({
             where: { part_UUID },
-            select: { photo_path: true, part_number: true },
+            select: { photo_path: true, part_number: true, updated_at: true },
         });
         if (!existing) throw new HttpError(404, "Part not found");
         if (!existing.photo_path)
             throw new HttpError(404, "No photo for this part");
 
-        await tx.part.update({
-            where: { part_UUID },
+        // Optimistic locking for photo deletion
+        const result = await tx.part.updateMany({
+            where: { part_UUID, updated_at: existing.updated_at },
             data: { photo_path: null },
         });
+        assertOptimisticLock(result, "Part");
+
         await recordAuditEvent(
             actor,
             {
@@ -417,33 +430,69 @@ export async function deletePartPhoto(
 
 // -----------------------------------------------------------------------------
 // BE-03: RETRIEVE
-//   GET /api/inventory/parts            (multiple, optional ?search=)
+//   GET /api/inventory/parts            (multiple, optional ?search=, ?limit=, ?offset=, ?sort_by=, ?sort_order=)
 //   GET /api/inventory/parts/:part_UUID (single)
 
-export const listPartsQuerySchema = z.object({
-    search: z.string().trim().max(100).optional(),
+export const listPartsQuerySchema = buildListQuerySchema({
+    allowedSortFields: ["part_number", "part_name", "created_at", "updated_at"],
+    defaultSortField: "part_number",
+    searchFields: ["part_number", "part_name"],
 });
 
 // Multiple records. Optional case-insensitive partial match on number or name.
+// Now supports paging, sorting, and search via the unified query layer (BE-40).
 export async function listParts(search?: string) {
-    const parts = await prisma.part.findMany({
-        where: search
-            ? {
-                  OR: [
-                      {
-                          part_number: {
-                              contains: search,
-                              mode: "insensitive",
+    // Backward-compatible: if only search is provided, use simple path
+    if (search !== undefined && arguments.length === 1) {
+        const parts = await prisma.part.findMany({
+            where: search
+                ? {
+                      OR: [
+                          {
+                              part_number: {
+                                  contains: search,
+                                  mode: "insensitive",
+                              },
                           },
-                      },
-                      { part_name: { contains: search, mode: "insensitive" } },
-                  ],
-              }
-            : undefined,
+                          { part_name: { contains: search, mode: "insensitive" } },
+                      ],
+                  }
+                : undefined,
+            orderBy: { part_number: "asc" },
+            include: partInclude,
+        });
+        return parts.map(toPartResponse);
+    }
+
+    // New path with full query builder (used when called with query object)
+    // This is a placeholder - the route should call listPartsWithQuery instead
+    const parts = await prisma.part.findMany({
         orderBy: { part_number: "asc" },
         include: partInclude,
     });
     return parts.map(toPartResponse);
+}
+
+// New function using the unified query layer (BE-40)
+export async function listPartsWithQuery(query: z.infer<typeof listPartsQuerySchema>) {
+    type PartWithRelations = Prisma.PartGetPayload<{ include: typeof partInclude }>;
+
+    const result = await createQuery<PartWithRelations>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        model: prisma.part as any,
+        include: partInclude,
+        search: { fields: ["part_number", "part_name"], requireAllTokens: true },
+        sort: { allowedFields: ["part_number", "part_name", "created_at", "updated_at"], defaultField: "part_number" },
+    })
+        .search(typeof query.search === "string" ? query.search : "")
+        .sort(typeof query.sort_by === "string" ? query.sort_by : undefined, (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc")
+        .page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0)
+        .execute();
+
+    return {
+        total: result.total,
+        records: result.records.map(toPartResponse),
+    };
 }
 
 // Single record. A nonexistent ID gives a 404, not a crash.
@@ -485,9 +534,12 @@ export async function updatePart(
     let previous_photo_filename: string | null = null;
     const changed_fields: (keyof UpdatePartInput)[] = [];
     const uploadedPhoto = photo;
+
     try {
         if (uploadedPhoto) assertImageFile(uploadedPhoto);
-        await prisma.$transaction(async (tx) => {
+
+        // Use transactionWithRetry for deadlock resilience (BE-38)
+        await transactionWithRetry(async (tx) => {
             await lockPart(tx, part_UUID);
             const existing = await tx.part.findUnique({
                 where: { part_UUID },
@@ -500,6 +552,7 @@ export async function updatePart(
                     category: true,
                     expiry_date: true,
                     serial_number: true,
+                    updated_at: true, // For optimistic locking
                     suppliers: { select: { supplier_UUID: true } },
                     manufacturers: { select: { manufacturer_UUID: true } },
                     photo_path: true,
@@ -600,12 +653,19 @@ export async function updatePart(
             });
 
             if (uploadedPhoto) changes.photo_path = uploadedPhoto.filename;
+
+            // Optimistic locking via updated_at (BE-38)
             if (Object.keys(changes).length > 0) {
-                await tx.part.update({
-                    where: { part_UUID },
+                const result = await tx.part.updateMany({
+                    where: {
+                        part_UUID,
+                        updated_at: existing.updated_at,
+                    },
                     data: changes,
                 });
+                assertOptimisticLock(result, "Part");
             }
+
             if (replaceSuppliers) {
                 await tx.partSupplier.deleteMany({ where: { part_UUID } });
                 if (input.supplier_UUIDs?.length) {
@@ -734,7 +794,7 @@ export async function decommissionPart(
     actor: AuditActor,
     reason: string,
 ) {
-    return prisma.$transaction(async (tx) => {
+    return transactionWithRetry(async (tx) => {
         const part = await lockPart(tx, part_UUID);
         if (part.decommissioned_at) {
             throw new HttpError(409, "Part is already decommissioned");
@@ -784,7 +844,7 @@ export async function decommissionPart(
 }
 
 export async function reactivatePart(part_UUID: string, actor: AuditActor) {
-    return prisma.$transaction(async (tx) => {
+    return transactionWithRetry(async (tx) => {
         const part = await lockPart(tx, part_UUID);
         if (!part.decommissioned_at) {
             throw new HttpError(409, "Part is already active");

@@ -8,6 +8,7 @@ import {
     recordStockReceiptInTransaction,
 } from "./stock.service.js";
 import { quantityField } from "./shared.js";
+import { transactionWithRetry } from "../../lib/dbErrors.js";
 
 const requestDateField = z
     .string()
@@ -236,7 +237,7 @@ export async function decideRestockRequest(
     }
 
     const reviewed_at = new Date();
-    const request = await prisma.$transaction(async (tx) => {
+    const request = await transactionWithRetry(async (tx) => {
         const updated = await tx.inventoryRestockRequest.updateMany({
             where: { request_UUID, status: "PENDING" },
             data: {
