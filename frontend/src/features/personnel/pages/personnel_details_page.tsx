@@ -46,12 +46,14 @@ const tabs = [
 ];
 
 function PersonnelPhoto({
+    compact_personal = false,
     emp_UUID,
     photo,
     can_manage,
     on_saved,
     stretch_to_card = false,
 }: {
+    compact_personal?: boolean;
     emp_UUID: string;
     photo?: string | null;
     can_manage: boolean;
@@ -117,10 +119,18 @@ function PersonnelPhoto({
 
     return (
         <div
-            className={`space-y-3 max-md:mx-auto max-md:w-full ${can_manage ? "max-md:max-w-48" : "max-md:max-w-56"} ${stretch_to_card ? "md:h-full md:min-h-0" : ""}`}
+            className={
+                `space-y-3 max-md:mx-auto max-md:w-full ${can_manage ? "max-md:max-w-48" : "max-md:max-w-56"} ${stretch_to_card ? "md:h-full md:min-h-0" : ""}` +
+                (compact_personal ? " space-y-2!" : "")
+            }
         >
             <div
-                className={`relative flex aspect-square w-full max-w-48 max-md:max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-lg bg-slate-100 text-sm text-slate-600 ${stretch_to_card ? "md:aspect-auto md:h-full md:min-h-0 md:max-w-none" : ""}`}
+                className={
+                    `relative flex aspect-square w-full max-w-48 max-md:max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-lg bg-slate-100 text-sm text-slate-600 ${stretch_to_card ? "md:aspect-auto md:h-full md:min-h-0 md:max-w-none" : ""}` +
+                    (compact_personal
+                        ? " mx-auto max-w-44! max-sm:max-w-40! lg:mx-0!"
+                        : "")
+                }
             >
                 {src && !failed ? (
                     <img
@@ -139,7 +149,14 @@ function PersonnelPhoto({
                 )}
             </div>
             {can_manage && (
-                <div className="max-w-48 space-y-2">
+                <div
+                    className={
+                        "max-w-48 space-y-2" +
+                        (compact_personal
+                            ? " mx-auto w-full max-w-44! max-sm:max-w-40! lg:mx-0! space-y-1.5!"
+                            : "")
+                    }
+                >
                     <input
                         ref={input_ref}
                         type="file"
@@ -160,7 +177,12 @@ function PersonnelPhoto({
                                 is_loading={busy}
                                 aria-label="Replace personnel photo"
                                 onClick={() => input_ref.current?.click()}
-                                className="w-full justify-center px-2 text-sm"
+                                className={
+                                    "w-full justify-center px-2 text-sm" +
+                                    (compact_personal
+                                        ? " min-h-9! h-auto! px-2! py-1.5! text-xs! gap-1! [&>svg:not(.animate-spin)]:hidden"
+                                        : "")
+                                }
                             >
                                 <ImagePlus size={16} aria-hidden="true" />
                                 Replace
@@ -170,7 +192,12 @@ function PersonnelPhoto({
                                 disabled={busy}
                                 aria-label="Remove personnel photo"
                                 onClick={() => set_confirming(true)}
-                                className="w-full justify-center border-red-200! px-2 text-sm text-red-700! hover:bg-red-50!"
+                                className={
+                                    "w-full justify-center border-red-200! px-2 text-sm text-red-700! hover:bg-red-50!" +
+                                    (compact_personal
+                                        ? " min-h-9! h-auto! px-2! py-1.5! text-xs! gap-1! [&>svg:not(.animate-spin)]:hidden"
+                                        : "")
+                                }
                             >
                                 <Trash2 size={16} aria-hidden="true" />
                                 Remove
@@ -182,7 +209,12 @@ function PersonnelPhoto({
                             is_loading={busy}
                             aria-label="Upload personnel photo"
                             onClick={() => input_ref.current?.click()}
-                            className="w-full justify-center"
+                            className={
+                                "w-full justify-center" +
+                                (compact_personal
+                                    ? " min-h-9! h-auto! px-2! py-1.5! text-xs! gap-1! [&>svg:not(.animate-spin)]:hidden"
+                                    : "")
+                            }
                         >
                             <ImagePlus size={16} aria-hidden="true" />
                             Upload photo
@@ -193,9 +225,22 @@ function PersonnelPhoto({
                             {error}
                         </p>
                     )}
-                    <p className="text-center text-xs leading-relaxed text-slate-500">
-                        JPG · PNG · WEBP · GIF
-                        <span className="block">Up to 5 MB</span>
+                    <p
+                        className={
+                            "text-center text-xs leading-relaxed text-slate-500" +
+                            (compact_personal
+                                ? " text-[11px]! leading-snug!"
+                                : "")
+                        }
+                    >
+                        {compact_personal ? (
+                            "JPG · PNG · WEBP · GIF · 5 MB max"
+                        ) : (
+                            <>
+                                JPG · PNG · WEBP · GIF
+                                <span className="block">Up to 5 MB</span>
+                            </>
+                        )}
                     </p>
                 </div>
             )}
@@ -209,6 +254,73 @@ function PersonnelPhoto({
                     on_cancel={() => set_confirming(false)}
                     on_confirm={remove}
                 />
+            )}
+        </div>
+    );
+}
+
+// Overview-only presentation; the supplied entries already enforce record visibility.
+type OverviewDetailEntries = Parameters<typeof DetailsList>[0]["entries"];
+
+function OverviewDetails({ entries }: { entries: OverviewDetailEntries }) {
+    return (
+        <DetailsList
+            entries={entries.map((entry) => ({
+                ...entry,
+                value:
+                    entry.value === "Not recorded" ? (
+                        <span className="font-normal text-slate-500">
+                            {entry.value}
+                        </span>
+                    ) : (
+                        entry.value
+                    ),
+            }))}
+        />
+    );
+}
+
+function OverviewWorkDetails({ entries }: { entries: OverviewDetailEntries }) {
+    // Order only the entries already supplied by the page. Do not add private fields.
+    const compact_work_order = [
+        "Full name",
+        "Employee ID",
+        "Position",
+        "Department",
+        "Personnel category",
+        "Assigned base",
+        "Supervisor",
+        "Date hired",
+        "Employment status",
+        "Record status",
+    ];
+    const is_contact = (entry: OverviewDetailEntries[number]) =>
+        entry.label === "Work email" || entry.label === "Contact number";
+    const rank = (label: string) => {
+        const index = compact_work_order.indexOf(label);
+        return index < 0 ? compact_work_order.length : index;
+    };
+    const work = entries
+        .filter((entry) => !is_contact(entry))
+        .sort((a, b) => rank(a.label) - rank(b.label));
+    const contacts = entries.filter(is_contact);
+    // Basic colleague cards can sit beside a photo; retain their two-column layout.
+    const grid_class =
+        "min-w-0 [&>dl]:gap-x-5 [&>dl]:gap-y-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere" +
+        (contacts.length ? " lg:[&>dl]:grid-cols-3" : "");
+    return (
+        <div className="min-w-0 space-y-4">
+            <div className={grid_class}>
+                <OverviewDetails entries={work} />
+            </div>
+            {contacts.length > 0 && (
+                <div
+                    className={
+                        grid_class + " border-t border-slate-300/70 pt-4"
+                    }
+                >
+                    <OverviewDetails entries={contacts} />
+                </div>
             )}
         </div>
     );
@@ -274,12 +386,16 @@ export default function PersonnelDetailsPage() {
                         : [
                               ...parents,
                               {
-                                  label: record.employee_number,
+                                  label: record.name || record.employee_number,
                                   to: profile_path,
                               },
                           ]
                 }
-                current={overview ? record.employee_number : active_tab.label}
+                current={
+                    overview
+                        ? record.name || record.employee_number
+                        : active_tab.label
+                }
             />
             <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -340,64 +456,75 @@ export default function PersonnelDetailsPage() {
                 {overview ? (
                     <div className="space-y-4">
                         {directory.full_access && (
-                            <div
-                                className={`grid gap-5 ${show_photo ? "md:grid-cols-[12rem_minmax(0,1fr)]" : ""}`}
-                            >
-                                {show_photo && (
-                                    <PersonnelPhoto
-                                        key={
-                                            record.employee?.photo ||
-                                            "placeholder"
+                            <section className="space-y-3">
+                                <h2 className="font-semibold text-[#0b2238]">
+                                    Personal information
+                                </h2>
+                                <div
+                                    className={
+                                        `grid min-w-0 items-start gap-4 lg:gap-5 lg:px-4 ${show_photo ? "md:max-lg:grid-cols-[11rem_minmax(0,1fr)] lg:grid-cols-3!" : "grid-cols-1"}` +
+                                        " max-md:gap-3"
+                                    }
+                                >
+                                    {show_photo && (
+                                        <PersonnelPhoto
+                                            compact_personal
+                                            key={
+                                                record.employee?.photo ||
+                                                "placeholder"
+                                            }
+                                            emp_UUID={record.id}
+                                            photo={record.employee?.photo}
+                                            can_manage={can_manage_photo}
+                                            on_saved={directory.reload}
+                                        />
+                                    )}
+                                    <div
+                                        className={
+                                            `min-w-0 [&>dl]:gap-x-5 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere ${show_photo ? "lg:col-start-2 lg:col-span-2 lg:row-start-1" : "lg:[&>dl]:grid-cols-3"}` +
+                                            " max-sm:[&>dl]:gap-x-3 max-sm:[&>dl]:gap-y-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0 max-sm:[&>dl>div>dt]:wrap-anywhere max-sm:[&>dl>div>dd]:wrap-anywhere"
                                         }
-                                        emp_UUID={record.id}
-                                        photo={record.employee?.photo}
-                                        can_manage={can_manage_photo}
-                                        on_saved={directory.reload}
-                                    />
-                                )}
-                                <div className="min-w-0 space-y-3">
-                                    <h2 className="font-semibold text-[#0b2238]">
-                                        Personal information
-                                    </h2>
-                                    <DetailsList
-                                        entries={[
-                                            {
-                                                id: "name",
-                                                label: "Full name",
-                                                value: record.name,
-                                            },
-                                            {
-                                                id: "number",
-                                                label: "Employee ID",
-                                                value: record.employee_number,
-                                            },
-                                            {
-                                                id: "birth",
-                                                label: "Date of birth",
-                                                value: personnel_date(
-                                                    record.employee
-                                                        ?.date_of_birth,
-                                                ),
-                                            },
-                                            {
-                                                id: "sex",
-                                                label: "Sex",
-                                                value:
-                                                    record.employee?.sex ||
-                                                    "Not recorded",
-                                            },
-                                            {
-                                                id: "blood",
-                                                label: "Blood type",
-                                                value:
-                                                    record.employee
-                                                        ?.blood_type ||
-                                                    "Not recorded",
-                                            },
-                                        ]}
-                                    />
+                                    >
+                                        <OverviewDetails
+                                            entries={[
+                                                {
+                                                    id: "name",
+                                                    label: "Full name",
+                                                    value: record.name,
+                                                },
+                                                {
+                                                    id: "number",
+                                                    label: "Employee ID",
+                                                    value: record.employee_number,
+                                                },
+                                                {
+                                                    id: "birth",
+                                                    label: "Date of birth",
+                                                    value: personnel_date(
+                                                        record.employee
+                                                            ?.date_of_birth,
+                                                    ),
+                                                },
+                                                {
+                                                    id: "sex",
+                                                    label: "Sex",
+                                                    value:
+                                                        record.employee?.sex ||
+                                                        "Not recorded",
+                                                },
+                                                {
+                                                    id: "blood",
+                                                    label: "Blood type",
+                                                    value:
+                                                        record.employee
+                                                            ?.blood_type ||
+                                                        "Not recorded",
+                                                },
+                                            ]}
+                                        />
+                                    </div>
                                 </div>
-                            </div>
+                            </section>
                         )}
                         <section className="space-y-3">
                             <h2 className="text-base font-semibold text-[#0b2238]">
@@ -417,7 +544,7 @@ export default function PersonnelDetailsPage() {
                                     />
                                 )}
                                 <div className="rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0">
-                                    <DetailsList
+                                    <OverviewWorkDetails
                                         entries={[
                                             ...(!directory.full_access
                                                 ? [
@@ -466,13 +593,9 @@ export default function PersonnelDetailsPage() {
                                                       {
                                                           id: "employment",
                                                           label: "Employment status",
-                                                          value: (
-                                                              <PersonnelStatus
-                                                                  status={
-                                                                      record.employment_status
-                                                                  }
-                                                              />
-                                                          ),
+                                                          value:
+                                                              record.employment_status ||
+                                                              "Not recorded",
                                                       },
                                                       {
                                                           id: "category",
@@ -553,8 +676,8 @@ export default function PersonnelDetailsPage() {
                                 <h2 className="text-base font-semibold text-[#0b2238]">
                                     Availability
                                 </h2>
-                                <div className="rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0">
-                                    <DetailsList
+                                <div className="rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0">
+                                    <OverviewDetails
                                         entries={[
                                             {
                                                 id: "availability",
