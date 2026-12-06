@@ -94,6 +94,7 @@ function mount(
                         { status: 404 },
                     );
                 const basic = {
+                    photo: employee.photo ?? null,
                     emp_UUID: employee.emp_UUID,
                     emp_number: employee.emp_number,
                     f_name: employee.f_name,
@@ -295,7 +296,11 @@ it("filters live staff and shows pilot-only Flight Hours to the administrator", 
     const user = userEvent.setup();
     await screen.findByRole("link", { name: "View Demo Pilot" });
     expect(screen.getByRole("cell", { name: "Captain" })).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Department"), "Pilot");
+    await select_personnel_test_option(
+        user,
+        screen.getByLabelText("Department"),
+        "Pilot",
+    );
     expect(
         screen.queryByRole("link", { name: "View Demo Technician" }),
     ).not.toBeInTheDocument();
@@ -408,18 +413,14 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
         ["Availability"],
         "pilot-1",
     );
-    const register = within(
-        await screen.findByRole("table", { name: "Personnel availability" }),
-    );
+    const record = within(await find_personal_record());
+    expect(record.getByText("Demo Pilot")).toBeInTheDocument();
+    expect(record.queryByText("Demo Technician")).not.toBeInTheDocument();
     expect(
-        register.getByRole("row", { name: /Demo Pilot/ }),
-    ).toBeInTheDocument();
-    expect(
-        register.queryByRole("row", { name: /Demo Technician/ }),
+        screen.queryByRole("table", { name: "Personnel availability" }),
     ).not.toBeInTheDocument();
-    expect(register.getAllByRole("row")).toHaveLength(2);
     expect(
-        screen.getByRole("heading", { name: /My availability/ }),
+        screen.getByRole("heading", { name: "My availability" }),
     ).toBeInTheDocument();
     expect(fetch_employees).toHaveBeenCalledWith(
         expect.stringContaining("/personnel/recordable-staff"),
@@ -429,43 +430,29 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
         expect.stringContaining("/personnel/employees"),
         expect.anything(),
     );
-    expect(
-        screen.getByRole("button", { name: "Record availability" }),
-    ).toBeEnabled();
-    expect(screen.getByRole("link", { name: "Directory" })).toHaveAttribute(
-        "href",
-        "/personnel",
-    );
-    const person = userEvent.setup();
-    await person.click(
+    const user = userEvent.setup();
+    await user.click(
         screen.getByRole("button", { name: "Record availability" }),
     );
     const dialog = within(
         screen.getByRole("dialog", { name: "Record availability" }),
     );
-    const personnel = dialog.getByRole("combobox", { name: /Personnel/ });
-    expect(personnel).toHaveValue("pilot-1");
-    expect(personnel).toBeDisabled();
-    expect(
-        within(personnel).queryByRole("option", { name: "Demo Technician" }),
-    ).not.toBeInTheDocument();
+    expect(dialog.getByRole("textbox", { name: /Personnel/ })).toHaveValue(
+        "Demo Pilot",
+    );
+    expect(dialog.getByRole("textbox", { name: /Personnel/ })).toHaveAttribute(
+        "readonly",
+    );
     expect(
         dialog.queryByRole("option", { name: "Not recorded" }),
     ).not.toBeInTheDocument();
-    expect(
-        register.queryByRole("columnheader", { name: "Actions" }),
-    ).not.toBeInTheDocument();
-    await person.selectOptions(
-        dialog.getByRole("combobox", { name: /Availability/ }),
-        "Unavailable",
+    await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
+    await user.click(
+        dialog.getByRole("option", { name: "Unavailable", exact: true }),
     );
-    await person.click(
-        dialog.getByRole("button", { name: "Save availability" }),
-    );
+    await user.click(dialog.getByRole("button", { name: "Save availability" }));
     await waitFor(() =>
-        expect(
-            register.getByRole("row", { name: /Demo Pilot/ }),
-        ).toHaveTextContent("Unavailable"),
+        expect(personal_record()).toHaveTextContent("Unavailable"),
     );
     const create = fetch_employees.mock.calls.find(
         ([input, init]) =>
@@ -476,7 +463,7 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
         emp_UUID: "pilot-1",
         status: "Unavailable",
     });
-    await person.click(screen.getByRole("link", { name: "Directory" }));
+    await user.click(screen.getByRole("link", { name: "Directory" }));
     const directory = within(
         await screen.findByRole("table", { name: "Personnel directory" }),
     );
@@ -705,13 +692,14 @@ it("shows a saved availability record on the matching live personnel profile", a
     const dialog = within(
         screen.getByRole("dialog", { name: "Record availability" }),
     );
-    await user.selectOptions(
+    await select_personnel_test_option(
+        user,
         dialog.getByRole("combobox", { name: /Personnel/ }),
         "pilot-1",
     );
-    await user.selectOptions(
-        dialog.getByRole("combobox", { name: /Availability/ }),
-        "Unavailable",
+    await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
+    await user.click(
+        dialog.getByRole("option", { name: "Unavailable", exact: true }),
     );
     await user.click(dialog.getByRole("button", { name: "Save availability" }));
     await waitFor(() =>
@@ -986,76 +974,81 @@ it("shows professional qualifications without private details to the Quality Man
     expect(screen.getByText("Safety training")).toBeInTheDocument();
 });
 
-it("updates the matching availability record for a different date", async () => {
+it("records different personal dates independently and edits only the selected record", async () => {
     const fetch_employees = mount(
         "/personnel/availability",
-        "availability-date-update",
+        "calendar-multiple-dates",
         "Accountable Manager",
         ["Availability"],
         "pilot-1",
     );
-    const person = userEvent.setup();
-    await screen.findByRole("table", { name: "Personnel availability" });
-    const date = "2090-06-15";
-    await person.click(
-        screen.getByRole("button", { name: "Record availability" }),
-    );
-    let dialog = within(
-        screen.getByRole("dialog", { name: "Record availability" }),
-    );
-    expect(dialog.getByRole("combobox", { name: /Personnel/ })).toBeDisabled();
-    fireEvent.change(dialog.getByLabelText(/Date/), {
-        target: { value: date },
-    });
-    await person.selectOptions(
-        dialog.getByRole("combobox", { name: /Availability/ }),
-        "Available",
-    );
-    await person.click(
-        dialog.getByRole("button", { name: "Save availability" }),
-    );
-    await waitFor(() =>
+    const user = userEvent.setup();
+    await find_personal_record();
+    const dates = ["2090-06-15", "2090-06-16"];
+    for (const [index, date] of dates.entries()) {
+        select_personal_date(date);
+        expect(personal_record()).toHaveTextContent("Not recorded");
         expect(
-            screen.queryByRole("dialog", { name: "Record availability" }),
-        ).not.toBeInTheDocument(),
-    );
-    await waitFor(() =>
+            screen.queryByRole("button", {
+                name: /Change availability/,
+            }),
+        ).not.toBeInTheDocument();
+        await user.click(
+            screen.getByRole("button", { name: "Record availability" }),
+        );
+        const dialog = within(
+            screen.getByRole("dialog", { name: "Record availability" }),
+        );
+        expect(dialog.getByRole("textbox", { name: /Personnel/ })).toHaveValue(
+            "Demo Pilot",
+        );
         expect(
-            screen.getByRole("row", { name: /Demo Pilot/ }),
-        ).toHaveTextContent("Available"),
-    );
-
-    fireEvent.change(screen.getByLabelText("Date"), {
-        target: { value: "2090-06-16" },
-    });
-    expect(screen.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
-        "Not recorded",
-    );
-    await person.click(
-        screen.getByRole("button", { name: "Record availability" }),
-    );
-    dialog = within(
-        screen.getByRole("dialog", { name: "Record availability" }),
-    );
-    fireEvent.change(dialog.getByLabelText(/Date/), {
-        target: { value: date },
-    });
-    await person.selectOptions(
-        dialog.getByRole("combobox", { name: /Availability/ }),
-        "Unavailable",
-    );
-    await person.click(
-        dialog.getByRole("button", { name: "Save availability" }),
-    );
-    await waitFor(() =>
+            dialog.getByRole("textbox", { name: /Personnel/ }),
+        ).toHaveAttribute("readonly");
+        expect(dialog.getByLabelText(/Date/)).toHaveAttribute("readonly");
+        expect(dialog.getByLabelText(/Date/)).toHaveValue(
+            `${15 + index} Jun 2090`,
+        );
+        await user.click(
+            dialog.getByRole("combobox", { name: /Availability/ }),
+        );
+        await user.click(
+            dialog.getByRole("option", {
+                name: index === 0 ? "Available" : "Unavailable",
+                exact: true,
+            }),
+        );
+        await user.click(
+            dialog.getByRole("button", { name: "Save availability" }),
+        );
+        await waitFor(() =>
+            expect(
+                screen.getByRole("button", {
+                    name: "Change availability for Demo Pilot",
+                }),
+            ).toBeEnabled(),
+        );
         expect(
-            screen.queryByRole("dialog", { name: "Record availability" }),
-        ).not.toBeInTheDocument(),
+            screen.queryByRole("button", { name: "Record availability" }),
+        ).not.toBeInTheDocument();
+    }
+    select_personal_date(dates[0]);
+    expect(personal_record()).toHaveTextContent("Available");
+    await user.click(
+        screen.getByRole("button", {
+            name: "Change availability for Demo Pilot",
+        }),
     );
+    const edit = within(
+        screen.getByRole("dialog", { name: "Change availability" }),
+    );
+    await user.click(edit.getByRole("combobox", { name: /Availability/ }));
+    await user.click(
+        edit.getByRole("option", { name: "Unavailable", exact: true }),
+    );
+    await user.click(edit.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
-        expect(
-            screen.getByRole("row", { name: /Demo Pilot/ }),
-        ).toHaveTextContent("Unavailable"),
+        expect(personal_record()).toHaveTextContent("Unavailable"),
     );
     const mutations = fetch_employees.mock.calls.filter(
         ([input, init]) =>
@@ -1064,14 +1057,20 @@ it("updates the matching availability record for a different date", async () => 
     );
     expect(mutations.map(([, init]) => init?.method)).toEqual([
         "POST",
+        "POST",
         "PATCH",
     ]);
-    expect(String(mutations[1][0])).toContain(
+    expect(
+        mutations
+            .slice(0, 2)
+            .map(([, init]) => JSON.parse(String(init?.body)).date),
+    ).toEqual(dates);
+    expect(String(mutations[2][0])).toContain(
         "/personnel/availability/availability-1",
     );
-    expect(JSON.parse(String(mutations[1][1]?.body))).toMatchObject({
-        status: "Unavailable",
-    });
+    expect(JSON.parse(String(mutations[2][1]?.body))).not.toHaveProperty(
+        "date",
+    );
 });
 
 it("refreshes staff availability for the administrator when the window regains focus", async () => {
@@ -1083,7 +1082,8 @@ it("refreshes staff availability for the administrator when the window regains f
         "pilot-1",
     );
     await screen.findByRole("table", { name: "Personnel availability" });
-    const date = (screen.getByLabelText("Date") as HTMLInputElement).value;
+    const date = screen.getByLabelText("Date").getAttribute("data-date")!;
+    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(
         screen.getByRole("row", { name: /Demo Technician/ }),
     ).toHaveTextContent("Not recorded");
@@ -1133,11 +1133,13 @@ it("refreshes personal availability for a non-admin when the window regains focu
         ["Availability"],
         "pilot-1",
     );
-    await screen.findByRole("table", { name: "Personnel availability" });
-    const date = (screen.getByLabelText("Date") as HTMLInputElement).value;
-    expect(screen.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
-        "Not recorded",
-    );
+    await find_personal_record();
+    const date = within(
+        screen.getByRole("region", { name: "My availability calendar" }),
+    )
+        .getByRole("button", { pressed: true })
+        .getAttribute("data-date")!;
+    expect(personal_record()).toHaveTextContent("Not recorded");
     const original = fetch_employees.getMockImplementation()!;
     fetch_employees.mockImplementation(async (input, init) => {
         if (
@@ -1167,9 +1169,7 @@ it("refreshes personal availability for a non-admin when the window regains focu
     try {
         fireEvent.focus(window);
         await waitFor(() =>
-            expect(
-                screen.getByRole("row", { name: /Demo Pilot/ }),
-            ).toHaveTextContent("Unavailable"),
+            expect(personal_record()).toHaveTextContent("Unavailable"),
         );
     } finally {
         visibility.mockRestore();
@@ -1184,8 +1184,8 @@ it("keeps the availability form open after a failed save and allows retry", asyn
         ["Availability"],
         "pilot-1",
     );
-    const person = userEvent.setup();
-    await screen.findByRole("table", { name: "Personnel availability" });
+    const user = userEvent.setup();
+    await find_personal_record();
     const original = fetch_employees.getMockImplementation()!;
     let reject = true;
     fetch_employees.mockImplementation(async (input, init) => {
@@ -1202,40 +1202,32 @@ it("keeps the availability form open after a failed save and allows retry", asyn
         }
         return original(input, init);
     });
-    await person.click(
+    await user.click(
         screen.getByRole("button", { name: "Record availability" }),
     );
     const dialog = within(
         screen.getByRole("dialog", { name: "Record availability" }),
     );
-    await person.selectOptions(
-        dialog.getByRole("combobox", { name: /Availability/ }),
-        "Unavailable",
+    await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
+    await user.click(
+        dialog.getByRole("option", { name: "Unavailable", exact: true }),
     );
-    await person.click(
-        dialog.getByRole("button", { name: "Save availability" }),
-    );
+    await user.click(dialog.getByRole("button", { name: "Save availability" }));
     expect(
         await screen.findByText("Unable to save availability"),
     ).toBeInTheDocument();
-    expect(dialog.getByRole("combobox", { name: /Availability/ })).toHaveValue(
-        "Unavailable",
-    );
-    expect(screen.getByRole("row", { name: /Demo Pilot/ })).toHaveTextContent(
-        "Not recorded",
-    );
+    expect(
+        dialog.getByRole("combobox", { name: /Availability/ }),
+    ).toHaveTextContent("Unavailable");
+    expect(personal_record()).toHaveTextContent("Not recorded");
     await waitFor(() =>
         expect(
             dialog.getByRole("button", { name: "Save availability" }),
         ).toBeEnabled(),
     );
-    await person.click(
-        dialog.getByRole("button", { name: "Save availability" }),
-    );
+    await user.click(dialog.getByRole("button", { name: "Save availability" }));
     await waitFor(() =>
-        expect(
-            screen.getByRole("row", { name: /Demo Pilot/ }),
-        ).toHaveTextContent("Unavailable"),
+        expect(personal_record()).toHaveTextContent("Unavailable"),
     );
 });
 
@@ -1247,7 +1239,7 @@ it("shows availability retrieval errors and recovers on retry", async () => {
         ["Availability"],
         "pilot-1",
     );
-    await screen.findByRole("table", { name: "Personnel availability" });
+    await find_personal_record();
     const original = fetch_employees.getMockImplementation()!;
     let reject = true;
     fetch_employees.mockImplementation(async (input, init) => {
@@ -1264,21 +1256,26 @@ it("shows availability retrieval errors and recovers on retry", async () => {
         }
         return original(input, init);
     });
-    await userEvent
-        .setup()
-        .click(screen.getByRole("button", { name: "Refresh availability" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Failed to load availability");
-    expect(
-        screen.getByRole("button", { name: "Record availability" }),
-    ).toBeDisabled();
-    await userEvent
-        .setup()
-        .click(within(alert).getByRole("button", { name: "Retry" }));
-    await screen.findByRole("table", { name: "Personnel availability" });
-    expect(
-        screen.getByRole("button", { name: "Record availability" }),
-    ).toBeEnabled();
+    const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("visible");
+    try {
+        fireEvent.focus(window);
+        const alert = await screen.findByRole("alert");
+        expect(alert).toHaveTextContent("Failed to load availability");
+        expect(
+            screen.queryByRole("button", { name: "Record availability" }),
+        ).not.toBeInTheDocument();
+        await userEvent
+            .setup()
+            .click(within(alert).getByRole("button", { name: "Retry" }));
+        await find_personal_record();
+        expect(
+            screen.getByRole("button", { name: "Record availability" }),
+        ).toBeEnabled();
+    } finally {
+        visibility.mockRestore();
+    }
 });
 
 // Real active sessions receive Availability from the backend regardless of position.
@@ -1302,21 +1299,13 @@ it.each([
         );
         await screen.findByRole("table", { name: "Personnel directory" });
         await userEvent.click(
-            screen.getByRole("link", { name: "Availability" }),
+            screen.getByRole("link", { name: /^(?:My )?Availability$/ }),
         );
-        const table = within(
-            await screen.findByRole("table", {
-                name: "Personnel availability",
-            }),
-        );
+        const record = within(await find_personal_record());
+        expect(record.getByText("Demo Pilot")).toBeInTheDocument();
+        expect(record.queryByText("Demo Technician")).not.toBeInTheDocument();
         expect(
-            table.getByRole("row", { name: /Demo Pilot/ }),
-        ).toBeInTheDocument();
-        expect(
-            table.queryByRole("row", { name: /Demo Technician/ }),
-        ).not.toBeInTheDocument();
-        expect(
-            screen.getByRole("heading", { name: /My availability/ }),
+            screen.getByRole("heading", { name: "My availability" }),
         ).toBeInTheDocument();
         expect(
             screen.getByRole("button", { name: "Record availability" }),
@@ -1429,7 +1418,8 @@ it.each(["Administrator", "First Officer"])(
                 "View Zoe De la Cruz",
                 "View Bea Bautista",
             ]);
-            await user.selectOptions(
+            await select_personnel_test_option(
+                user,
                 screen.getByLabelText("Department"),
                 "Operations",
             );
@@ -1445,3 +1435,741 @@ it.each(["Administrator", "First Officer"])(
         }
     },
 );
+
+it.each([
+    {
+        label: "own photo",
+        target: "pilot-1",
+        viewer: "pilot-1",
+        role: "First Officer",
+        features: ["Availability"],
+        photo: true,
+    },
+    {
+        label: "own record without a photo",
+        target: "tech-1",
+        viewer: "tech-1",
+        role: "Chief Aircraft Mechanic",
+        features: ["Availability"],
+        photo: false,
+    },
+    {
+        label: "colleague photo",
+        target: "pilot-1",
+        viewer: "tech-1",
+        role: "Chief Aircraft Mechanic",
+        features: ["Availability"],
+        photo: true,
+    },
+    {
+        label: "colleague without a photo",
+        target: "tech-1",
+        viewer: "pilot-1",
+        role: "First Officer",
+        features: ["Availability"],
+        photo: false,
+    },
+    {
+        label: "Quality Manager viewing a photo",
+        target: "pilot-1",
+        viewer: "staff-1",
+        role: "Quality Manager",
+        features: ["Personnel"],
+        photo: true,
+    },
+])(
+    "renders uploaded photos only in read-only personnel Overview: $label",
+    async ({ target, viewer, role, features, photo }) => {
+        mount(`/personnel/${target}`, "readonly-photo", role, features, viewer);
+        await screen.findByRole("heading", {
+            name: target === "pilot-1" ? "Demo Pilot" : "Demo Technician",
+        });
+        if (photo) {
+            expect(
+                screen.getByRole("img", { name: "Personnel photo" }),
+            ).toHaveAttribute(
+                "src",
+                expect.stringContaining(
+                    "/api/profile/photos/file/pilot.png?token=test-token",
+                ),
+            );
+        } else {
+            expect(
+                screen.queryByRole("img", { name: "Personnel photo" }),
+            ).not.toBeInTheDocument();
+        }
+        expect(
+            screen.queryByText("No photo available"),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Upload personnel photo" }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Replace personnel photo" }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Remove personnel photo" }),
+        ).not.toBeInTheDocument();
+        if (target !== viewer) {
+            expect(screen.queryByText("Date of birth")).not.toBeInTheDocument();
+            expect(
+                screen.queryByRole("link", { name: "Documents" }),
+            ).not.toBeInTheDocument();
+        }
+    },
+);
+
+it.each([
+    {
+        role: "Administrator",
+        features: ["Personnel", "User Accounts", "Availability"],
+        viewer: "staff-1",
+    },
+    { role: "First Officer", features: ["Availability"], viewer: "pilot-1" },
+    {
+        role: "Quality Manager",
+        features: ["Personnel", "Availability"],
+        viewer: "staff-1",
+    },
+])(
+    "falls back to Overview for the retired competency tab: $role",
+    async ({ role, features, viewer }) => {
+        mount(
+            "/personnel/pilot-1?tab=competency",
+            "retired-competency",
+            role,
+            features,
+            viewer,
+        );
+        await screen.findByRole("heading", { name: "Demo Pilot" });
+        expect(
+            screen.queryByRole("link", { name: "Competency" }),
+        ).not.toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+            "aria-current",
+            "page",
+        );
+        expect(
+            screen.getByRole("link", { name: "Licenses" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole("link", { name: "Training" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByText("No competency records available"),
+        ).not.toBeInTheDocument();
+    },
+);
+
+it.each([
+    ["Administrator", ["Personnel", "User Accounts", "Availability"]],
+    ["First Officer", ["Logbook", "Availability"]],
+    ["Inventory Officer", ["Inventory", "Availability"]],
+    ["Chief Aircraft Mechanic", ["Maintenance", "Availability"]],
+    ["Quality Manager", ["Personnel", "Availability"]],
+    ["Accountable Manager", ["Aircraft", "Availability"]],
+    ["Other staff", ["Availability"]],
+    ["Account administrator", ["User Accounts", "Availability"]],
+] as const)(
+    "changes an existing availability record with its identity locked for %s",
+    async (role, features) => {
+        const admin = role === "Administrator";
+        const fetch_employees = mount(
+            "/personnel/availability",
+            "availability-change",
+            role,
+            [...features],
+            "pilot-1",
+        );
+        const user = userEvent.setup();
+        if (admin)
+            await screen.findByRole("table", {
+                name: "Personnel availability",
+            });
+        else await find_personal_record();
+        const date = "2090-06-15";
+        if (!admin) select_personal_date(date);
+        expect(
+            screen.queryByRole("button", { name: /Change availability/ }),
+        ).not.toBeInTheDocument();
+        await user.click(
+            screen.getByRole("button", { name: "Record availability" }),
+        );
+        const create = within(
+            screen.getByRole("dialog", { name: "Record availability" }),
+        );
+        if (admin) {
+            await select_personnel_test_option(
+                user,
+                create.getByRole("combobox", { name: /Personnel/ }),
+                "pilot-1",
+            );
+            select_personnel_test_date(create.getByLabelText(/Date/), date);
+        } else {
+            expect(
+                create.getByRole("textbox", { name: /Personnel/ }),
+            ).toHaveAttribute("readonly");
+            expect(create.getByLabelText(/Date/)).toHaveValue("15 Jun 2090");
+        }
+        await user.click(
+            create.getByRole("combobox", { name: /Availability/ }),
+        );
+        await user.click(
+            create.getByRole("option", { name: "Available", exact: true }),
+        );
+        await user.type(create.getByLabelText(/Notes/), "Initial note");
+        await user.click(
+            create.getByRole("button", { name: "Save availability" }),
+        );
+        const change = await screen.findByRole("button", {
+            name: "Change availability for Demo Pilot",
+        });
+        const clear = screen.queryByRole("button", {
+            name: "Clear availability for Demo Pilot",
+        });
+        const record = () =>
+            admin
+                ? screen.getByRole("row", { name: /Demo Pilot/ })
+                : personal_record();
+        if (admin) {
+            const note_row = record().nextElementSibling;
+            expect(note_row).toHaveAttribute("data-table-row-footer");
+            expect(note_row).toHaveTextContent("Note: Initial note");
+        } else {
+            expect(record()).not.toHaveTextContent("Initial note");
+            const note_toggle = within(record()).getByRole("button", {
+                name: "View notes",
+            });
+            expect(note_toggle).toHaveAttribute("aria-expanded", "false");
+            await user.click(note_toggle);
+            expect(
+                within(record()).getByText("Initial note", { exact: true }),
+            ).toBeVisible();
+            const hide_note = within(record()).getByRole("button", {
+                name: "Hide notes",
+            });
+            expect(hide_note).toHaveAttribute("aria-expanded", "true");
+            await user.click(hide_note);
+            expect(record()).not.toHaveTextContent("Initial note");
+        }
+        if (admin) expect(clear).toBeEnabled();
+        else {
+            expect(clear).not.toBeInTheDocument();
+            expect(
+                screen.queryByRole("button", { name: "Record availability" }),
+            ).not.toBeInTheDocument();
+        }
+        await user.click(change);
+        const edit = within(
+            screen.getByRole("dialog", { name: "Change availability" }),
+        );
+        expect(edit.getByRole("textbox", { name: /Personnel/ })).toHaveValue(
+            "Demo Pilot",
+        );
+        expect(
+            edit.getByRole("textbox", { name: /Personnel/ }),
+        ).toHaveAttribute("readonly");
+        expect(edit.getByLabelText(/Date/)).toHaveValue("15 Jun 2090");
+        expect(edit.getByLabelText(/Date/)).toHaveAttribute("readonly");
+        expect(
+            edit.getByRole("combobox", { name: /Availability/ }),
+        ).toHaveTextContent("Available");
+        expect(edit.getByLabelText(/Notes/)).toHaveValue("Initial note");
+        await user.click(edit.getByRole("combobox", { name: /Availability/ }));
+        await user.click(
+            edit.getByRole("option", { name: "Unavailable", exact: true }),
+        );
+        await user.click(edit.getByRole("button", { name: "Save changes" }));
+        await waitFor(() => expect(record()).toHaveTextContent("Unavailable"));
+        const mutations = fetch_employees.mock.calls.filter(
+            ([input, init]) =>
+                String(input).includes("/personnel/availability") &&
+                ["POST", "PATCH", "DELETE"].includes(init?.method ?? ""),
+        );
+        expect(mutations.map(([, init]) => init?.method)).toEqual([
+            "POST",
+            "PATCH",
+        ]);
+        expect(String(mutations[1][0])).toContain(
+            "/personnel/availability/availability-1",
+        );
+        const body = JSON.parse(String(mutations[1][1]?.body));
+        expect(body).toMatchObject({
+            status: "Unavailable",
+            notes: "Initial note",
+        });
+        expect(body).not.toHaveProperty("date");
+        expect(body).not.toHaveProperty("emp_UUID");
+    },
+);
+
+it.each(["Administrator", "First Officer", "Accountable Manager"])(
+    "keeps staff-wide availability filters restricted to managers (%s)",
+    async (role) => {
+        const admin = role === "Administrator";
+        mount(
+            "/personnel/availability",
+            "availability-filter-scope",
+            role,
+            admin
+                ? ["Personnel", "Availability", "User Accounts"]
+                : ["Availability"],
+            "pilot-1",
+        );
+        if (admin) {
+            const table = within(
+                await screen.findByRole("table", {
+                    name: "Personnel availability",
+                }),
+            );
+            expect(
+                table.queryByRole("columnheader", { name: "Period" }),
+            ).not.toBeInTheDocument();
+            expect(
+                table.getByRole("columnheader", { name: "Last updated" }),
+            ).toBeInTheDocument();
+            expect(
+                screen.getByRole("heading", { name: "Staff availability" }),
+            ).toBeInTheDocument();
+            expect(
+                screen.getByLabelText("Date", { exact: true }),
+            ).toBeInTheDocument();
+            expect(
+                screen.getByLabelText("Position", { exact: true }),
+            ).toBeInTheDocument();
+            expect(
+                screen.getByLabelText("Availability", { exact: true }),
+            ).toBeInTheDocument();
+            expect(
+                screen.queryByRole("region", {
+                    name: "My availability calendar",
+                }),
+            ).not.toBeInTheDocument();
+        } else {
+            await find_personal_record();
+            expect(
+                screen.getByRole("region", {
+                    name: "My availability calendar",
+                }),
+            ).toBeInTheDocument();
+            expect(
+                screen.queryByLabelText("Position", { exact: true }),
+            ).not.toBeInTheDocument();
+            expect(
+                screen.queryByLabelText("Availability", { exact: true }),
+            ).not.toBeInTheDocument();
+            expect(
+                screen.queryByLabelText("Date", { exact: true }),
+            ).not.toBeInTheDocument();
+        }
+        expect(
+            screen.getByRole("button", { name: "Record availability" }),
+        ).toBeEnabled();
+        if (admin) {
+            expect(
+                screen.getByRole("button", { name: "Refresh availability" }),
+            ).toBeInTheDocument();
+        } else {
+            expect(
+                screen.queryByRole("button", { name: "Refresh availability" }),
+            ).not.toBeInTheDocument();
+            expect(screen.getByRole("button", { name: "Today" })).toBeEnabled();
+            expect(
+                screen.getAllByRole("button", { name: "Record availability" }),
+            ).toHaveLength(1);
+        }
+    },
+);
+
+function personal_record() {
+    return screen.getByRole("region", { name: "Personal availability record" });
+}
+
+async function find_personal_record() {
+    return screen.findByRole("region", {
+        name: "Personal availability record",
+    });
+}
+
+function select_personal_date(date: string) {
+    const calendar = within(
+        screen.getByRole("region", { name: "My availability calendar" }),
+    );
+    const month = calendar.getByRole("button", { name: "Calendar month" });
+    if (month.getAttribute("data-month") !== date.slice(0, 7)) {
+        fireEvent.click(month);
+        const picker = within(
+            calendar.getByRole("group", { name: "Choose month and year" }),
+        );
+        fireEvent.change(picker.getByLabelText("Calendar year"), {
+            target: { value: date.slice(0, 4) },
+        });
+        const label = new Intl.DateTimeFormat("en-GB", {
+            month: "long",
+            timeZone: "UTC",
+        }).format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
+        fireEvent.click(
+            picker.getByRole("button", { name: label, exact: true }),
+        );
+    }
+    fireEvent.click(
+        calendar.getByRole("button", { name: new RegExp(`^${date}:`) }),
+    );
+}
+
+it.each(["Administrator", "First Officer"])(
+    "uses the role-specific availability tab label for %s",
+    async (role) => {
+        const admin = role === "Administrator";
+        mount(
+            "/personnel/availability",
+            `calendar-label-${role}`,
+            role,
+            admin
+                ? ["Personnel", "User Accounts", "Availability"]
+                : ["Availability"],
+            "pilot-1",
+        );
+        const tab = await screen.findByRole("link", {
+            name: admin ? "Availability" : "My Availability",
+            exact: true,
+        });
+        expect(tab).toHaveAttribute("aria-current", "page");
+        if (admin) {
+            expect(
+                await screen.findByRole("table", {
+                    name: "Personnel availability",
+                }),
+            ).toBeInTheDocument();
+            expect(
+                screen.queryByRole("button", { name: "Calendar month" }),
+            ).not.toBeInTheDocument();
+        } else {
+            await find_personal_record();
+            const calendar = within(
+                screen.getByRole("region", {
+                    name: "My availability calendar",
+                }),
+            );
+            expect(
+                calendar.getByRole("button", { name: "Calendar month" }),
+            ).toBeEnabled();
+            expect(
+                within(personal_record()).getByRole("button", {
+                    name: "Record availability",
+                }),
+            ).toBeEnabled();
+            expect(
+                screen.queryByRole("group", { name: "Selected date action" }),
+            ).not.toBeInTheDocument();
+            expect(
+                screen.getAllByRole("button", { name: "Record availability" }),
+            ).toHaveLength(1);
+            const trigger = calendar.getByRole("button", {
+                name: "Calendar month",
+            });
+            fireEvent.click(trigger);
+            const picker = within(
+                calendar.getByRole("group", { name: "Choose month and year" }),
+            );
+            fireEvent.change(picker.getByLabelText("Calendar year"), {
+                target: { value: "2090" },
+            });
+            fireEvent.click(
+                picker.getByRole("button", { name: "June", exact: true }),
+            );
+            expect(trigger).toHaveAttribute("data-month", "2090-06");
+            expect(
+                calendar.queryByRole("group", {
+                    name: "Choose month and year",
+                }),
+            ).not.toBeInTheDocument();
+            expect(
+                calendar.getByRole("button", { name: /^2090-06-01:/ }),
+            ).toHaveAttribute("aria-pressed", "true");
+        }
+    },
+);
+
+it("keeps date range mode out of the administrator record dialog", async () => {
+    mount(
+        "/personnel/availability",
+        "admin-range-hidden",
+        "Administrator",
+        ["Personnel", "User Accounts", "Availability"],
+        "pilot-1",
+    );
+    await screen.findByRole("table", { name: "Personnel availability" });
+    await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Record availability" }));
+    const dialog = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    expect(
+        dialog.queryByRole("button", { name: "Date range" }),
+    ).not.toBeInTheDocument();
+});
+
+it("records an inclusive personal date range in one request", async () => {
+    const fetch_employees = mount(
+        "/personnel/availability",
+        "personal-range-create",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    const user = userEvent.setup();
+    await find_personal_record();
+    select_personal_date("2090-06-29");
+    const original = fetch_employees.getMockImplementation()!;
+    fetch_employees.mockImplementation(async (input, init) => {
+        if (
+            String(input).endsWith("/personnel/availability/range") &&
+            init?.method === "POST"
+        )
+            return Response.json({ count: 3 }, { status: 201 });
+        return original(input, init);
+    });
+    await user.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    const dialog = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    expect(dialog.getByRole("button", { name: "Single date" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await user.click(dialog.getByRole("button", { name: "Date range" }));
+    expect(
+        dialog.getByRole("button", { name: "Record selected dates" }),
+    ).toBeDisabled();
+    const range = within(
+        dialog.getByRole("region", { name: "Availability date range" }),
+    );
+    await user.click(range.getByRole("button", { name: "Next range month" }));
+    await user.click(
+        range.getByRole("button", { name: "2090-07-01", exact: true }),
+    );
+    expect(range.getByText("3 dates selected")).toBeInTheDocument();
+    await user.click(dialog.getByRole("combobox", { name: /Availability/ }));
+    await user.click(
+        dialog.getByRole("option", { name: "Unavailable", exact: true }),
+    );
+    await user.type(dialog.getByLabelText(/Notes/), "Planned leave");
+    await user.click(dialog.getByRole("button", { name: "Record 3 dates" }));
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("dialog", { name: "Record availability" }),
+        ).not.toBeInTheDocument(),
+    );
+    const requests = fetch_employees.mock.calls.filter(
+        ([input, init]) =>
+            String(input).includes("/personnel/availability") &&
+            init?.method === "POST",
+    );
+    expect(requests).toHaveLength(1);
+    expect(String(requests[0][0])).toContain("/personnel/availability/range");
+    expect(JSON.parse(String(requests[0][1]?.body))).toEqual({
+        emp_UUID: "pilot-1",
+        date: "2090-06-29",
+        end_date: "2090-07-01",
+        status: "Unavailable",
+        notes: "Planned leave",
+    });
+});
+
+it("blocks a personal date range containing an existing date", async () => {
+    const fetch_employees = mount(
+        "/personnel/availability",
+        "personal-range-conflict",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    const user = userEvent.setup();
+    await find_personal_record();
+    select_personal_date("2090-06-16");
+    await user.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    await user.click(
+        within(
+            screen.getByRole("dialog", { name: "Record availability" }),
+        ).getByRole("button", { name: "Save availability" }),
+    );
+    await screen.findByRole("button", {
+        name: "Change availability for Demo Pilot",
+    });
+    select_personal_date("2090-06-15");
+    await user.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    const dialog = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    await user.click(dialog.getByRole("button", { name: "Date range" }));
+    const range = within(
+        dialog.getByRole("region", { name: "Availability date range" }),
+    );
+    expect(
+        range.getByRole("button", { name: "2090-06-16: Already recorded" }),
+    ).toBeDisabled();
+    await user.click(
+        range.getByRole("button", { name: "2090-06-17", exact: true }),
+    );
+    expect(dialog.getByRole("alert")).toHaveTextContent(
+        "already recorded dates",
+    );
+    expect(
+        dialog.getByRole("button", { name: "Record 3 dates" }),
+    ).toBeDisabled();
+    expect(
+        fetch_employees.mock.calls.some(
+            ([input, init]) =>
+                String(input).endsWith("/personnel/availability/range") &&
+                init?.method === "POST",
+        ),
+    ).toBe(false);
+});
+
+async function select_personnel_test_option(
+    user: ReturnType<typeof userEvent.setup>,
+    control: HTMLElement,
+    value: string,
+) {
+    await user.click(control);
+    const option = within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .find((item) => item.getAttribute("data-value") === value);
+    if (!option) throw new Error(`Option not found: ${value}`);
+    await user.click(option);
+}
+
+function select_personnel_test_date(control: HTMLElement, date: string) {
+    fireEvent.click(control);
+    const picker = within(screen.getByRole("dialog", { name: "Choose date" }));
+    const month = picker.getByRole("button", { name: "Calendar month" });
+    if (month.getAttribute("data-month") !== date.slice(0, 7)) {
+        fireEvent.click(month);
+        fireEvent.change(picker.getByLabelText("Calendar year"), {
+            target: { value: date.slice(0, 4) },
+        });
+        const month_name = new Intl.DateTimeFormat("en-GB", {
+            month: "long",
+            timeZone: "UTC",
+        }).format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
+        fireEvent.click(
+            picker.getByRole("button", { name: month_name, exact: true }),
+        );
+    }
+    fireEvent.click(picker.getByRole("button", { name: date, exact: true }));
+}
+
+it("sorts the admin availability register by personnel name in either direction", async () => {
+    mount(
+        "/personnel/availability",
+        "availability-name-sort",
+        "Administrator",
+        ["Personnel", "Availability", "User Accounts"],
+        "pilot-1",
+    );
+    const table = within(
+        await screen.findByRole("table", { name: "Personnel availability" }),
+    );
+    const names = () =>
+        table
+            .getAllByRole("row")
+            .slice(1)
+            .filter((row) => !row.hasAttribute("data-table-row-footer"))
+            .map(
+                (row) => within(row).getAllByRole("cell")[0].textContent ?? "",
+            );
+    const before = names();
+    expect(before.length).toBeGreaterThan(1);
+    expect(before).toEqual(
+        [...before].sort((a, b) =>
+            a.localeCompare(b, undefined, { sensitivity: "base" }),
+        ),
+    );
+    await userEvent
+        .setup()
+        .click(table.getByRole("button", { name: /sorted A to Z/ }));
+    const after = names();
+    expect(after).toEqual(
+        [...after].sort((a, b) =>
+            b.localeCompare(a, undefined, { sensitivity: "base" }),
+        ),
+    );
+    expect(
+        table.getByRole("button", { name: /sorted Z to A/ }),
+    ).toBeInTheDocument();
+});
+
+it("collapses all compact personal notes and resets expansion on date change", async () => {
+    mount(
+        "/personnel/availability",
+        "personal-compact-notes",
+        "First Officer",
+        ["Availability"],
+        "pilot-1",
+    );
+    const user = userEvent.setup();
+    await find_personal_record();
+    const short_note = "Planned leave";
+    const long_note =
+        "Planned leave for a scheduled personal appointment. " +
+        "Additional arrangements have been made for the following dates. ".repeat(
+            3,
+        ) +
+        "End of note.";
+    const summary = () => within(personal_record());
+
+    for (const [date, notes] of [
+        ["2090-06-15", short_note],
+        ["2090-06-16", long_note],
+    ]) {
+        select_personal_date(date);
+        await user.click(
+            screen.getByRole("button", { name: "Record availability" }),
+        );
+        const dialog = within(
+            screen.getByRole("dialog", { name: "Record availability" }),
+        );
+        fireEvent.change(dialog.getByLabelText(/Notes/), {
+            target: { value: notes },
+        });
+        await user.click(
+            dialog.getByRole("button", { name: "Save availability" }),
+        );
+        await screen.findByRole("button", {
+            name: "Change availability for Demo Pilot",
+        });
+        const toggle = summary().getByRole("button", {
+            name: "View notes",
+        });
+        expect(toggle).toHaveAttribute("aria-expanded", "false");
+        expect(
+            summary().queryByText(notes, { exact: true }),
+        ).not.toBeInTheDocument();
+        await user.click(toggle);
+        expect(summary().getByText(notes, { exact: true })).toBeVisible();
+        expect(
+            summary().getByRole("button", { name: "Hide notes" }),
+        ).toHaveAttribute("aria-expanded", "true");
+        await user.click(summary().getByRole("button", { name: "Hide notes" }));
+        expect(
+            summary().queryByText(notes, { exact: true }),
+        ).not.toBeInTheDocument();
+    }
+    await user.click(summary().getByRole("button", { name: "View notes" }));
+    select_personal_date("2090-06-17");
+    expect(
+        summary().queryByRole("button", { name: /View notes|Hide notes/ }),
+    ).not.toBeInTheDocument();
+    select_personal_date("2090-06-16");
+    expect(
+        summary().getByRole("button", { name: "View notes" }),
+    ).toHaveAttribute("aria-expanded", "false");
+});
