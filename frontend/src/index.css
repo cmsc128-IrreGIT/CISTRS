@@ -4883,3 +4883,39 @@ dialog .cistrs-date-popover {
         }
     }
 }
+
+/* Personnel editor: inline validation and soft backdrop. */
+[data-personnel-editor-card] [id^="personnel-field-"][aria-invalid="true"] {
+    border-color: #e18a90;
+    background-color: #fffafa;
+    scroll-margin-block: 5rem;
+}
+[data-personnel-editor-card]
+    [id^="personnel-field-"][aria-invalid="true"]:focus-visible {
+    border-color: #b91c1c;
+    outline-color: #b91c1c;
+}
+[data-personnel-editor-card] p[id^="personnel-field-"][id$="_error"] {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: #b91c1c;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+dialog[data-soft-backdrop]::backdrop {
+    background-color: rgb(11 34 56 / 42%);
+}
+@media (prefers-reduced-motion: no-preference) {
+    dialog[data-soft-backdrop][open]::backdrop {
+        animation: cistrs-personnel-editor-backdrop-in 160ms ease-out;
+    }
+    @keyframes cistrs-personnel-editor-backdrop-in {
+        from {
+            background-color: rgb(11 34 56 / 0%);
+        }
+        to {
+            background-color: rgb(11 34 56 / 42%);
+        }
+    }
+}

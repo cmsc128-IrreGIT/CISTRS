@@ -7,6 +7,8 @@ export default function FormDialog({
     children,
     on_close,
     compact = false,
+    header_divider = true,
+    soft_backdrop = false,
     wide = false,
     max_width,
     close_label = "Close form",
@@ -17,6 +19,8 @@ export default function FormDialog({
     children: ReactNode;
     on_close: () => void;
     compact?: boolean;
+    header_divider?: boolean;
+    soft_backdrop?: boolean;
     wide?: boolean;
     max_width?: "xl" | "2xl" | "3xl";
     close_label?: string;
@@ -46,6 +50,7 @@ export default function FormDialog({
     return (
         <dialog
             ref={ref}
+            data-soft-backdrop={soft_backdrop ? "" : undefined}
             aria-labelledby={id}
             onCancel={(event) => {
                 event.preventDefault();
@@ -55,7 +60,7 @@ export default function FormDialog({
             className={`fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-xl bg-white p-0 text-[#172b3a] shadow-xl ${width_style} ${compact ? "backdrop:bg-[#0b2238]/50" : "backdrop:bg-[#0b2238]/65"}`}
         >
             <header
-                className={`sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white ${compact ? "px-4 py-2 sm:px-5" : "px-5 py-3 sm:px-7"}`}
+                className={`sticky top-0 z-10 flex items-center justify-between gap-4 ${header_divider ? "border-b border-slate-200" : ""} bg-white ${compact ? "px-4 py-2 sm:px-5" : "px-5 py-3 sm:px-7"}`}
             >
                 <div className="flex min-w-0 items-center gap-2">
                     <h2 id={id} className="text-xl font-semibold">

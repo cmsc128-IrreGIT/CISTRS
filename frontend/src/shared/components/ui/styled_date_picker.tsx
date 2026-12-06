@@ -10,6 +10,9 @@ type Props = {
     disabled?: boolean;
     required?: boolean;
     name?: string;
+    max_date?: string;
+    show_today?: boolean;
+    value_suffix?: string;
     className?: string;
     "aria-describedby"?: string;
     "aria-invalid"?: true;
@@ -42,12 +45,21 @@ export default function StyledDatePicker({
     disabled = false,
     required,
     name,
+    max_date,
+    show_today = true,
+    value_suffix,
     className = "",
     "aria-describedby": described_by,
     "aria-invalid": invalid,
 }: Props) {
     const today = local_today();
-    const current = valid_date(value) ? value : today;
+    // Empty bounded calendars start at the latest eligible date, not an invalid month.
+    // A saved date always takes priority, including a historical value in Edit.
+    const fallback =
+        !show_today && max_date && valid_date(max_date) && max_date < today
+            ? max_date
+            : today;
+    const current = valid_date(value) ? value : fallback;
     const [month, set_month] = useState(current.slice(0, 7));
     const [open, set_open] = useState(false);
     const root = useRef<HTMLDivElement>(null);
@@ -93,6 +105,7 @@ export default function StyledDatePicker({
         trigger.current?.focus({ preventScroll: true });
     }
     function choose(date: string) {
+        if (date && max_date && date > max_date) return;
         if (date || !required) {
             on_change(date);
             close();
@@ -144,10 +157,20 @@ export default function StyledDatePicker({
                     }
                 }}
             >
-                <span className="truncate">
-                    {valid_date(value)
-                        ? formatter.format(new Date(`${value}T00:00:00Z`))
-                        : "Select date"}
+                <span className={value_suffix ? "min-w-0" : "truncate"}>
+                    {valid_date(value) ? (
+                        <>
+                            {formatter.format(new Date(`${value}T00:00:00Z`))}
+                            {value_suffix && (
+                                <span className="text-xs text-slate-500">
+                                    {" "}
+                                    {value_suffix}
+                                </span>
+                            )}
+                        </>
+                    ) : (
+                        "Select date"
+                    )}
                 </span>
                 <CalendarDays
                     size={16}
@@ -207,6 +230,10 @@ export default function StyledDatePicker({
                                     key={date}
                                     type="button"
                                     aria-label={date}
+                                    disabled={Boolean(
+                                        max_date && date > max_date,
+                                    )}
+                                    className="disabled:pointer-events-none disabled:opacity-40"
                                     aria-current={
                                         date === today ? "date" : undefined
                                     }
@@ -218,24 +245,31 @@ export default function StyledDatePicker({
                             );
                         })}
                     </div>
-                    <div className="mt-2 flex items-center justify-end gap-2 border-t border-slate-200 pt-2">
-                        {!required && (
-                            <button
-                                type="button"
-                                className="cistrs-date-shortcut mr-auto"
-                                onClick={() => choose("")}
-                            >
-                                Clear
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            className="cistrs-date-shortcut"
-                            onClick={() => choose(today)}
-                        >
-                            Today
-                        </button>
-                    </div>
+                    {(!required || show_today) && (
+                        <div className="mt-2 flex items-center justify-end gap-2 border-t border-slate-200 pt-2">
+                            {!required && (
+                                <button
+                                    type="button"
+                                    className="cistrs-date-shortcut mr-auto"
+                                    onClick={() => choose("")}
+                                >
+                                    Clear
+                                </button>
+                            )}
+                            {show_today && (
+                                <button
+                                    type="button"
+                                    className="cistrs-date-shortcut"
+                                    onClick={() => choose(today)}
+                                    disabled={Boolean(
+                                        max_date && today > max_date,
+                                    )}
+                                >
+                                    Today
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
         </div>
