@@ -415,7 +415,7 @@ it("shows inline errors and focuses the first missing sign-in field", async () =
     const username = screen.getByLabelText("Username");
     const password = screen.getByLabelText("Password");
     expect(username).toHaveFocus();
-    expect(username).toHaveAccessibleDescription("Enter your username.");
-    expect(password).toHaveAccessibleDescription("Enter your password.");
+    expect(username).toHaveAccessibleDescription("Username is required.");
+    expect(password).toHaveAccessibleDescription("Password is required.");
     expect(fetcher).not.toHaveBeenCalled();
 });
