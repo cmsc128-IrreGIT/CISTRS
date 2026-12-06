@@ -45,14 +45,18 @@ async function list_all_sectors(): Promise<LogbookEntry[]> {
     let offset = 0;
     while (true) {
         const query = new URLSearchParams({
-            order: "desc",
+            sort_by: "flight_date",
+            sort_order: "desc",
             limit: "200",
             offset: String(offset),
         });
-        const page = await api<LogbookEntry[]>(`/logbook/sectors?${query}`);
-        records.push(...page);
-        if (page.length < 200) return records;
-        offset += page.length;
+        const page = await api<LogbookEntry[] | { records: LogbookEntry[] }>(
+            `/logbook/sectors?${query}`,
+        );
+        const page_records = Array.isArray(page) ? page : page.records;
+        records.push(...page_records);
+        if (page_records.length < 200) return records;
+        offset += page_records.length;
     }
 }
 
