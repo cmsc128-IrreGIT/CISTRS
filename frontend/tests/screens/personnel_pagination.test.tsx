@@ -30,7 +30,7 @@ it("uses the styled Personnel page-size selector and retains page navigation", a
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(on_page_change).toHaveBeenCalledWith(2);
     await user.click(selector);
-    await user.click(screen.getByRole("option", { name: "10", exact: true }));
+    await user.click(screen.getByRole("option", { name: "10" }));
     expect(on_page_size_change).toHaveBeenCalledWith(10);
     rerender(<Pagination {...props} page_size={10} />);
     expect(

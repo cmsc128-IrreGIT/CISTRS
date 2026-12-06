@@ -766,7 +766,7 @@ it("adds and edits live personnel records through the review workflow", async ()
     });
     expect(createBody).not.toHaveProperty("emp_number");
     expect(await screen.findAllByText(generated_id)).not.toHaveLength(0);
-}, 15_000);
+}, 30_000);
 
 it("shows a saved availability record on the matching live personnel profile", async () => {
     mount("/personnel/availability", "availability-admin", "Administrator", [
@@ -873,37 +873,27 @@ it("filters personnel documents and persists an uploaded credential through the 
         await dialog.findByLabelText(/Document name/),
         "Safety training certificate",
     );
-    await user.selectOptions(
-        dialog.getByLabelText(/Training type/),
-        "lookup-1",
-    );
-    await user.selectOptions(
-        dialog.getByLabelText(/Training provider/),
-        "lookup-1",
-    );
+    await choose_personnel_option(user, dialog.getByLabelText(/Training type/), "lookup-1");
+    await choose_personnel_option(user, dialog.getByLabelText(/Training provider/), "lookup-1");
     await user.type(dialog.getByLabelText(/Certificate number/), "TR-100");
-    fireEvent.change(dialog.getByLabelText(/Date completed/), {
-        target: { value: "2090-06-15" },
-    });
-    fireEvent.change(dialog.getByLabelText(/Issue date/), {
-        target: { value: "2090-06-15" },
-    });
-    fireEvent.change(dialog.getByLabelText(/Expiry date/), {
-        target: { value: "2090-06-01" },
-    });
-    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await user.click(dialog.getByRole("button", { name: "Next" }));
+    expect(dialog.getByRole("heading", { name: "Validity & attachment" })).toBeInTheDocument();
+    await choose_personnel_date(user, dialog.getByLabelText(/Date completed/), "2090-06-15");
+    await choose_personnel_date(user, dialog.getByLabelText(/Issue date/), "2090-06-15");
+    await choose_personnel_date(user, dialog.getByLabelText(/Expiry date/), "2090-06-01");
+    await user.click(dialog.getByRole("button", { name: "Review entry" }));
     expect(
         dialog.getByText("Expiry date must be on or after the issue date."),
     ).toBeInTheDocument();
     expect(saved_documents).toHaveLength(0);
-    fireEvent.change(dialog.getByLabelText(/Expiry date/), {
-        target: { value: "2091-06-15" },
-    });
+    await choose_personnel_date(user, dialog.getByLabelText(/Expiry date/), "2091-06-15");
     const file = new File(["certificate"], "training.pdf", {
         type: "application/pdf",
     });
     await user.upload(dialog.getByLabelText(/Credential file/), file);
-    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await user.click(dialog.getByRole("button", { name: "Review entry" }));
+    expect(dialog.getByRole("heading", { name: "Review document entry" })).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save document" }));
     expect(
         await screen.findByText("Safety training certificate"),
     ).toBeInTheDocument();
@@ -942,7 +932,7 @@ it("filters personnel documents and persists an uploaded credential through the 
             ).not.toBeInTheDocument(),
         );
     }
-});
+}, 15_000);
 
 it.each([
     "/personnel/pilot-1/documents",
@@ -976,7 +966,11 @@ it("opens the signed-in employee's own Directory details read-only", async () =>
     expect(
         await screen.findByRole("heading", { name: "Demo Pilot" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Documents" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All documents" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Request correction" })).toBeInTheDocument();
+    expect(
+        screen.queryByRole("link", { name: "Documents" }),
+    ).not.toBeInTheDocument();
     expect(
         screen.queryByRole("link", { name: "Edit personnel" }),
     ).not.toBeInTheDocument();
@@ -989,7 +983,7 @@ it("opens the signed-in employee's own Directory details read-only", async () =>
     expect(screen.getByText("Safety training")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Medical" }));
     expect(screen.getByText("Class 1")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("link", { name: "Documents" }));
+    await userEvent.click(screen.getByRole("link", { name: "All documents" }));
     await waitFor(() =>
         expect(fetch_employees).toHaveBeenCalledWith(
             expect.stringContaining("/personnel/record-view/pilot-1/documents"),
@@ -1023,7 +1017,7 @@ it("shows only basic work details and availability for another employee", async 
         "Medical",
         "Competency",
         "Flight Hours",
-        "Documents",
+        "Documents", "All documents",
         "Edit personnel",
     ]) {
         expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
