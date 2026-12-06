@@ -18,6 +18,8 @@ import {
     uuidField,
     type RuleIssue,
 } from "../lib/validate.js";
+import { transactionWithRetry, assertOptimisticLock } from "../lib/dbErrors.js";
+import { createQuery, buildListQuerySchema } from "../lib/query.js";
 import { employeeSummarySelect } from "./common/lookups.js";
 
 // =============================================================================
@@ -317,29 +319,31 @@ export async function createEmployee(
         await assertNoDuplicate(input);
         await assertReferences(input);
 
-        const created = await prisma.employee.create({
-            data: {
-                emp_number: input.emp_number,
-                f_name: input.f_name,
-                m_name: input.m_name ?? null,
-                l_name: input.l_name,
-                suffix: input.suffix ?? null,
-                date_of_birth: toDbDate(input.date_of_birth),
-                sex: input.sex,
-                blood_type: input.blood_type ?? null,
-                photo: photo?.filename ?? input.photo ?? null,
-                date_hired: toDbDate(input.date_hired),
-                department: input.department,
-                record_status: input.record_status,
-                supervisor_emp_UUID: input.supervisor_emp_UUID ?? null,
-                base_UUID: input.base_UUID,
-                emp_status_UUID: input.emp_status_UUID,
-                position_UUID: input.position_UUID,
-                personnel_category_UUID: input.personnel_category_UUID,
-                created_by: actor_emp_UUID,
-                updated_by: actor_emp_UUID,
-            },
-            select: { emp_UUID: true },
+        const created = await transactionWithRetry(async (tx) => {
+            return tx.employee.create({
+                data: {
+                    emp_number: input.emp_number,
+                    f_name: input.f_name,
+                    m_name: input.m_name ?? null,
+                    l_name: input.l_name,
+                    suffix: input.suffix ?? null,
+                    date_of_birth: toDbDate(input.date_of_birth),
+                    sex: input.sex,
+                    blood_type: input.blood_type ?? null,
+                    photo: photo?.filename ?? input.photo ?? null,
+                    date_hired: toDbDate(input.date_hired),
+                    department: input.department,
+                    record_status: input.record_status,
+                    supervisor_emp_UUID: input.supervisor_emp_UUID ?? null,
+                    base_UUID: input.base_UUID,
+                    emp_status_UUID: input.emp_status_UUID,
+                    position_UUID: input.position_UUID,
+                    personnel_category_UUID: input.personnel_category_UUID,
+                    created_by: actor_emp_UUID,
+                    updated_by: actor_emp_UUID,
+                },
+                select: { emp_UUID: true },
+            });
         });
         persisted = true;
 
@@ -387,8 +391,21 @@ export const listEmployeesQuerySchema = z.object({
 });
 export type ListEmployeesQuery = z.infer<typeof listEmployeesQuerySchema>;
 
-// Returns the page of records plus the total number of matches
-// (the route sends the total in the X-Total-Count header).
+// QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
+export const listEmployeesQuerySchemaV2 = buildListQuerySchema({
+    allowedSortFields: ["emp_number", "f_name", "l_name", "created_at", "updated_at"],
+    defaultSortField: "emp_number",
+    searchFields: ["emp_number", "f_name", "m_name", "l_name"],
+    requireAllSearchTokens: true,
+    extraFields: {
+        record_status: z.enum(["Active", "Inactive"]).optional(),
+        personnel_category_UUID: uuidField("personnel_category_UUID").optional(),
+        base_UUID: uuidField("base_UUID").optional(),
+    },
+});
+
+export type ListEmployeesQueryV2 = z.infer<typeof listEmployeesQuerySchemaV2>;
+
 export async function listEmployees(query: ListEmployeesQuery) {
     const tokens = (query.q ?? "").split(/\s+/).filter(Boolean);
 
@@ -399,30 +416,10 @@ export async function listEmployees(query: ListEmployeesQuery) {
         ...(tokens.length > 0 && {
             AND: tokens.map((token) => ({
                 OR: [
-                    {
-                        emp_number: {
-                            contains: token,
-                            mode: "insensitive" as const,
-                        },
-                    },
-                    {
-                        f_name: {
-                            contains: token,
-                            mode: "insensitive" as const,
-                        },
-                    },
-                    {
-                        m_name: {
-                            contains: token,
-                            mode: "insensitive" as const,
-                        },
-                    },
-                    {
-                        l_name: {
-                            contains: token,
-                            mode: "insensitive" as const,
-                        },
-                    },
+                    { emp_number: { contains: token, mode: "insensitive" as const } },
+                    { f_name: { contains: token, mode: "insensitive" as const } },
+                    { m_name: { contains: token, mode: "insensitive" as const } },
+                    { l_name: { contains: token, mode: "insensitive" as const } },
                 ],
             })),
         }),
@@ -440,6 +437,38 @@ export async function listEmployees(query: ListEmployeesQuery) {
     ]);
 
     return { total, records: employees.map(toEmployeeResponse) };
+}
+
+export async function listEmployeesWithQuery(query: ListEmployeesQueryV2) {
+    type EmployeeWithRelations = Prisma.EmployeeGetPayload<{ include: typeof employeeInclude }>;
+
+    const builder = createQuery<EmployeeWithRelations>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        model: prisma.employee as any,
+        include: employeeInclude,
+        search: { fields: ["emp_number", "f_name", "m_name", "l_name"], requireAllTokens: true },
+        sort: { allowedFields: ["emp_number", "f_name", "l_name", "created_at", "updated_at"], defaultField: "emp_number" },
+    });
+
+    if (query.record_status) builder.filter("record_status", "eq", query.record_status);
+    if (query.personnel_category_UUID) builder.filter("personnel_category_UUID", "eq", query.personnel_category_UUID);
+    if (query.base_UUID) builder.filter("base_UUID", "eq", query.base_UUID);
+    builder.search(typeof query.search === "string" ? query.search : "");
+    builder.sort(
+        typeof query.sort_by === "string" ? query.sort_by : undefined,
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+    );
+    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+
+    const result = await builder.execute();
+
+    return {
+        total: result.total,
+        records: result.records.map(toEmployeeResponse),
+        page: result.page,
+        pageSize: result.pageSize,
+        totalPages: result.totalPages,
+    };
 }
 
 // A nonexistent ID gives a 404, not a crash.
@@ -563,7 +592,15 @@ export async function updateEmployee(
             if (value !== undefined) data[key] = toDbDate(value);
         }
 
-        await prisma.employee.update({ where: { emp_UUID }, data });
+        // Optimistic lock: update only if updated_at hasn't changed
+        const count = await transactionWithRetry(async (tx) => {
+            return tx.employee.updateMany({
+                where: { emp_UUID, updated_at: existing.updated_at },
+                data,
+            });
+        });
+        assertOptimisticLock(count, "employee");
+
         persisted = true;
 
         return toEmployeeResponse(await findEmployeeOr404(emp_UUID));
@@ -582,14 +619,18 @@ export async function saveEmployeePhoto(
         assertImageFile(photo);
         const existing = await prisma.employee.findUnique({
             where: { emp_UUID },
-            select: { photo: true },
+            select: { photo: true, updated_at: true },
         });
         if (!existing) throw new HttpError(404, "Employee not found");
 
-        await prisma.employee.update({
-            where: { emp_UUID },
-            data: { photo: photo.filename },
+        const count = await transactionWithRetry(async (tx) => {
+            return tx.employee.updateMany({
+                where: { emp_UUID, updated_at: existing.updated_at },
+                data: { photo: photo.filename },
+            });
         });
+        assertOptimisticLock(count, "employee");
+
         previous_filename = imageFilenameFromUrl("profile", existing.photo);
     } catch (error) {
         discardUploadedImage(photo);
@@ -603,15 +644,19 @@ export async function saveEmployeePhoto(
 export async function deleteEmployeePhoto(emp_UUID: string) {
     const existing = await prisma.employee.findUnique({
         where: { emp_UUID },
-        select: { photo: true },
+        select: { photo: true, updated_at: true },
     });
     if (!existing) throw new HttpError(404, "Employee not found");
     if (!existing.photo) throw new HttpError(404, "No photo for this employee");
 
-    await prisma.employee.update({
-        where: { emp_UUID },
-        data: { photo: null },
+    const count = await transactionWithRetry(async (tx) => {
+        return tx.employee.updateMany({
+            where: { emp_UUID, updated_at: existing.updated_at },
+            data: { photo: null },
+        });
     });
+    assertOptimisticLock(count, "employee");
+
     const filename = imageFilenameFromUrl("profile", existing.photo);
     if (filename) deleteImage("profile", filename);
     return { deleted: true };

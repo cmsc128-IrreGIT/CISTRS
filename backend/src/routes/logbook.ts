@@ -20,9 +20,12 @@ import {
     getSector,
     listSectors,
     listSectorsSchema,
+    listSectorsWithQuery,
+    listSectorsQuerySchemaV2,
     updateSector,
     updateSectorSchema,
 } from "../services/logbook/sectors.service.js";
+import { formatPagedResponse, setTotalCountHeader } from "../lib/query.js";
 
 // Mounted in server.ts behind requireAuth + requireFeature(FEATURE.Logbook).
 export const logbookRouter = Router();
@@ -70,7 +73,15 @@ logbookRouter.post("/sectors", async (req, res) => {
 
 // BE-17  GET /api/logbook/sectors?aircraft_UUID=&from=&to=&order=asc|desc&limit=&offset=
 // -> chronological (oldest first unless order=desc); X-Total-Count = total matches
+// Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 logbookRouter.get("/sectors", async (req, res) => {
+    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    if (hasPagingParams) {
+        const query = parseOrThrow(listSectorsQuerySchemaV2, req.query);
+        const result = await listSectorsWithQuery(query);
+        setTotalCountHeader(res, result.total);
+        return res.json(formatPagedResponse(result));
+    }
     const query = parseOrThrow(listSectorsSchema, req.query);
     const { total, records } = await listSectors(query);
     res.set("X-Total-Count", String(total)).json(records);

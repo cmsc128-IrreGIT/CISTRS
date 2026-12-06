@@ -15,6 +15,7 @@ import {
     uuidField,
     type RuleIssue,
 } from "../../lib/validate.js";
+import { transactionWithRetry, assertOptimisticLock } from "../../lib/dbErrors.js";
 import {
     aircraftSummarySelect,
     assertActiveEmployee,
@@ -30,6 +31,7 @@ import {
     validateFuelInput,
 } from "./fuel.service.js";
 import { latestEntryDate } from "./shared.js";
+import { createQuery, buildListQuerySchema } from "../../lib/query.js";
 
 // =============================================================================
 // Logbook entries (flight sectors, with their linked fuel transactions)
@@ -376,42 +378,44 @@ export async function createSector(input: CreateSectorInput, emp_UUID: string) {
         await validateFuelInput(fuel);
     }
 
-    const created = await prisma.flightSector.create({
-        data: {
-            aircraft_UUID: input.aircraft_UUID,
-            flight_status_UUID: input.flight_status_UUID,
-            flight_type_UUID: input.flight_type_UUID,
-            delay_category_UUID: input.delay_category_UUID,
-            pic_emp_UUID: input.pic_emp_UUID,
-            sic_emp_UUID: input.sic_emp_UUID,
-            observer_emp_UUID: input.observer_emp_UUID,
-            entry_by: emp_UUID,
-            flight_date: toDbDate(input.flight_date),
-            route: input.route,
-            std: timeData(input.std),
-            sta: timeData(input.sta),
-            off_block: timeData(input.off_block),
-            on_block: timeData(input.on_block),
-            airborne: timeData(input.airborne),
-            touchdown: timeData(input.touchdown),
-            flight_time: input.flight_time,
-            day_night: input.day_night,
-            pax_count: input.pax_count,
-            fuel_departure: input.fuel_departure,
-            fuel_arrival: input.fuel_arrival,
-            fuel_used: input.fuel_used,
-            fuel_unit: input.fuel_unit,
-            delay_cause: input.delay_cause,
-            qa_check_status: input.qa_check_status,
-            // Sector and fuel rows are written together or not at all.
-            fuel_transactions: {
-                create: (input.fuel_transactions ?? []).map((fuel) =>
-                    // sector_UUID is filled in by the nested create
-                    fuelCreateData(fuel, input.aircraft_UUID, emp_UUID),
-                ),
+    const created = await transactionWithRetry(async (tx) => {
+        return tx.flightSector.create({
+            data: {
+                aircraft_UUID: input.aircraft_UUID,
+                flight_status_UUID: input.flight_status_UUID,
+                flight_type_UUID: input.flight_type_UUID,
+                delay_category_UUID: input.delay_category_UUID,
+                pic_emp_UUID: input.pic_emp_UUID,
+                sic_emp_UUID: input.sic_emp_UUID,
+                observer_emp_UUID: input.observer_emp_UUID,
+                entry_by: emp_UUID,
+                flight_date: toDbDate(input.flight_date),
+                route: input.route,
+                std: timeData(input.std),
+                sta: timeData(input.sta),
+                off_block: timeData(input.off_block),
+                on_block: timeData(input.on_block),
+                airborne: timeData(input.airborne),
+                touchdown: timeData(input.touchdown),
+                flight_time: input.flight_time,
+                day_night: input.day_night,
+                pax_count: input.pax_count,
+                fuel_departure: input.fuel_departure,
+                fuel_arrival: input.fuel_arrival,
+                fuel_used: input.fuel_used,
+                fuel_unit: input.fuel_unit,
+                delay_cause: input.delay_cause,
+                qa_check_status: input.qa_check_status,
+                // Sector and fuel rows are written together or not at all.
+                fuel_transactions: {
+                    create: (input.fuel_transactions ?? []).map((fuel) =>
+                        // sector_UUID is filled in by the nested create
+                        fuelCreateData(fuel, input.aircraft_UUID, emp_UUID),
+                    ),
+                },
             },
-        },
-        select: { sector_UUID: true },
+            select: { sector_UUID: true },
+        });
     });
     return getSector(created.sector_UUID);
 }
@@ -504,6 +508,56 @@ export async function listSectors(query: ListSectorsQuery) {
         }),
     ]);
     return { total, records: rows.map(toSectorResponse) };
+}
+
+// QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
+export const listSectorsQuerySchemaV2 = buildListQuerySchema({
+    allowedSortFields: ["flight_date", "off_block", "route", "created_at"],
+    defaultSortField: "flight_date",
+    searchFields: ["route", "flight_status.status_name", "flight_type.type_name", "pic.f_name", "pic.l_name"],
+    requireAllSearchTokens: true,
+    includeDateRange: true,
+    extraFields: {
+        aircraft_UUID: uuidField("aircraft_UUID").optional(),
+    },
+});
+
+export type ListSectorsQueryV2 = z.infer<typeof listSectorsQuerySchemaV2>;
+
+export async function listSectorsWithQuery(query: ListSectorsQueryV2) {
+    type SectorRowWithRelations = Prisma.FlightSectorGetPayload<{ include: typeof sectorInclude }>;
+
+    const builder = createQuery<SectorRowWithRelations>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        model: prisma.flightSector as any,
+        include: sectorInclude,
+        search: { fields: ["route", "flight_status.status_name", "flight_type.type_name", "pic.f_name", "pic.l_name"], requireAllTokens: true },
+        sort: {
+            allowedFields: ["flight_date", "off_block", "route", "created_at"],
+            defaultField: "flight_date",
+            defaultOrder: "asc",
+        },
+    });
+
+    if (query.aircraft_UUID) builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
+    if (query.from) builder.filter("flight_date", "gte", query.from);
+    if (query.to) builder.filter("flight_date", "lte", query.to);
+    builder.search(typeof query.search === "string" ? query.search : "");
+    builder.sort(
+        typeof query.sort_by === "string" ? query.sort_by : undefined,
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+    );
+    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+
+    const result = await builder.execute();
+
+    return {
+        total: result.total,
+        records: result.records.map(toSectorResponse),
+        page: result.page,
+        pageSize: result.pageSize,
+        totalPages: result.totalPages,
+    };
 }
 
 // -----------------------------------------------------------------------------
@@ -617,36 +671,41 @@ export async function updateSector(
                 : undefined,
     });
 
-    await prisma.$transaction(async (tx) => {
-        await tx.flightSector.update({
-            where: { sector_UUID },
-            data: {
-                aircraft_UUID: input.aircraft_UUID,
-                flight_status_UUID: input.flight_status_UUID,
-                flight_type_UUID: input.flight_type_UUID,
-                delay_category_UUID: input.delay_category_UUID,
-                pic_emp_UUID: input.pic_emp_UUID,
-                sic_emp_UUID: input.sic_emp_UUID,
-                observer_emp_UUID: input.observer_emp_UUID,
-                flight_date: dateData(input.flight_date) ?? undefined,
-                route: input.route,
-                std: timeData(input.std),
-                sta: timeData(input.sta),
-                off_block: timeData(input.off_block),
-                on_block: timeData(input.on_block),
-                airborne: timeData(input.airborne),
-                touchdown: timeData(input.touchdown),
-                flight_time: input.flight_time,
-                day_night: input.day_night,
-                pax_count: input.pax_count,
-                fuel_departure: input.fuel_departure,
-                fuel_arrival: input.fuel_arrival,
-                fuel_used: input.fuel_used,
-                fuel_unit: input.fuel_unit,
-                delay_cause: input.delay_cause,
-                qa_check_status: input.qa_check_status,
-            },
+    const data: Prisma.FlightSectorUncheckedUpdateInput = {
+        aircraft_UUID: input.aircraft_UUID,
+        flight_status_UUID: input.flight_status_UUID,
+        flight_type_UUID: input.flight_type_UUID,
+        delay_category_UUID: input.delay_category_UUID,
+        pic_emp_UUID: input.pic_emp_UUID,
+        sic_emp_UUID: input.sic_emp_UUID,
+        observer_emp_UUID: input.observer_emp_UUID,
+        flight_date: dateData(input.flight_date) ?? undefined,
+        route: input.route,
+        std: timeData(input.std),
+        sta: timeData(input.sta),
+        off_block: timeData(input.off_block),
+        on_block: timeData(input.on_block),
+        airborne: timeData(input.airborne),
+        touchdown: timeData(input.touchdown),
+        flight_time: input.flight_time,
+        day_night: input.day_night,
+        pax_count: input.pax_count,
+        fuel_departure: input.fuel_departure,
+        fuel_arrival: input.fuel_arrival,
+        fuel_used: input.fuel_used,
+        fuel_unit: input.fuel_unit,
+        delay_cause: input.delay_cause,
+        qa_check_status: input.qa_check_status,
+    };
+
+    await transactionWithRetry(async (tx) => {
+        // Optimistic lock on sector
+        const count = await tx.flightSector.updateMany({
+            where: { sector_UUID, updated_at: existing.updated_at },
+            data,
         });
+        assertOptimisticLock(count, "flightSector");
+
         // Fuel rows always carry the sector's aircraft.
         if (aircraftChanged) {
             await tx.fuelTransaction.updateMany({

@@ -40,6 +40,7 @@ export {
     toAircraftSummary,
     type AircraftSummaryRow,
 } from "../common/lookups.js";
+export { transactionWithRetry, assertOptimisticLock } from "../../lib/dbErrors.js";
 
 // -----------------------------------------------------------------------------
 // Field rules

@@ -12,6 +12,7 @@ import {
     uuidField,
     type RuleIssue,
 } from "../../lib/validate.js";
+import { transactionWithRetry, assertOptimisticLock } from "../../lib/dbErrors.js";
 import {
     assertActiveEmployee,
     employeeSummarySelect,
@@ -124,12 +125,14 @@ export async function addFuelTransaction(
     if (!sector) throw new HttpError(404, "Logbook entry not found");
     await validateFuelInput(input);
 
-    const created = await prisma.fuelTransaction.create({
-        data: {
-            ...fuelCreateData(input, sector.aircraft_UUID, emp_UUID),
-            sector_UUID,
-        },
-        select: { fuel_transaction_UUID: true },
+    const created = await transactionWithRetry(async (tx) => {
+        return tx.fuelTransaction.create({
+            data: {
+                ...fuelCreateData(input, sector.aircraft_UUID, emp_UUID),
+                sector_UUID,
+            },
+            select: { fuel_transaction_UUID: true },
+        });
     });
     return getFuelTransaction(created.fuel_transaction_UUID);
 }
@@ -176,15 +179,22 @@ export async function updateFuelTransaction(
         await assertActiveEmployee(input.issued_to, "Fuel recipient");
     }
 
-    await prisma.fuelTransaction.update({
-        where: { fuel_transaction_UUID },
-        data: {
-            issued_to: input.issued_to,
-            transaction_date: dateData(input.transaction_date) ?? undefined,
-            transaction_type: input.transaction_type,
-            quantity_gal: input.quantity_gal,
-            remarks: input.remarks,
-        },
+    const data: Prisma.FuelTransactionUncheckedUpdateInput = {
+        issued_to: input.issued_to,
+        transaction_date: dateData(input.transaction_date) ?? undefined,
+        transaction_type: input.transaction_type,
+        quantity_gal: input.quantity_gal,
+        remarks: input.remarks,
+    };
+
+    // Optimistic lock: update only if updated_at hasn't changed
+    const count = await transactionWithRetry(async (tx) => {
+        return tx.fuelTransaction.updateMany({
+            where: { fuel_transaction_UUID, updated_at: existing.updated_at },
+            data,
+        });
     });
+    assertOptimisticLock(count, "fuelTransaction");
+
     return getFuelTransaction(fuel_transaction_UUID);
 }

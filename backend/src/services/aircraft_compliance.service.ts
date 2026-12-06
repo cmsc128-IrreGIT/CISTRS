@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Prisma } from "../generated/prisma/client.js";
 import type { AircraftComplianceRecord } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
 import { prisma } from "../lib/prisma.js";
@@ -11,6 +12,7 @@ import {
     todayUtc,
     fromDbDate,
 } from "../lib/validate.js";
+import { transactionWithRetry, assertOptimisticLock } from "../lib/dbErrors.js";
 
 // =============================================================================
 // Aircraft compliance
@@ -145,7 +147,7 @@ export async function createAircraftCompliance(
 
     validateDates(input.date_issued, input.expiry_date ?? null);
 
-    const record = await prisma.$transaction(async (tx) => {
+    const record = await transactionWithRetry(async (tx) => {
         const created = await tx.aircraftComplianceRecord.create({
             data: {
                 aircraft_UUID,
@@ -184,53 +186,58 @@ export async function updateAircraftCompliance(
 ) {
     const aircraft = await assertAircraftExists(aircraft_UUID);
 
-    const record = await prisma.$transaction(async (tx) => {
-        const existing = await tx.aircraftComplianceRecord.findFirst({
-            where: {
-                aircraft_UUID,
-                compliance_UUID,
-            },
-        });
-
-        if (!existing) {
-            throw new HttpError(404, "Compliance record not found");
-        }
-
-        const date_issued =
-            input.date_issued ??
-            existing.date_issued.toISOString().slice(0, 10);
-
-        const expiry_date =
-            input.expiry_date === undefined
-                ? fromDbDate(existing.expiry_date)
-                : input.expiry_date;
-
-        validateDates(date_issued, expiry_date);
-
-        const updated = await tx.aircraftComplianceRecord.update({
-            where: { compliance_UUID, aircraft_UUID },
-            data: {
-                date_issued: toDbDate(date_issued),
-                expiry_date: dateData(expiry_date),
-                ...(input.remarks !== undefined
-                    ? { remarks: input.remarks || null }
-                    : {}),
-            },
-        });
-
-        await recordAuditEvent(
-            actor,
-            {
-                record_type: "AircraftComplianceRecord",
-                record_id: compliance_UUID,
-                action: "UPDATE",
-                summary: `Updated ${updated.requirement} compliance record for ${aircraft.registration}`,
-            },
-            tx,
-        );
-
-        return updated;
+    const existing = await prisma.aircraftComplianceRecord.findFirst({
+        where: {
+            aircraft_UUID,
+            compliance_UUID,
+        },
     });
 
-    return toComplianceResponse(record);
+    if (!existing) {
+        throw new HttpError(404, "Compliance record not found");
+    }
+
+    const date_issued =
+        input.date_issued ??
+        existing.date_issued.toISOString().slice(0, 10);
+
+    const expiry_date =
+        input.expiry_date === undefined
+            ? fromDbDate(existing.expiry_date)
+            : input.expiry_date;
+
+    validateDates(date_issued, expiry_date);
+
+    const data: Prisma.AircraftComplianceRecordUncheckedUpdateInput = {
+        date_issued: toDbDate(date_issued),
+        expiry_date: dateData(expiry_date),
+        ...(input.remarks !== undefined
+            ? { remarks: input.remarks || null }
+            : {}),
+    };
+
+    // Optimistic lock: update only if updated_at hasn't changed
+    const count = await transactionWithRetry(async (tx) => {
+        return tx.aircraftComplianceRecord.updateMany({
+            where: { compliance_UUID, aircraft_UUID, updated_at: existing.updated_at },
+            data,
+        });
+    });
+    assertOptimisticLock(count, "aircraftComplianceRecord");
+
+    const updated = await prisma.aircraftComplianceRecord.findUniqueOrThrow({
+        where: { compliance_UUID },
+    });
+
+    await recordAuditEvent(
+        actor,
+        {
+            record_type: "AircraftComplianceRecord",
+            record_id: compliance_UUID,
+            action: "UPDATE",
+            summary: `Updated ${updated.requirement} compliance record for ${aircraft.registration}`,
+        },
+    );
+
+    return toComplianceResponse(updated);
 }
