@@ -1,23 +1,19 @@
-import { useContext, useState } from "react";
+import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { CheckCircle2 } from "lucide-react";
 import Button from "../../../shared/components/ui/button";
 import DetailsList from "../../../shared/components/ui/details_list";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import FormField from "../../../shared/components/forms/form_field";
-import { AuthContext } from "../../auth/hooks/auth_context";
 import StatusBadge from "../../../shared/components/ui/status_badge";
 import { INVENTORY_FORM_INPUT } from "../constants/inventory_form_constants";
 import {
-    REQUEST_PREVIEW_NOTICE,
     REQUEST_STATUS_LABELS,
     STOCK_PREVIEW_NOTICE,
     STOCK_WORKFLOW_DIALOG_CONTENT,
 } from "../constants/inventory_workflow_constants";
-import {
-    add_inventory_request_preview,
-    review_inventory_request_preview,
-} from "../hooks/use_inventory_request_previews";
+import useInventoryLocations from "../hooks/use_inventory_locations";
+import { create_restock_request, decide_restock_request } from "../services/inventory_services";
 import type {
     InventoryItem,
     InventoryRequestPreview,
@@ -34,23 +30,27 @@ import {
     WorkflowError,
     WorkflowInput,
     WorkflowNotice,
+    WorkflowSelect,
 } from "./inventory_workflow_fields";
 
 export function RequestStockDialog({
     items,
     on_close,
-    on_preview,
+    on_saved,
 }: {
     items: InventoryItem[];
     on_close: () => void;
-    on_preview: () => void;
+    on_saved: () => void;
 }) {
-    const actor_name =
-        useContext(AuthContext)?.user?.full_name || "Current user";
     const [error, set_error] = useState<string | null>(null);
+    const [is_saving, set_is_saving] = useState(false);
+    const saving = useRef(false);
 
-    function submit(event: SubmitEvent<HTMLFormElement>) {
+    const locations = useInventoryLocations();
+
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (saving.current) return;
         const values = new FormData(event.currentTarget);
         const reason = String(values.get("reason") ?? "").trim();
         if (!reason) {
@@ -61,28 +61,41 @@ export function RequestStockDialog({
             (item) => item.part_UUID === values.get("part_UUID"),
         );
         if (!part) {
-            set_error("Select an item for this preview.");
+            set_error("Select an item for this request.");
             return;
         }
-        add_inventory_request_preview(
-            {
-                kind: "RESTOCK",
-                part,
+        const location = locations.locations.find((row) => row.location_UUID === values.get("location_UUID"));
+        if (!location) {
+            set_error("Select a delivery location.");
+            return;
+        }
+        saving.current = true;
+        set_is_saving(true);
+        set_error(null);
+        try {
+            await create_restock_request({
+                part_UUID: part.part_UUID,
+                location_UUID: location.location_UUID,
                 quantity: Number(values.get("quantity")),
                 needed_by: String(values.get("needed_by")),
                 reason,
-            },
-            actor_name,
-        );
-        on_preview();
+            });
+            on_saved();
+        } catch (cause) {
+            set_error(cause instanceof Error ? cause.message : "Could not submit the request.");
+        } finally {
+            saving.current = false;
+            set_is_saving(false);
+        }
     }
 
     return (
-        <FormDialog title="Request stock" compact on_close={on_close}>
+        <FormDialog title="Request stock" compact on_close={on_close} is_busy={is_saving}>
             <form onSubmit={submit}>
-                <fieldset className={STOCK_WORKFLOW_DIALOG_CONTENT}>
+                <fieldset className={STOCK_WORKFLOW_DIALOG_CONTENT} disabled={is_saving}>
                     <WorkflowError message={error} />
-                    <WorkflowNotice>{REQUEST_PREVIEW_NOTICE}</WorkflowNotice>
+                    <WorkflowNotice>Requests are saved and sent for review.</WorkflowNotice>
+                    <WorkflowError message={locations.error} />
                     <p className="text-xs text-slate-600">
                         <span className="text-red-700">*</span> indicates a
                         required field.
@@ -122,6 +135,14 @@ export function RequestStockDialog({
                             default_value={inventory_today()}
                             required
                         />
+                        <WorkflowSelect label="Location / Storage area" name="location_UUID" required>
+                            <option value="">Select a delivery location</option>
+                            {locations.locations.map((location) => (
+                                <option key={location.location_UUID} value={location.location_UUID}>
+                                    {inventory_location_label(location)}
+                                </option>
+                            ))}
+                        </WorkflowSelect>
                         <div className="sm:col-span-2">
                             <WorkflowInput
                                 name="reason"
@@ -133,7 +154,9 @@ export function RequestStockDialog({
                     </div>
                 </fieldset>
                 <WorkflowActions
-                    label="Add request preview"
+                    label="Submit request"
+                    is_saving={is_saving}
+                    disabled={locations.is_loading || !locations.locations.length}
                     on_cancel={on_close}
                 />
             </form>
@@ -153,14 +176,14 @@ export function RequestDetailsDialog({
     on_reviewed: (status: InventoryRequestDecision["status"]) => void;
 }) {
     const [returning, set_returning] = useState(false);
-    const actor_name =
-        useContext(AuthContext)?.user?.full_name || "Current user";
     const [error, set_error] = useState<string | null>(null);
+    const [is_saving, set_is_saving] = useState(false);
+    const saving = useRef(false);
     const correction = request.kind === "CORRECTION";
     const reviewable = can_review && request.status === "PENDING";
     const unit = request.part.unit_of_measure;
     const title = returning
-        ? "Return request"
+        ? "Reject request"
         : correction
           ? reviewable
               ? "Review stock correction"
@@ -169,13 +192,20 @@ export function RequestDetailsDialog({
             ? "Review restock request"
             : "Restock request details";
 
-    function decide(decision: InventoryRequestDecision) {
-        review_inventory_request_preview(
-            request.request_UUID,
-            decision,
-            actor_name,
-        );
-        on_reviewed(decision.status);
+    async function decide(decision: InventoryRequestDecision) {
+        if (saving.current || !reviewable) return;
+        saving.current = true;
+        set_is_saving(true);
+        set_error(null);
+        try {
+            await decide_restock_request(request.request_UUID, decision);
+            on_reviewed(decision.status);
+        } catch (cause) {
+            set_error(cause instanceof Error ? cause.message : "Could not review the request.");
+        } finally {
+            saving.current = false;
+            set_is_saving(false);
+        }
     }
 
     function return_request(event: SubmitEvent<HTMLFormElement>) {
@@ -183,14 +213,14 @@ export function RequestDetailsDialog({
         const data = new FormData(event.currentTarget);
         const review_note = String(data.get("review_note") ?? "").trim();
         if (!review_note) {
-            set_error("Enter a reason for returning this request.");
+            set_error("Enter a reason for rejecting this request.");
             return;
         }
-        decide({ status: "RETURNED", review_note });
+        void decide({ status: "RETURNED", review_note });
     }
 
     return (
-        <FormDialog title={title} compact on_close={on_close}>
+        <FormDialog title={title} compact on_close={on_close} is_busy={is_saving}>
             <form onSubmit={return_request}>
                 <div className={STOCK_WORKFLOW_DIALOG_CONTENT}>
                     <WorkflowError message={error} />
@@ -198,15 +228,17 @@ export function RequestDetailsDialog({
                         tone={
                             request.status === "APPROVED"
                                 ? "success"
-                                : "warning"
+                                : request.status === "RETURNED" && !correction
+                                  ? "danger"
+                                  : "warning"
                         }
                     >
-                        {REQUEST_STATUS_LABELS[request.status]}
+                        {request.status === "RETURNED" && !correction ? "Rejected" : REQUEST_STATUS_LABELS[request.status]}
                     </StatusBadge>
                     <WorkflowNotice>
                         {correction
                             ? STOCK_PREVIEW_NOTICE
-                            : REQUEST_PREVIEW_NOTICE}
+                            : `This request is ${request.status.toLowerCase()}.`}
                     </WorkflowNotice>
                     <div className="rounded-md bg-slate-100 p-4">
                         <DetailsList
@@ -251,6 +283,11 @@ export function RequestDetailsDialog({
                                           },
                                       ]
                                     : [
+                                          {
+                                              id: "location",
+                                              label: "Location / Storage area",
+                                              value: request.location ? inventory_location_label(request.location) : "Not recorded",
+                                          },
                                           {
                                               id: "needed",
                                               label: "Required by",
@@ -307,7 +344,7 @@ export function RequestDetailsDialog({
                     {returning && (
                         <WorkflowInput
                             name="review_note"
-                            label="Reason for return"
+                            label="Reason for rejection"
                             required
                             multiline
                         />
@@ -318,6 +355,7 @@ export function RequestDetailsDialog({
                         <Button
                             variant="secondary"
                             className="mr-auto"
+                            disabled={is_saving}
                             onClick={() => {
                                 if (returning) {
                                     set_returning(false);
@@ -328,27 +366,29 @@ export function RequestDetailsDialog({
                             Cancel
                         </Button>
                         {returning ? (
-                            <Button type="submit" className="bg-[#0b2238]!">
-                                Preview return
+                            <Button type="submit" className="bg-[#0b2238]!" is_loading={is_saving}>
+                                Reject request
                             </Button>
                         ) : (
                             <>
                                 <Button
                                     variant="secondary"
+                                    disabled={is_saving}
                                     onClick={() => {
                                         set_error(null);
                                         set_returning(true);
                                     }}
                                 >
-                                    Return for revision
+                                    Reject
                                 </Button>
                                 <Button
                                     className="bg-emerald-700! hover:bg-emerald-800!"
+                                    is_loading={is_saving}
                                     onClick={() =>
-                                        decide({ status: "APPROVED" })
+                                        void decide({ status: "APPROVED" })
                                     }
                                 >
-                                    Preview approval
+                                    Approve request
                                 </Button>
                             </>
                         )}
@@ -381,7 +421,7 @@ export function RequestResultDialog({
                     aria-hidden="true"
                 />
                 <p className="text-sm text-slate-600">
-                    {REQUEST_PREVIEW_NOTICE}
+                    The request has been saved.
                 </p>
                 <Button onClick={on_close} className="bg-[#0b2238]!">
                     Done
