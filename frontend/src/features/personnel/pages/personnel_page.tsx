@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight, ChevronUp, Plus } from "lucide-react";
-import { useState } from "react";
+import StyledSelect from "../../../shared/components/ui/styled_select";
+import { ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
 import { Link, Navigate, Outlet, useSearchParams } from "react-router";
 import SearchInput from "../../../shared/components/forms/search_input";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
@@ -17,9 +18,6 @@ import { usePersonnelDirectory } from "../hooks/use_personnel_directory";
 import type { PersonnelRecord } from "../types/personnel_types";
 import { personnel_options } from "../utils/personnel_records";
 
-const select_style =
-    "min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-[#1d4ed8]";
-
 export default function PersonnelPage() {
     const directory = usePersonnelDirectory();
     const highlight = useRecordHighlight();
@@ -28,6 +26,24 @@ export default function PersonnelPage() {
     const [search, set_search] = useState("");
     const [department, set_department] = useState("");
     const [position, set_position] = useState("");
+    const [directory_filters_open, set_directory_filters_open] =
+        useState(false);
+    const directory_cta_anchor = useRef<HTMLDivElement>(null);
+    const [directory_tablet_cta, set_directory_tablet_cta] = useState(false);
+    useEffect(() => {
+        const workspace = directory_cta_anchor.current?.closest(
+            ".personnel-mobile-page",
+        );
+        if (!workspace || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(([entry]) => {
+            if (!entry) return;
+            const width = entry.contentRect.width;
+            set_directory_tablet_cta(width >= 544 && width < 832);
+        });
+        observer.observe(workspace);
+        return () => observer.disconnect();
+    }, []);
+
     const [name_sort, set_name_sort] = useState<"asc" | "desc">("asc");
     const term = search.trim().toLowerCase();
     const filtered = rows.filter(
@@ -96,15 +112,10 @@ export default function PersonnelPage() {
                 >
                     Name / employee ID
                     <span
-                        className="inline-flex items-center gap-0.5 text-xs font-medium"
+                        className="directory-name-sort-arrow"
                         aria-hidden="true"
                     >
-                        {name_sort === "asc" ? "A–Z" : "Z–A"}
-                        {name_sort === "asc" ? (
-                            <ChevronDown size={14} />
-                        ) : (
-                            <ChevronUp size={14} />
-                        )}
+                        {name_sort === "asc" ? "\u2191" : "\u2193"}
                     </span>
                 </button>
             ),
@@ -171,17 +182,36 @@ export default function PersonnelPage() {
     if (params.get("tab") === "availability")
         return <Navigate to="/personnel/availability" replace />;
 
+    const directory_add_action = (
+        <Link to="/personnel/new" className={button_styles("primary")}>
+            <Plus size={16} aria-hidden="true" /> Add personnel
+        </Link>
+    );
     return (
-        <section aria-labelledby="page_title" className="space-y-4">
+        <section
+            aria-labelledby="page_title"
+            className="space-y-4 personnel-mobile-page"
+        >
             <WorkspaceBreadcrumbs current="Personnel" />
             <h1 id="page_title" className="sr-only">
                 Personnel
             </h1>
             <Card>
-                <PersonnelTabs
-                    active="directory"
-                    availability_visible={directory.can_view_availability}
-                />
+                <div
+                    ref={directory_cta_anchor}
+                    className="directory-tablet-cta-header"
+                    data-tablet-cta={can_manage && directory_tablet_cta}
+                >
+                    <PersonnelTabs
+                        active="directory"
+                        availability_visible={directory.can_view_availability}
+                    />
+                    {can_manage && directory_tablet_cta && (
+                        <div className="directory-tablet-cta-action">
+                            {directory_add_action}
+                        </div>
+                    )}
+                </div>
                 {directory.availability_error && (
                     <p role="alert" className="mb-3 text-sm text-red-700">
                         Failed to load availability:{" "}
@@ -194,7 +224,11 @@ export default function PersonnelPage() {
                         </Button>
                     </p>
                 )}
-                <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
+                <div
+                    className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3 directory-compact-filters"
+                    data-expanded={directory_filters_open}
+                    data-tablet-admin-cta={can_manage && directory_tablet_cta}
+                >
                     <div className="filter-toolbar-search grid gap-1.5">
                         <p
                             aria-hidden="true"
@@ -209,40 +243,69 @@ export default function PersonnelPage() {
                             placeholder="Name or employee ID"
                         />
                     </div>
-                    <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        Department
-                        <select
-                            className={select_style}
+                    <button
+                        type="button"
+                        className="directory-filter-toggle"
+                        aria-label={
+                            department || position
+                                ? `Filters (${Number(Boolean(department)) + Number(Boolean(position))} active)`
+                                : "Filters"
+                        }
+                        aria-expanded={directory_filters_open}
+                        aria-controls="directory-department-field directory-position-field"
+                        data-active={Boolean(department || position)}
+                        title="Filters"
+                        onClick={() =>
+                            set_directory_filters_open((open) => !open)
+                        }
+                    >
+                        <SlidersHorizontal size={16} aria-hidden="true" />
+                        {(department || position) && (
+                            <span
+                                className="directory-filter-count"
+                                aria-hidden="true"
+                            >
+                                {Number(Boolean(department)) +
+                                    Number(Boolean(position))}
+                            </span>
+                        )}
+                    </button>
+                    <div
+                        className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700"
+                        id="directory-department-field"
+                    >
+                        <label htmlFor="personnel-department-filter">
+                            Department
+                        </label>
+                        <StyledSelect
+                            id="personnel-department-filter"
                             value={department}
-                            onChange={(event) =>
-                                set_department(event.currentTarget.value)
-                            }
-                        >
-                            <option value="">All departments</option>
-                            {personnel_options(rows, "department").map(
-                                (option) => (
-                                    <option key={option}>{option}</option>
-                                ),
-                            )}
-                        </select>
-                    </label>
-                    <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        Position
-                        <select
-                            className={select_style}
+                            on_change={set_department}
+                            options={[
+                                { value: "", label: "All departments" },
+                                ...personnel_options(rows, "department"),
+                            ]}
+                            className="min-h-11 rounded-lg"
+                        />
+                    </div>
+                    <div
+                        className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700"
+                        id="directory-position-field"
+                    >
+                        <label htmlFor="personnel-position-filter">
+                            Position
+                        </label>
+                        <StyledSelect
+                            id="personnel-position-filter"
                             value={position}
-                            onChange={(event) =>
-                                set_position(event.currentTarget.value)
-                            }
-                        >
-                            <option value="">All positions</option>
-                            {personnel_options(rows, "position").map(
-                                (option) => (
-                                    <option key={option}>{option}</option>
-                                ),
-                            )}
-                        </select>
-                    </label>
+                            on_change={set_position}
+                            options={[
+                                { value: "", label: "All positions" },
+                                ...personnel_options(rows, "position"),
+                            ]}
+                            className="min-h-11 rounded-lg"
+                        />
+                    </div>
                     <div className="filter-toolbar-actions">
                         {(term || department || position) && (
                             <Button
@@ -256,15 +319,9 @@ export default function PersonnelPage() {
                                 Clear filters
                             </Button>
                         )}
-                        {can_manage && (
-                            <Link
-                                to="/personnel/new"
-                                className={button_styles("primary")}
-                            >
-                                <Plus size={16} aria-hidden="true" /> Add
-                                personnel
-                            </Link>
-                        )}
+                        {can_manage &&
+                            !directory_tablet_cta &&
+                            directory_add_action}
                     </div>
                 </div>
                 {highlight && !rows.some(employee_matches) && (
@@ -276,6 +333,7 @@ export default function PersonnelPage() {
                 <DataTable
                     inventory
                     caption="Personnel directory"
+                    mobile_cards
                     columns={columns}
                     rows={visible_rows}
                     get_row_key={(row) => row.id}
@@ -288,6 +346,7 @@ export default function PersonnelPage() {
                 />
                 {filtered.length > footer.default_page_size && (
                     <Pagination
+                        personnel_layout
                         {...footer}
                         item_label="person"
                         plural_label="people"
