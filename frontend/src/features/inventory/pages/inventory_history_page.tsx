@@ -28,7 +28,11 @@ import {
     STOCK_HISTORY_DATE_RANGES,
     STOCK_HISTORY_PAGE_SIZE,
 } from "../constants/stock_history_constants";
-import { export_stock_history, format_movement } from "../utils/stock_history";
+import {
+    export_stock_history,
+    format_movement,
+    is_restock_request_movement,
+} from "../utils/stock_history";
 
 export default function InventoryHistoryPage() {
     const { history, is_loading, error, reload } = useInventoryHistory();
@@ -49,7 +53,9 @@ export default function InventoryHistoryPage() {
         .toISOString()
         .slice(0, 10);
     const show_reference = history.some(
-        (row) => row.reference?.trim() || row.recipient?.trim(),
+        (row) =>
+            !is_restock_request_movement(row) &&
+            (row.reference?.trim() || row.recipient?.trim()),
     );
     const types = [...new Set(history.map(format_movement))].sort();
     const filtered = history
@@ -66,9 +72,10 @@ export default function InventoryHistoryPage() {
                     row.status.location.location_name,
                     employee_name(row.updater),
                     row.remarks ?? "",
-                    row.reference ?? "",
+                    ...(is_restock_request_movement(row)
+                        ? []
+                        : [row.reference ?? "", row.recipient ?? ""]),
                     row.transaction_UUID,
-                    row.recipient ?? "",
                 ].some((value) => value.toLowerCase().includes(term)),
         )
         .sort(
