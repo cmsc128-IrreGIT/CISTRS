@@ -2,7 +2,7 @@ import {
     changedFormField,
     usePersistedForm,
 } from "../../../shared/hooks/use_persist_forms";
-import { CalendarDays, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent, SubmitEvent } from "react";
@@ -18,9 +18,11 @@ import type {
     InitialStock,
     InventoryFormValues,
     InventoryItem,
+    InventoryLookUps,
     InventoryStorageLocation,
 } from "../types/inventory_types";
-import { format_inventory_expiry } from "../utils/inventory_dates";
+
+import InventoryOrganizationField from "./inventory_organization_field";
 import InventoryQuantityField from "./inventory_quantity_field";
 import InventoryUnitField from "./inventory_unit_field";
 
@@ -38,6 +40,7 @@ type InventoryFormProps = {
     item?: InventoryItem;
     locations: InventoryStorageLocation[];
     units?: string[];
+    lookups?: InventoryLookUps;
     on_submit: (
         values: InventoryFormValues,
         initial_stock?: InitialStock,
@@ -54,6 +57,7 @@ export default function InventoryForm({
     item,
     locations,
     units = [],
+    lookups,
     on_submit,
     on_cancel,
     discard_ref,
@@ -110,16 +114,11 @@ export default function InventoryForm({
                 name === "initial_stock_quantity" && value === "0";
             const clear_area =
                 reset_stock_errors || name === "initial_stock_location";
-            if (
-                !current[name] &&
-                !(clear_area && current.initial_stock_area) &&
-                !(reset_stock_errors && current.initial_stock_location)
-            )
+            if (!current[name] && !(clear_area && current.initial_stock_area))
                 return current;
             const next = { ...current };
             delete next[name];
             if (clear_area) delete next.initial_stock_area;
-            if (reset_stock_errors) delete next.initial_stock_location;
             return next;
         });
     }
@@ -150,6 +149,21 @@ export default function InventoryForm({
             description: get_text("description"),
         };
 
+        for (const name of [
+            "category",
+            "expiry_date",
+            "serial_number",
+        ] as const) {
+            const value = get_text(name);
+            if (value || item?.[name]) values[name] = value || null;
+        }
+        for (const name of ["supplier_UUIDs", "manufacturer_UUIDs"] as const) {
+            if (!lookups) continue;
+            const selected = data.getAll(name).map(String);
+            if (selected.length || item?.[name]?.length)
+                values[name] = selected;
+        }
+
         if (!values.part_name) {
             next_errors.part_name =
                 "Enter an item name. Spaces alone are not accepted.";
@@ -175,19 +189,19 @@ export default function InventoryForm({
         const quantity = Number(opening);
         const location_UUID = get_text("initial_stock_area");
         if (!initial_values) {
+            if (!areas.length) {
+                next_errors.initial_stock_location = "Select a location.";
+            }
             if (!opening || !Number.isSafeInteger(quantity) || quantity < 0) {
                 next_errors.initial_stock_quantity =
                     "Enter a whole number of 0 or more.";
-            } else if (quantity > 0) {
-                if (!areas.length) {
-                    next_errors.initial_stock_location =
-                        "Select a location for the opening quantity.";
-                } else if (
-                    !areas.some((area) => area.location_UUID === location_UUID)
-                ) {
-                    next_errors.initial_stock_area =
-                        "Select a storage area for the opening quantity.";
-                }
+            } else if (
+                quantity > 0 &&
+                areas.length &&
+                !areas.some((area) => area.location_UUID === location_UUID)
+            ) {
+                next_errors.initial_stock_area =
+                    "Select a storage area for the opening quantity.";
             }
         }
 
@@ -246,7 +260,7 @@ export default function InventoryForm({
                     <legend className="mb-3 text-sm font-semibold text-[#0b2238]">
                         Item &amp; stock
                     </legend>
-                    <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2">
+                    <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 sm:[&>div>div:first-child]:min-h-6">
                         <FormField
                             id="part_name"
                             label="Item name"
@@ -268,10 +282,20 @@ export default function InventoryForm({
                                 />
                             )}
                         </FormField>
-                        <UnavailableField
-                            label="Category"
-                            value={item?.category}
-                        />
+                        <FormField label="Category">
+                            {(props) => (
+                                <input
+                                    {...props}
+                                    name="category"
+                                    type="text"
+                                    maxLength={100}
+                                    defaultValue={
+                                        draft.category ?? item?.category ?? ""
+                                    }
+                                    className={INVENTORY_FORM_INPUT}
+                                />
+                            )}
+                        </FormField>
                         <FormField
                             id="part_number"
                             label="Part number"
@@ -337,6 +361,7 @@ export default function InventoryForm({
                                 <FormField
                                     id="initial_stock_location"
                                     label="Location"
+                                    required
                                     error={errors.initial_stock_location}
                                 >
                                     {(props) => (
@@ -445,12 +470,21 @@ export default function InventoryForm({
                                 clear_field_error("min_stock_level", value);
                             }}
                         />
-                        <UnavailableField
-                            label="Expiry date"
-                            help="Expiry dates are read-only in this form."
-                            value={item && format_inventory_expiry(item)}
-                            icon={CalendarDays}
-                        />
+                        <FormField label="Expiry date">
+                            {(props) => (
+                                <input
+                                    {...props}
+                                    name="expiry_date"
+                                    type="date"
+                                    defaultValue={
+                                        draft.expiry_date ??
+                                        item?.expiry_date ??
+                                        ""
+                                    }
+                                    className={INVENTORY_FORM_INPUT}
+                                />
+                            )}
+                        </FormField>
                     </div>
                 </fieldset>
 
@@ -535,20 +569,72 @@ export default function InventoryForm({
                                 )}
                             </FormField>
                         </div>
-                        <UnavailableField
-                            label="Serial number"
-                            help="Serial numbers are read-only in this form."
-                        />
-                        <UnavailableField
-                            label="Manufacturer"
-                            value={item?.manufacturers.join(", ")}
-                            help="Setting a manufacturer is not available yet."
-                        />
-                        <UnavailableField
-                            label="Supplier"
-                            value={item?.suppliers.join(", ")}
-                            help="Setting a supplier is not available yet."
-                        />
+                        <FormField label="Serial number">
+                            {(props) => (
+                                <input
+                                    {...props}
+                                    name="serial_number"
+                                    type="text"
+                                    maxLength={100}
+                                    defaultValue={
+                                        draft.serial_number ??
+                                        item?.serial_number ??
+                                        ""
+                                    }
+                                    className={INVENTORY_FORM_INPUT}
+                                />
+                            )}
+                        </FormField>
+                        {lookups ? (
+                            <InventoryOrganizationField
+                                label="Manufacturer"
+                                name="manufacturer_UUIDs"
+                                options={lookups.manufacturers}
+                                selected={
+                                    draft.manufacturer_UUIDs
+                                        ? (JSON.parse(
+                                              draft.manufacturer_UUIDs,
+                                          ) as string[])
+                                        : (item?.manufacturer_UUIDs ?? [])
+                                }
+                                on_selection_change={(selected) =>
+                                    remember(
+                                        "manufacturer_UUIDs",
+                                        JSON.stringify(selected),
+                                    )
+                                }
+                            />
+                        ) : (
+                            <UnavailableField
+                                label="Manufacturer"
+                                value={item?.manufacturers.join(", ")}
+                            />
+                        )}
+                        {lookups ? (
+                            <InventoryOrganizationField
+                                label="Supplier"
+                                name="supplier_UUIDs"
+                                options={lookups.suppliers}
+                                selected={
+                                    draft.supplier_UUIDs
+                                        ? (JSON.parse(
+                                              draft.supplier_UUIDs,
+                                          ) as string[])
+                                        : (item?.supplier_UUIDs ?? [])
+                                }
+                                on_selection_change={(selected) =>
+                                    remember(
+                                        "supplier_UUIDs",
+                                        JSON.stringify(selected),
+                                    )
+                                }
+                            />
+                        ) : (
+                            <UnavailableField
+                                label="Supplier"
+                                value={item?.suppliers.join(", ")}
+                            />
+                        )}
                     </fieldset>
                 </details>
             </div>
