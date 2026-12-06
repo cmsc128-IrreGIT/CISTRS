@@ -25,11 +25,13 @@ export async function listRenewalStatuses() {
         select: {
             renewal_status_UUID: true,
             status_name: true,
+            description: true,
         },
     });
     return records.map((r) => ({
         id: r.renewal_status_UUID,
         name: r.status_name,
+        description: r.description,
     }));
 }
 

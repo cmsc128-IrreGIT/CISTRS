@@ -1,4 +1,4 @@
-import { Ban, CheckCircle, Plus, Search } from "lucide-react";
+import { Ban, CheckCircle, Lock, Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
@@ -253,7 +253,11 @@ export default function ReferenceDataPanel() {
                         <Plus size={16} aria-hidden="true" /> Add{" "}
                         {catalog.singular}
                     </Button>
-                ) : undefined
+                ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                        <Lock size={14} aria-hidden="true" /> View only
+                    </span>
+                )
             }
         >
             <div className="mb-4 grid min-w-0 gap-3 @lg/settings:grid-cols-2 @3xl/settings:grid-cols-[minmax(0,12rem)_minmax(0,16rem)_minmax(0,1fr)]">
@@ -331,7 +335,7 @@ export default function ReferenceDataPanel() {
                     </div>
                 </div>
             </div>
-            {catalog.note && (
+            {catalog.endpoint && catalog.note && (
                 <p className="mb-3 text-sm text-slate-600">{catalog.note}</p>
             )}
             {!current ? (
@@ -426,14 +430,18 @@ export default function ReferenceDataPanel() {
                             ] : []),
                         ]}
                     />
-                    <Pagination {...footer} item_label="value" />
+                    <Pagination
+                        {...footer}
+                        item_label="value"
+                        note={!catalog.endpoint ? catalog.note : undefined}
+                    />
                 </>
             )}
-            <p className="mt-4 text-xs leading-5 text-slate-500">
-                {manages_reference_status(catalog)
-                    ? "Enable or disable values without removing historical records. Required workflow values are protected."
-                    : "View only. Management is not available in this workspace."}
-            </p>
+            {manages_reference_status(catalog) && (
+                <p className="mt-4 text-xs leading-5 text-slate-500">
+                    Enable or disable values without removing historical records. Required workflow values are protected.
+                </p>
+            )}
             {status_row && manages_reference_status(catalog) && (
                 <FormDialog title={`${status_row.enabled ? "Disable" : "Enable"} ${catalog.singular}`}
                     max_width="xl" is_busy={status_busy} on_close={() => set_status_row(undefined)}>

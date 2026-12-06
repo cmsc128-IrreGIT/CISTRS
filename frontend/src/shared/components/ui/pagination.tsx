@@ -14,6 +14,7 @@ type PaginationProps = {
     on_page_size_change: (page_size: number) => void;
     item_label?: string;
     plural_label?: string;
+    note?: string;
 };
 
 export default function Pagination({
@@ -25,8 +26,14 @@ export default function Pagination({
     on_page_size_change,
     item_label = "record",
     plural_label = `${item_label}s`,
+    note,
 }: PaginationProps) {
-    if (!total_items) return null;
+    if (!total_items)
+        return note ? (
+            <p className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">
+                {note}
+            </p>
+        ) : null;
 
     const total_pages = Math.ceil(total_items / page_size);
     const show_page_size =
@@ -55,6 +62,11 @@ export default function Pagination({
                         ))}
                     </select>
                 </label>
+            )}
+            {note && (
+                <p className="min-w-0 flex-1 basis-56 text-xs leading-5 text-slate-500">
+                    {note}
+                </p>
             )}
             <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
                 <p

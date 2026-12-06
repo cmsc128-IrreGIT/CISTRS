@@ -156,7 +156,7 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         detail_max: 500,
         required_detail: false,
         detail: "description",
-        note: "Aircraft statuses affect operational workflows. View only.",
+        note: "Aircraft statuses are system-controlled because they affect operational availability.",
     },
     {
         key: "personnel_categories",
@@ -189,6 +189,7 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         detail_max: 500,
         required_detail: false,
         detail: "description",
+        note: "Employment statuses are system-controlled to maintain consistent personnel records and employment classifications.",
     },
     {
         key: "bases",
@@ -236,6 +237,8 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         max: 100,
         detail_max: 500,
         required_detail: false,
+        detail: "description",
+        note: "Renewal statuses are system-controlled to maintain consistent qualification validity and renewal tracking.",
     },
     {
         key: "training_types",
@@ -282,7 +285,7 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         detail_max: 500,
         required_detail: false,
         detail: "description",
-        note: "Only active positions are returned here. Manage feature access in User Accounts.",
+        note: "Only active positions are shown here. Positions are linked to user roles and permissions; manage feature access in User Accounts.",
     },
     {
         key: "inventory_categories",
