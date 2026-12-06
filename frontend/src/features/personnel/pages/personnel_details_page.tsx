@@ -1,7 +1,6 @@
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import {
     Activity,
-    Award,
     Clock3,
     FileText,
     GraduationCap,
@@ -43,7 +42,6 @@ const tabs = [
     { id: "licenses", label: "Licenses", icon: IdCard },
     { id: "training", label: "Training", icon: GraduationCap },
     { id: "medical", label: "Medical", icon: HeartPulse },
-    { id: "competency", label: "Competency", icon: Award },
     { id: "flight-hours", label: "Flight Hours", icon: Clock3 },
 ];
 
@@ -52,11 +50,13 @@ function PersonnelPhoto({
     photo,
     can_manage,
     on_saved,
+    stretch_to_card = false,
 }: {
     emp_UUID: string;
     photo?: string | null;
     can_manage: boolean;
     on_saved: () => void;
+    stretch_to_card?: boolean;
 }) {
     const input_ref = useRef<HTMLInputElement>(null);
     const [busy, set_busy] = useState(false);
@@ -116,13 +116,17 @@ function PersonnelPhoto({
     }
 
     return (
-        <div className="space-y-3">
-            <div className="flex aspect-square w-full max-w-48 flex-col items-center justify-center gap-2 overflow-hidden rounded-lg bg-slate-100 text-sm text-slate-600">
+        <div
+            className={`space-y-3 max-md:mx-auto max-md:w-full ${can_manage ? "max-md:max-w-48" : "max-md:max-w-56"} ${stretch_to_card ? "md:h-full md:min-h-0" : ""}`}
+        >
+            <div
+                className={`relative flex aspect-square w-full max-w-48 max-md:max-w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-lg bg-slate-100 text-sm text-slate-600 ${stretch_to_card ? "md:aspect-auto md:h-full md:min-h-0 md:max-w-none" : ""}`}
+            >
                 {src && !failed ? (
                     <img
                         src={src}
                         alt="Personnel photo"
-                        className="h-full w-full object-cover"
+                        className={`h-full w-full object-cover ${stretch_to_card ? "md:absolute md:inset-0" : ""}`}
                         onError={() => set_failed_src(src)}
                     />
                 ) : (
@@ -248,12 +252,15 @@ export default function PersonnelDetailsPage() {
             (directory.full_access &&
                 (id !== "flight-hours" || is_pilot(record))) ||
             (directory.qualification_only &&
-                ["licenses", "training", "competency"].includes(id)),
+                ["licenses", "training"].includes(id)),
     );
     const active_tab =
         visible_tabs.find(({ id }) => id === params.get("tab")) ?? tabs[0];
     const overview = active_tab.id === "overview";
     const available = directory.availability.get(record.id);
+    const can_manage_photo = directory.can_manage && !record.preview;
+    const has_photo = Boolean(record.employee?.photo?.trim());
+    const show_photo = can_manage_photo || has_photo;
 
     return (
         <section
@@ -333,18 +340,21 @@ export default function PersonnelDetailsPage() {
                 {overview ? (
                     <div className="space-y-4">
                         {directory.full_access && (
-                            <div className="grid gap-5 md:grid-cols-[12rem_minmax(0,1fr)]">
-                                <PersonnelPhoto
-                                    key={
-                                        record.employee?.photo || "placeholder"
-                                    }
-                                    emp_UUID={record.id}
-                                    photo={record.employee?.photo}
-                                    can_manage={
-                                        directory.can_manage && !record.preview
-                                    }
-                                    on_saved={directory.reload}
-                                />
+                            <div
+                                className={`grid gap-5 ${show_photo ? "md:grid-cols-[12rem_minmax(0,1fr)]" : ""}`}
+                            >
+                                {show_photo && (
+                                    <PersonnelPhoto
+                                        key={
+                                            record.employee?.photo ||
+                                            "placeholder"
+                                        }
+                                        emp_UUID={record.id}
+                                        photo={record.employee?.photo}
+                                        can_manage={can_manage_photo}
+                                        on_saved={directory.reload}
+                                    />
+                                )}
                                 <div className="min-w-0 space-y-3">
                                     <h2 className="font-semibold text-[#0b2238]">
                                         Personal information
@@ -389,168 +399,192 @@ export default function PersonnelDetailsPage() {
                                 </div>
                             </div>
                         )}
-                        <div className="rounded-lg bg-slate-100 p-4">
-                            <h2 className="mb-3 font-semibold text-[#0b2238]">
+                        <section className="space-y-3">
+                            <h2 className="text-base font-semibold text-[#0b2238]">
                                 Work information
                             </h2>
-                            <DetailsList
-                                entries={[
-                                    ...(!directory.full_access
-                                        ? [
-                                              {
-                                                  id: "name",
-                                                  label: "Full name",
-                                                  value: record.name,
-                                              },
-                                              {
-                                                  id: "number",
-                                                  label: "Employee ID",
-                                                  value: record.employee_number,
-                                              },
-                                              {
-                                                  id: "category",
-                                                  label: "Personnel category",
-                                                  value:
-                                                      record.category ||
-                                                      "Not recorded",
-                                              },
-                                          ]
-                                        : []),
-                                    {
-                                        id: "position",
-                                        label: "Position",
-                                        value:
-                                            record.position || "Not recorded",
-                                    },
-                                    {
-                                        id: "department",
-                                        label: "Department",
-                                        value:
-                                            record.department || "Not recorded",
-                                    },
-                                    {
-                                        id: "base",
-                                        label: "Assigned base",
-                                        value: record.base || "Not recorded",
-                                    },
-                                    ...(directory.full_access
-                                        ? [
-                                              {
-                                                  id: "employment",
-                                                  label: "Employment status",
-                                                  value: (
-                                                      <PersonnelStatus
-                                                          status={
-                                                              record.employment_status
-                                                          }
-                                                      />
-                                                  ),
-                                              },
-                                              {
-                                                  id: "category",
-                                                  label: "Personnel category",
-                                                  value:
-                                                      record.category ||
-                                                      "Not recorded",
-                                              },
-                                              {
-                                                  id: "hired",
-                                                  label: "Date hired",
-                                                  value: personnel_date(
-                                                      record.employee
-                                                          ?.date_hired,
-                                                  ),
-                                              },
-                                              {
-                                                  id: "supervisor",
-                                                  label: "Supervisor",
-                                                  value:
-                                                      directory.rows.find(
-                                                          (row) =>
-                                                              row.id ===
+                            <div
+                                className={`grid gap-3 md:gap-5 items-stretch ${!directory.full_access && has_photo ? "md:grid-cols-[12rem_minmax(0,1fr)]" : ""}`}
+                            >
+                                {!directory.full_access && has_photo && (
+                                    <PersonnelPhoto
+                                        key={record.employee?.photo}
+                                        emp_UUID={record.id}
+                                        photo={record.employee?.photo}
+                                        can_manage={false}
+                                        stretch_to_card
+                                        on_saved={directory.reload}
+                                    />
+                                )}
+                                <div className="rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0">
+                                    <DetailsList
+                                        entries={[
+                                            ...(!directory.full_access
+                                                ? [
+                                                      {
+                                                          id: "name",
+                                                          label: "Full name",
+                                                          value: record.name,
+                                                      },
+                                                      {
+                                                          id: "number",
+                                                          label: "Employee ID",
+                                                          value: record.employee_number,
+                                                      },
+                                                      {
+                                                          id: "category",
+                                                          label: "Personnel category",
+                                                          value:
+                                                              record.category ||
+                                                              "Not recorded",
+                                                      },
+                                                  ]
+                                                : []),
+                                            {
+                                                id: "position",
+                                                label: "Position",
+                                                value:
+                                                    record.position ||
+                                                    "Not recorded",
+                                            },
+                                            {
+                                                id: "department",
+                                                label: "Department",
+                                                value:
+                                                    record.department ||
+                                                    "Not recorded",
+                                            },
+                                            {
+                                                id: "base",
+                                                label: "Assigned base",
+                                                value:
+                                                    record.base ||
+                                                    "Not recorded",
+                                            },
+                                            ...(directory.full_access
+                                                ? [
+                                                      {
+                                                          id: "employment",
+                                                          label: "Employment status",
+                                                          value: (
+                                                              <PersonnelStatus
+                                                                  status={
+                                                                      record.employment_status
+                                                                  }
+                                                              />
+                                                          ),
+                                                      },
+                                                      {
+                                                          id: "category",
+                                                          label: "Personnel category",
+                                                          value:
+                                                              record.category ||
+                                                              "Not recorded",
+                                                      },
+                                                      {
+                                                          id: "hired",
+                                                          label: "Date hired",
+                                                          value: personnel_date(
                                                               record.employee
-                                                                  ?.supervisor_emp_UUID,
-                                                      )?.name ||
-                                                      (record.employee
-                                                          ?.supervisor
-                                                          ? employee_name(
-                                                                record.employee
-                                                                    .supervisor,
-                                                            )
-                                                          : "") ||
-                                                      "Not recorded",
-                                              },
-                                              ...(record.record_status &&
-                                              record.record_status !==
-                                                  record.employment_status
-                                                  ? [
-                                                        {
-                                                            id: "status",
-                                                            label: "Record status",
-                                                            value: (
-                                                                <PersonnelStatus
-                                                                    status={
-                                                                        record.record_status
-                                                                    }
-                                                                />
-                                                            ),
-                                                        },
-                                                    ]
-                                                  : []),
-                                              {
-                                                  id: "email",
-                                                  label: "Work email",
-                                                  value:
-                                                      record.email ||
-                                                      "Not recorded",
-                                              },
-                                              {
-                                                  id: "phone",
-                                                  label: "Contact number",
-                                                  value:
-                                                      record.phone ||
-                                                      "Not recorded",
-                                              },
-                                          ]
-                                        : []),
-                                ]}
-                            />
-                        </div>
+                                                                  ?.date_hired,
+                                                          ),
+                                                      },
+                                                      {
+                                                          id: "supervisor",
+                                                          label: "Supervisor",
+                                                          value:
+                                                              directory.rows.find(
+                                                                  (row) =>
+                                                                      row.id ===
+                                                                      record
+                                                                          .employee
+                                                                          ?.supervisor_emp_UUID,
+                                                              )?.name ||
+                                                              (record.employee
+                                                                  ?.supervisor
+                                                                  ? employee_name(
+                                                                        record
+                                                                            .employee
+                                                                            .supervisor,
+                                                                    )
+                                                                  : "") ||
+                                                              "Not recorded",
+                                                      },
+                                                      ...(record.record_status &&
+                                                      record.record_status !==
+                                                          record.employment_status
+                                                          ? [
+                                                                {
+                                                                    id: "status",
+                                                                    label: "Record status",
+                                                                    value: (
+                                                                        <PersonnelStatus
+                                                                            status={
+                                                                                record.record_status
+                                                                            }
+                                                                        />
+                                                                    ),
+                                                                },
+                                                            ]
+                                                          : []),
+                                                      {
+                                                          id: "email",
+                                                          label: "Work email",
+                                                          value:
+                                                              record.email ||
+                                                              "Not recorded",
+                                                      },
+                                                      {
+                                                          id: "phone",
+                                                          label: "Contact number",
+                                                          value:
+                                                              record.phone ||
+                                                              "Not recorded",
+                                                      },
+                                                  ]
+                                                : []),
+                                        ]}
+                                    />
+                                </div>
+                            </div>
+                        </section>
                         {directory.can_read_availability && (
-                            <div className="rounded-lg bg-slate-100 p-4">
-                                <h2 className="mb-3 font-semibold text-[#0b2238]">
+                            <section className="space-y-3">
+                                <h2 className="text-base font-semibold text-[#0b2238]">
                                     Availability
                                 </h2>
-                                <DetailsList
-                                    entries={[
-                                        {
-                                            id: "availability",
-                                            label: "Last recorded availability",
-                                            value: (
-                                                <PersonnelStatus
-                                                    availability
-                                                    status={
-                                                        !directory.can_read_availability
-                                                            ? "Access restricted"
-                                                            : directory.availability_error
-                                                              ? "Unavailable to load"
-                                                              : directory.availability_loading
-                                                                ? "Loading…"
-                                                                : available?.status
-                                                    }
-                                                />
-                                            ),
-                                        },
-                                        {
-                                            id: "date",
-                                            label: "Date",
-                                            value: personnel_date(
-                                                available?.date,
-                                            ),
-                                        },
-                                    ]}
-                                />
-                            </div>
+                                <div className="rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0">
+                                    <DetailsList
+                                        entries={[
+                                            {
+                                                id: "availability",
+                                                label: "Last recorded availability",
+                                                value: (
+                                                    <PersonnelStatus
+                                                        availability
+                                                        status={
+                                                            !directory.can_read_availability
+                                                                ? "Access restricted"
+                                                                : directory.availability_error
+                                                                  ? "Unavailable to load"
+                                                                  : directory.availability_loading
+                                                                    ? "Loading…"
+                                                                    : available?.status
+                                                        }
+                                                    />
+                                                ),
+                                            },
+                                            {
+                                                id: "date",
+                                                label: "Date",
+                                                value: personnel_date(
+                                                    available?.date,
+                                                ),
+                                            },
+                                        ]}
+                                    />
+                                </div>
+                            </section>
                         )}
                     </div>
                 ) : active_tab.id === "licenses" ? (

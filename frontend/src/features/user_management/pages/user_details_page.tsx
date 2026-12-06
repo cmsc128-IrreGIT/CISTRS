@@ -51,7 +51,7 @@ export default function UserDetailsPage() {
     const self = workspace.owner === id;
     const permissions = [
         ...new Set([
-            ...(account.employee.position?.features.map(
+            ...(account.employee.position?.features?.map(
                 ({ feature }) => feature.feature_name,
             ) ?? []),
             "Availability",

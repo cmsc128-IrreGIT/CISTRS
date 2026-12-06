@@ -397,9 +397,23 @@ function PersonnelDocuments({
                     ))}
                 </WorkspaceTabs>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-semibold text-[#0b2238]">
-                        Documents / {person.name}
-                    </h2>
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                        <h2 className="min-w-0 break-words text-base font-semibold text-[#0b2238]">
+                            {person.name}
+                        </h2>
+                        {person.employee_number && (
+                            <span className="whitespace-nowrap text-sm text-slate-500">
+                                <span className="sr-only">Employee ID: </span>
+                                <span
+                                    aria-hidden="true"
+                                    className="mr-2 text-slate-300"
+                                >
+                                    &#183;
+                                </span>
+                                {person.employee_number}
+                            </span>
+                        )}
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                         {directory.can_manage &&
                             (active_tab === "all" ||
