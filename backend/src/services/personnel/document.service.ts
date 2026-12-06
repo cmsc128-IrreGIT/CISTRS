@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
-import { dateField, toDbDate, uuidField } from "../common/fields.js";
+import { dateField, toDbDate, uuidField } from "../../lib/validate.js";
 import { getFileUrl, resolveFilePath, deleteFile } from "../../lib/upload.js";
 
 // Type for Prisma transaction client

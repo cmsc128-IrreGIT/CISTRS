@@ -40,6 +40,18 @@ export function parseUuid(value: unknown, label = "ID"): string {
 
 const INT_MAX = 2_147_483_647;
 
+// Non-negative DECIMAL with at most 2 decimal places and an upper bound
+// (DECIMAL(10,2) -> 99_999_999.99, DECIMAL(6,2) -> 9_999.99).
+export const decimalField = (label: string, max = 99_999_999.99) =>
+    z
+        .number(`${label} must be a number`)
+        .min(0, `${label} cannot be negative`)
+        .max(max, `${label} is too large`)
+        .refine(
+            (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+            `${label} can have at most 2 decimal places`,
+        );
+
 // Required, non-blank text with a length cap.
 export const textField = (label: string, max: number) =>
     z

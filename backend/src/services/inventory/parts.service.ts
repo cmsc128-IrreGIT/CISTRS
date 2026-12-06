@@ -16,7 +16,7 @@ import {
     fromDbDate,
     textField,
     uuidField,
-} from "../common/fields.js";
+} from "../../lib/validate.js";
 import { lockPart, locationAvailability, partAvailability } from "./shared.js";
 import { assertOptimisticLock, transactionWithRetry } from "../../lib/dbErrors.js";
 import { createQuery, buildListQuerySchema } from "../../lib/query.js";

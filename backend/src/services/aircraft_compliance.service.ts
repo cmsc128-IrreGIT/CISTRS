@@ -10,7 +10,7 @@ import {
     toDbDate,
     todayUtc,
     fromDbDate,
-} from "./common/fields.js";
+} from "../lib/validate.js";
 
 // =============================================================================
 // Aircraft compliance

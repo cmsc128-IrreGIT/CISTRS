@@ -17,7 +17,7 @@ import {
     toDbDate,
     uuidField,
     type RuleIssue,
-} from "./common/fields.js";
+} from "../lib/validate.js";
 import { employeeSummarySelect } from "./common/lookups.js";
 
 // =============================================================================

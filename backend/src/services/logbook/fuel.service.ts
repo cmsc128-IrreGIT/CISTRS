@@ -11,7 +11,7 @@ import {
     throwIfIssues,
     uuidField,
     type RuleIssue,
-} from "../common/fields.js";
+} from "../../lib/validate.js";
 import {
     assertActiveEmployee,
     employeeSummarySelect,

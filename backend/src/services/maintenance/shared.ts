@@ -17,9 +17,9 @@ import {
     pagingFields,
     todayUtc,
     uuidField,
-} from "../common/fields.js";
+} from "../../lib/validate.js";
 
-// The generic field rules, date helpers and lookups now live in ../common and
+// The generic field rules, date helpers and lookups now live in lib/validate and
 // are re-exported here so the maintenance services import from one place.
 export {
     dateData,
@@ -31,7 +31,7 @@ export {
     toDbDate,
     uuidField,
     type RuleIssue,
-} from "../common/fields.js";
+} from "../../lib/validate.js";
 export {
     aircraftSummarySelect,
     assertActiveEmployee,
