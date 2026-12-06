@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthContext } from "../../src/features/auth/hooks/auth_context";
 import SettingsPage from "../../src/features/account/pages/settings_page";
@@ -71,9 +71,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function mount(features: string[]) {
+function mount(features: string[], entry = "/settings?tab=reference-data") {
     return render(
-        <MemoryRouter initialEntries={["/settings?tab=reference-data"]}>
+        <MemoryRouter initialEntries={[entry]}>
             <AuthContext.Provider
                 value={{
                     user: {
@@ -93,20 +93,30 @@ function mount(features: string[]) {
                     logout: vi.fn(),
                 }}
             >
-                <SettingsPage />
+                <Routes>
+                    <Route path="/settings" element={<SettingsPage />} />
+                    <Route path="/403" element={<h1>Access denied</h1>} />
+                </Routes>
             </AuthContext.Provider>
         </MemoryRouter>,
     );
 }
 
-it("hides reference data and blocks direct tab access without the administrative feature", () => {
-    mount(["Inventory", "Notifications"]);
+it("hides reference data from ordinary personal settings", () => {
+    mount(["Inventory", "Notifications"], "/settings");
     expect(
         screen.queryByRole("link", { name: "Reference data" }),
     ).not.toBeInTheDocument();
     expect(
         screen.getByRole("heading", { name: "Account information" }),
     ).toBeInTheDocument();
+    expect(mock_api).not.toHaveBeenCalled();
+});
+
+it("redirects unauthorized reference data deep links to the forbidden route", async () => {
+    mount(["Inventory", "Notifications"]);
+    expect(await screen.findByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Account information" })).not.toBeInTheDocument();
     expect(mock_api).not.toHaveBeenCalled();
 });
 
@@ -269,6 +279,32 @@ it("loads dedicated qualification endpoints and enables supported creation", asy
     expect(
         screen.queryByRole("button", { name: /Add license type/i }),
     ).toBeInTheDocument();
+});
+
+it("displays database descriptions for renewal statuses without enabling management", async () => {
+    mock_api.mockImplementation(async (path) => {
+        if (path === "/admin/reference-status/flight_types")
+            return status_fixture(path);
+        if (path === "/admin/reference-status/license_types") return [];
+        if (path === "/admin/reference-lists/renewal-statuses")
+            return [{
+                id: "renewal-1",
+                name: "Current",
+                description: "License is valid and not yet due for renewal.",
+            }];
+        throw new Error("Unexpected request");
+    });
+    mount(["User Accounts"]);
+    const user = userEvent.setup();
+    await screen.findByText("Charter");
+    await user.click(screen.getByRole("combobox", { name: "Module" }));
+    await user.click(screen.getByRole("option", { name: "Qualifications" }));
+    await user.click(screen.getByRole("combobox", { name: "Reference type" }));
+    await user.click(screen.getByRole("option", { name: "Renewal statuses" }));
+    expect(await screen.findByText("License is valid and not yet due for renewal.")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Description" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add renewal status/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Enable|Disable)$/ })).not.toBeInTheDocument();
 });
 
 it("rejects a create attempt for a view-only catalog without a request", async () => {

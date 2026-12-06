@@ -13,7 +13,7 @@ import {
     save_default_inbox_view,
 } from "../../notifications/config/inbox_preference";
 import type { InboxView } from "../../notifications/config/inbox_preference";
-import { Link, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { useAuth } from "../../auth/hooks/auth_context";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
@@ -127,6 +127,16 @@ export default function SettingsPage() {
         visible_tabs.find((tab) => tab.id === params.get("tab")) ?? tabs[0];
     const can_read_notifications =
         user?.features.includes("Notifications") ?? false;
+
+    if (params.get("tab") === "reference-data" && !can_manage_reference_data) {
+        return (
+            <Navigate
+                to="/403"
+                replace
+                state={{ source: "reference-data" }}
+            />
+        );
+    }
 
     return (
         <section
