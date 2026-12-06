@@ -22,3 +22,9 @@ it("deduplicates normalized lookup labels without changing their spelling", asyn
     const { result } = renderHook(() => useReferenceOptions("inventory_units"));
     await waitFor(() => expect(result.current).toEqual(["Box", "Flight  Operations", "Set"]));
 });
+
+it("collapses known unit aliases but not different measurements", async () => {
+    vi.mocked(api).mockResolvedValueOnce(["pcs", "pieces", "L", "litres", "ml", "box", "boxes"].map((name) => ({ name })));
+    const { result } = renderHook(() => useReferenceOptions("inventory_units"));
+    await waitFor(() => expect(result.current).toEqual(["pcs", "L", "ml", "box"]));
+});

@@ -115,7 +115,7 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         module: "Inventory",
         label: "Locations & storage areas",
         singular: "location",
-        read_path: "/inventory/locations",
+        read_path: "/admin/reference-lists/locations",
         id: "location_UUID",
         name: "location_name",
         name_label: "Location name",
@@ -140,6 +140,7 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         detail_max: 500,
         required_detail: false,
         detail: "description",
+        endpoint: "aircraft-types",
     },
     {
         key: "aircraft_statuses",
@@ -194,23 +195,24 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         module: "Personnel",
         label: "Bases",
         singular: "base",
-        read_path: "/lookups",
+        read_path: "/admin/reference-lists/bases",
         id: "base_UUID",
         name: "base_name",
         name_label: "Base name",
         detail_label: "Base location",
         max: 100,
-        detail_max: 500,
-        required_detail: false,
+        detail_max: 100,
+        required_detail: true,
         detail: "base_location",
-        note: "Only active bases are returned by the existing lookup endpoint.",
+        note: "Disabled bases remain on existing records but cannot be selected for new assignments.",
+        endpoint: "bases",
     },
     {
         key: "license_types",
         module: "Qualifications",
         label: "License types",
         singular: "license type",
-        read_path: "/personnel/lookup/license-types",
+        read_path: "/admin/reference-lists/license-types",
         id: "id",
         name: "name",
         name_label: "Name",
@@ -218,13 +220,15 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         max: 100,
         detail_max: 500,
         required_detail: false,
+        endpoint: "license-types",
+        detail: "description",
     },
     {
         key: "renewal_statuses",
         module: "Qualifications",
         label: "Renewal statuses",
         singular: "renewal status",
-        read_path: "/personnel/lookup/renewal-statuses",
+        read_path: "/admin/reference-lists/renewal-statuses",
         id: "id",
         name: "name",
         name_label: "Name",
@@ -238,7 +242,7 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         module: "Qualifications",
         label: "Training types",
         singular: "training type",
-        read_path: "/personnel/lookup/training-types",
+        read_path: "/admin/reference-lists/training-types",
         id: "id",
         name: "name",
         name_label: "Name",
@@ -246,13 +250,15 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         max: 100,
         detail_max: 500,
         required_detail: false,
+        endpoint: "training-types",
+        detail: "description",
     },
     {
         key: "training_providers",
         module: "Qualifications",
         label: "Training providers",
         singular: "training provider",
-        read_path: "/personnel/lookup/training-providers",
+        read_path: "/admin/reference-lists/training-providers",
         id: "id",
         name: "name",
         name_label: "Name",
@@ -260,6 +266,7 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         max: 100,
         detail_max: 500,
         required_detail: false,
+        endpoint: "training-providers",
     },
     {
         key: "positions",
@@ -276,6 +283,22 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
         required_detail: false,
         detail: "description",
         note: "Only active positions are returned here. Manage feature access in User Accounts.",
+    },
+    {
+        key: "inventory_categories",
+        module: "Inventory",
+        label: "Categories",
+        singular: "category",
+        read_path: "/lookups/reference-options/inventory_categories",
+        endpoint: "reference-options/inventory_categories",
+        id: "id",
+        name: "name",
+        detail: "description",
+        name_label: "Category",
+        detail_label: "Description",
+        max: 100,
+        detail_max: 500,
+        required_detail: false,
     },
     {
         key: "inventory_units",
@@ -359,13 +382,34 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
     },
 ];
 
-export type ReferenceRow = { id: string; name: string; detail: string };
+export type ReferenceRow = { id: string; name: string; detail: string; enabled?: boolean; can_disable?: boolean; disabled_reason?: string };
+
+export function manages_reference_status(catalog: ReferenceCatalog) {
+    return Boolean(catalog.endpoint);
+}
+export function reference_list_path(catalog: ReferenceCatalog) {
+    return manages_reference_status(catalog) && catalog.key !== "bases"
+        ? `/admin/reference-status/${catalog.key}` : catalog.read_path;
+}
 
 export async function load_reference_data(
     catalog: ReferenceCatalog,
     signal?: AbortSignal,
 ): Promise<ReferenceRow[]> {
-    const data = await api<unknown>(catalog.read_path, { signal });
+    const data = await api<unknown>(reference_list_path(catalog), { signal });
+    if (manages_reference_status(catalog) && catalog.key !== "bases") {
+        if (!Array.isArray(data)) throw new Error("Invalid reference status list returned by the server.");
+        return data.map((row: unknown) => {
+            if (!row || typeof row !== "object") throw new Error("Invalid reference record returned by the server.");
+            const value = row as Record<string, unknown>;
+            if (typeof value.id !== "string" || typeof value.name !== "string" || typeof value.enabled !== "boolean")
+                throw new Error("Invalid reference status record returned by the server.");
+            return { id: value.id, name: value.name, detail: typeof value.detail === "string" ? value.detail : "", enabled: value.enabled,
+                ...(typeof value.can_disable === "boolean" ? { can_disable: value.can_disable } : {}),
+                ...(typeof value.disabled_reason === "string" ? { disabled_reason: value.disabled_reason } : {}),
+            };
+        });
+    }
     const rows =
         catalog.read_path === "/lookups" && data && typeof data === "object"
             ? (data as Record<string, unknown>)[catalog.key]
@@ -383,7 +427,12 @@ export async function load_reference_data(
         const detail = catalog.detail ? values[catalog.detail] : undefined;
         if (typeof id !== "string" || typeof name !== "string")
             throw new Error("Invalid reference record returned by the server.");
-        return { id, name, detail: typeof detail === "string" ? detail : "" };
+        if (catalog.key === "bases" && values.base_status !== "Active" && values.base_status !== "Inactive")
+            throw new Error("Invalid base status returned by the server.");
+        return {
+            id, name, detail: typeof detail === "string" ? detail : "",
+            ...(catalog.key === "bases" ? { enabled: values.base_status === "Active" } : {}),
+        };
     });
 }
 
@@ -392,14 +441,26 @@ export async function add_reference_value(
     name: string,
     detail: string,
 ) {
-    if (!catalog.endpoint || !catalog.detail)
+    if (!catalog.endpoint)
         throw new Error("This reference catalog is view only.");
     await api<unknown>(`/admin/${catalog.endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
             [catalog.name]: name.trim(),
-            [catalog.detail]: detail.trim(),
+            ...(catalog.detail ? { [catalog.detail]: detail.trim() } : {}),
         }),
+    });
+}
+
+export async function set_reference_enabled(catalog: ReferenceCatalog, id: string, enabled: boolean) {
+    if (!manages_reference_status(catalog)) throw new Error("This reference catalog is view only.");
+    const path = catalog.key === "bases"
+        ? `/admin/reference-lists/bases/${encodeURIComponent(id)}/status`
+        : `/admin/reference-status/${catalog.key}/${encodeURIComponent(id)}`;
+    await api<unknown>(path, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
     });
 }

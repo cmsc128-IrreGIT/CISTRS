@@ -11,7 +11,7 @@ afterEach(cleanup);
 const valid_values: InventoryFormValues = {
     part_name: "Test Filter",
     part_number: "TEST-001",
-    unit_of_measure: "pieces",
+    unit_of_measure: "pcs",
     min_stock_level: 2,
     description: "",
 };
@@ -34,6 +34,8 @@ function render_form(
         <InventoryForm
             initial_values={initial_values}
             locations={available_locations}
+            units={["pcs", "box"]}
+            categories={["Hydraulic", "Electrical"]}
             on_submit={on_submit}
             on_cancel={on_cancel}
         />,
@@ -44,13 +46,8 @@ async function fill_required(user: ReturnType<typeof userEvent.setup>) {
     await user.type(screen.getByLabelText("Item name *"), " Test Filter ");
     await user.type(screen.getByLabelText("Part number *"), " TEST-001 ");
     await user.click(screen.getByLabelText("Unit *"));
-    await user.click(screen.getByRole("button", { name: "Other…" }));
-    const custom_unit = screen.getByLabelText("Other unit");
-    expect(custom_unit).toHaveFocus();
-    expect(custom_unit.parentElement).toContainElement(
-        screen.getByLabelText("Unit *"),
-    );
-    await user.type(custom_unit, " pieces ");
+    expect(screen.queryByRole("button", { name: "Other…" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "pcs" }));
     await user.clear(screen.getByLabelText("Minimum stock level *"));
     await user.type(screen.getByLabelText("Minimum stock level *"), "2");
 }
@@ -189,4 +186,12 @@ describe("Inventory form", () => {
         expect(on_cancel).toHaveBeenCalledOnce();
         expect(on_submit).not.toHaveBeenCalled();
     });
+});
+
+it("submits an approved inventory category", async () => {
+    const { user, on_submit } = render_form();
+    await fill_required(user);
+    await user.selectOptions(screen.getByLabelText("Category"), "Electrical");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(on_submit).toHaveBeenCalledWith({ ...valid_values, category: "Electrical" }, undefined);
 });

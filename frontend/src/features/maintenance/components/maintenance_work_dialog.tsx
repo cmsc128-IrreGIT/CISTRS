@@ -11,7 +11,6 @@ import useInventoryHistory from "../../inventory/hooks/use_inventory_history";
 import {
     maintenance_work_fields,
     maintenance_work_order_field,
-    maintenance_work_types,
 } from "../config/maintenance_config";
 import { format_work_date, linked_stock_note } from "../utils/maintenance_work";
 
@@ -145,7 +144,7 @@ export function MaintenanceWorkDialog({
 
     const { history, is_loading, error: history_error } = useInventoryHistory();
     const [draft, set_draft] = useState<Omit<PreviewRecord, "id">>();
-    const work_types = uniqueReferenceNames([draft?.work_type ?? "", ...managed_work_types, ...maintenance_work_types]);
+    const work_types = uniqueReferenceNames([draft?.work_type ?? "", ...managed_work_types]);
     const [aircraft, set_aircraft] = useState(fixed_aircraft ?? "");
     const [issue_id, set_issue_id] = useState("");
     const [review, set_review] = useState(false);

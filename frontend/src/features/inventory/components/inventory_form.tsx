@@ -23,6 +23,7 @@ import type {
 import { format_inventory_expiry } from "../utils/inventory_dates";
 import InventoryQuantityField from "./inventory_quantity_field";
 import InventoryUnitField from "./inventory_unit_field";
+import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
 
 const storage_area_help = "Storage areas are listed for the selected location.";
 
@@ -38,6 +39,7 @@ type InventoryFormProps = {
     item?: InventoryItem;
     locations: InventoryStorageLocation[];
     units?: string[];
+    categories?: string[];
     on_submit: (
         values: InventoryFormValues,
         initial_stock?: InitialStock,
@@ -54,6 +56,7 @@ export default function InventoryForm({
     item,
     locations,
     units = [],
+    categories = [],
     on_submit,
     on_cancel,
     discard_ref,
@@ -67,6 +70,8 @@ export default function InventoryForm({
         Record<string, string>
     >(`inventory:${item?.part_UUID ?? "new"}`, {});
     useImperativeHandle(discard_ref, () => clear);
+    const category = draft.category ?? item?.category ?? initial_values?.category ?? "";
+    const available_categories = uniqueReferenceNames([item?.category ?? initial_values?.category ?? "", ...categories]);
     const location_name = draft.initial_stock_location ?? "";
     const area_id = draft.initial_stock_area ?? "";
     function remember(name: string, value: string) {
@@ -148,6 +153,8 @@ export default function InventoryForm({
             unit_of_measure: get_text("unit_of_measure"),
             min_stock_level: Number(minimum),
             description: get_text("description"),
+            ...(category !== (item?.category ?? initial_values?.category ?? "")
+                ? { category: category || null } : {}),
         };
 
         if (!values.part_name) {
@@ -268,10 +275,16 @@ export default function InventoryForm({
                                 />
                             )}
                         </FormField>
-                        <UnavailableField
-                            label="Category"
-                            value={item?.category}
-                        />
+                        <FormField id="category" label="Category" help="Manage available categories in Settings.">
+                            {(props) => (
+                                <select {...props} name="category" value={category}
+                                    onChange={(event) => remember("category", event.currentTarget.value)}
+                                    className={INVENTORY_FORM_INPUT}>
+                                    <option value="">Not recorded</option>
+                                    {available_categories.map((name) => <option key={name} value={name}>{name}</option>)}
+                                </select>
+                            )}
+                        </FormField>
                         <FormField
                             id="part_number"
                             label="Part number"

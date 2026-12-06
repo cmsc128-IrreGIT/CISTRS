@@ -8,6 +8,9 @@ import { api } from "../../src/shared/api/client";
 import {
     reference_catalogs,
     load_reference_data,
+    manages_reference_status,
+    reference_list_path,
+    set_reference_enabled,
     add_reference_value,
 } from "../../src/features/account/services/reference_data_service";
 
@@ -37,6 +40,17 @@ const base_data = () => ({
     ],
     manufacturers: [],
 });
+
+// Settings uses dedicated lists that include disabled rows. Operational lookup mocks
+// still use the original response shape for the protected view-only catalogs.
+function status_fixture(path: string, data = base_data()) {
+    if (path === "/admin/reference-status/flight_types") return data.flight_types.map((row) => ({ id: row.flight_type_UUID, name: row.type_name, detail: row.description, enabled: true }));
+    if (path === "/admin/reference-status/delay_categories") return data.delay_categories.map((row) => ({ id: row.delay_category_UUID, name: row.category_name, detail: row.description, enabled: true }));
+    if (path === "/admin/reference-status/suppliers") return data.suppliers.map((row) => ({ id: row.organization_UUID, name: row.organization_name, detail: row.organization_location, enabled: true }));
+    if (path === "/admin/reference-status/personnel_categories") return [];
+    if (path === "/lookups") return data;
+    throw new Error("Unexpected reference list request");
+}
 
 beforeEach(() => {
     mock_api.mockReset();
@@ -97,7 +111,7 @@ it("hides reference data and blocks direct tab access without the administrative
 });
 
 it("loads the actual reference lists, filters and switches categories", async () => {
-    mock_api.mockResolvedValue(base_data());
+    mock_api.mockImplementation(async (path) => status_fixture(path));
     mount(["User Accounts"]);
     const user = userEvent.setup();
     expect(await screen.findByText("Charter")).toBeInTheDocument();
@@ -118,7 +132,7 @@ it("loads the actual reference lists, filters and switches categories", async ()
 it("posts the supported create payload and refreshes the database list", async () => {
     const data = base_data();
     mock_api.mockImplementation(async (path, init) => {
-        if (path === "/lookups") return structuredClone(data);
+        if (path === "/admin/reference-status/flight_types") return status_fixture(path, structuredClone(data));
         if (path === "/admin/flight-types" && init?.method === "POST") {
             data.flight_types.push({
                 flight_type_UUID: "new",
@@ -155,13 +169,13 @@ it("posts the supported create payload and refreshes the database list", async (
         }),
     });
     expect(
-        mock_api.mock.calls.filter(([path]) => path === "/lookups"),
+        mock_api.mock.calls.filter(([path]) => path === "/admin/reference-status/flight_types"),
     ).toHaveLength(2);
 });
 
 it("keeps the dialog open and reports a rejected create request", async () => {
     mock_api.mockImplementation(async (path) => {
-        if (path === "/lookups") return base_data();
+        if (path === "/admin/reference-status/flight_types" || path === "/admin/reference-status/suppliers") return status_fixture(path);
         throw new Error("A flight type with this name already exists");
     });
     mount(["User Accounts"]);
@@ -185,13 +199,13 @@ it("keeps the dialog open and reports a rejected create request", async () => {
 });
 
 it("registers existing and managed reference catalogs", () => {
-    expect(reference_catalogs).toHaveLength(21);
+    expect(reference_catalogs).toHaveLength(22);
     expect(new Set(reference_catalogs.map((catalog) => catalog.key)).size).toBe(
-        21,
+        22,
     );
     expect(
         reference_catalogs.filter((catalog) => catalog.endpoint),
-    ).toHaveLength(12);
+    ).toHaveLength(18);
 });
 
 it.each(reference_catalogs)(
@@ -201,18 +215,23 @@ it.each(reference_catalogs)(
             [catalog.id]: "id-1",
             [catalog.name]: "Example",
             ...(catalog.detail ? { [catalog.detail]: "Details" } : {}),
+            ...(catalog.key === "bases" ? { base_status: "Active" } : {}),
         };
-        mock_api.mockResolvedValue(
-            catalog.read_path === "/lookups" ? { [catalog.key]: [raw] } : [raw],
+        const managed = manages_reference_status(catalog);
+        const modern = managed && catalog.key !== "bases";
+        mock_api.mockResolvedValue(modern
+            ? [{ id: "id-1", name: "Example", detail: catalog.detail ? "Details" : "", enabled: true }]
+            : catalog.read_path === "/lookups" ? { [catalog.key]: [raw] } : [raw],
         );
         expect(await load_reference_data(catalog)).toEqual([
             {
                 id: "id-1",
                 name: "Example",
                 detail: catalog.detail ? "Details" : "",
+                ...(managed ? { enabled: true } : {}),
             },
         ]);
-        expect(mock_api).toHaveBeenCalledWith(catalog.read_path, {
+        expect(mock_api).toHaveBeenCalledWith(reference_list_path(catalog), {
             signal: undefined,
         });
     },
@@ -228,20 +247,20 @@ it.each(reference_catalogs.filter((catalog) => catalog.endpoint))(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 [catalog.name]: "Name",
-                [catalog.detail!]: "Details",
+                ...(catalog.detail ? { [catalog.detail]: "Details" } : {}),
             }),
         });
     },
 );
 
-it("loads dedicated qualification endpoints and does not offer unsupported creation", async () => {
+it("loads dedicated qualification endpoints and enables supported creation", async () => {
     mock_api.mockImplementation(async (path) => {
-        if (path === "/lookups") return base_data();
-        if (path === "/personnel/lookup/license-types")
-            return [{ id: "license-1", name: "Commercial Pilot" }];
+        if (path === "/admin/reference-status/flight_types" || path === "/admin/reference-status/suppliers") return status_fixture(path);
+        if (path === "/admin/reference-status/license_types")
+            return [{ id: "license-1", name: "Commercial Pilot", enabled: true }];
         throw new Error("Unexpected request");
     });
-    mount(["User Accounts", "Personnel"]);
+    mount(["User Accounts"]);
     const user = userEvent.setup();
     await screen.findByText("Charter");
     await user.click(screen.getByRole("combobox", { name: "Module" }));
@@ -249,8 +268,7 @@ it("loads dedicated qualification endpoints and does not offer unsupported creat
     expect(await screen.findByText("Commercial Pilot")).toBeInTheDocument();
     expect(
         screen.queryByRole("button", { name: /Add license type/i }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText(/View only/)).toBeInTheDocument();
+    ).toBeInTheDocument();
 });
 
 it("rejects a create attempt for a view-only catalog without a request", async () => {
@@ -265,7 +283,7 @@ it("rejects a create attempt for a view-only catalog without a request", async (
 
 it("isolates restricted catalog failures from other module lists", async () => {
     mock_api.mockImplementation(async (path) => {
-        if (path === "/lookups") return base_data();
+        if (path === "/admin/reference-status/flight_types" || path === "/admin/reference-status/suppliers") return status_fixture(path);
         throw new Error("You do not have permission to do this");
     });
     mount(["User Accounts"]);
@@ -279,4 +297,94 @@ it("isolates restricted catalog failures from other module lists", async () => {
     await user.click(screen.getByRole("combobox", { name: "Module" }));
     await user.click(screen.getByRole("option", { name: "Inventory" }));
     expect(await screen.findByText("Parts company")).toBeInTheDocument();
+});
+
+
+it("disables and re-enables a base without removing it from Settings", async () => {
+    let enabled = true;
+    mock_api.mockImplementation(async (path, init) => {
+        if (path === "/admin/reference-status/flight_types" || path === "/admin/reference-status/personnel_categories") return status_fixture(path);
+        if (path === "/admin/reference-lists/bases") return [{
+            base_UUID: "base-1", base_name: "Iloilo Base", base_location: "Iloilo",
+            base_status: enabled ? "Active" : "Inactive",
+        }];
+        if (path === "/admin/reference-lists/bases/base-1/status" && init?.method === "PATCH") {
+            enabled = JSON.parse(String(init.body)).enabled;
+            return {};
+        }
+        throw new Error("Unexpected request");
+    });
+    mount(["User Accounts"]);
+    const user = userEvent.setup();
+    await screen.findByText("Charter");
+    await user.click(screen.getByRole("combobox", { name: "Module" }));
+    await user.click(screen.getByRole("option", { name: "Personnel" }));
+    await user.click(screen.getByRole("combobox", { name: "Reference type" }));
+    await user.click(screen.getByRole("option", { name: "Bases" }));
+    await user.click(await screen.findByRole("button", { name: "Disable Iloilo Base" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Disable base" })).getByRole("button", { name: "Disable" }));
+    expect(await screen.findByRole("button", { name: "Enable Iloilo Base" })).toBeInTheDocument();
+    expect(screen.getByText("Disabled", { exact: true })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enable Iloilo Base" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Enable base" })).getByRole("button", { name: "Enable" }));
+    expect(await screen.findByRole("button", { name: "Disable Iloilo Base" })).toBeInTheDocument();
+});
+
+
+it.each(reference_catalogs.filter(manages_reference_status))(
+    "sends status changes to the admin endpoint for $label",
+    async (catalog) => {
+        mock_api.mockResolvedValue({});
+        await set_reference_enabled(catalog, "id-1", false);
+        const path = catalog.key === "bases" ? "/admin/reference-lists/bases/id-1/status" : `/admin/reference-status/${catalog.key}/id-1`;
+        expect(mock_api).toHaveBeenCalledWith(path, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: false }),
+        });
+    },
+);
+
+it("rejects status changes on protected view-only catalogs without a request", async () => {
+    const catalog = reference_catalogs.find((item) => item.key === "positions")!;
+    await expect(set_reference_enabled(catalog, "id-1", false)).rejects.toThrow("view only");
+    expect(mock_api).not.toHaveBeenCalled();
+});
+
+it("disables and restores a regular catalog value and retains it in Settings", async () => {
+    let enabled = true;
+    mock_api.mockImplementation(async (path, init) => {
+        if (path === "/admin/reference-status/flight_types") return [{ id: "one", name: "Charter", detail: "Private charter", enabled }];
+        if (path === "/admin/reference-status/flight_types/one" && init?.method === "PATCH") {
+            enabled = JSON.parse(String(init.body)).enabled;
+            return {};
+        }
+        throw new Error("Unexpected request");
+    });
+    mount(["User Accounts"]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Disable Charter" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Disable flight type" })).getByRole("button", { name: "Disable" }));
+    expect(await screen.findByRole("button", { name: "Enable Charter" })).toBeInTheDocument();
+    expect(screen.getByText("Disabled", { exact: true })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enable Charter" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Enable flight type" })).getByRole("button", { name: "Enable" }));
+    expect(await screen.findByRole("button", { name: "Disable Charter" })).toBeInTheDocument();
+});
+
+it("protects built-in workflow values and displays failed status updates", async () => {
+    mock_api.mockImplementation(async (path) => {
+        if (path === "/admin/reference-status/flight_types") return [
+            { id: "protected", name: "Required", detail: "Built-in", enabled: true, can_disable: false },
+            { id: "last", name: "Charter", detail: "", enabled: true },
+        ];
+        throw new Error("At least one value in this catalog must remain enabled");
+    });
+    mount(["User Accounts"]);
+    const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: "Disable Required" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Disable Charter" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Disable flight type" }));
+    await user.click(dialog.getByRole("button", { name: "Disable" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("must remain enabled");
 });

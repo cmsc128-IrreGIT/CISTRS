@@ -1,4 +1,4 @@
-import { Plus, Search } from "lucide-react";
+import { Ban, CheckCircle, Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
@@ -7,6 +7,7 @@ import Card from "../../../shared/components/ui/card";
 import DataTable from "../../../shared/components/ui/data_table";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import Pagination from "../../../shared/components/ui/pagination";
+import StatusBadge from "../../../shared/components/ui/status_badge";
 import FormField from "../../../shared/components/forms/form_field";
 import StyledSelect from "../../../shared/components/ui/styled_select";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
@@ -16,6 +17,8 @@ import {
     load_reference_data,
     reference_catalogs,
     reference_modules,
+    manages_reference_status,
+    set_reference_enabled,
 } from "../services/reference_data_service";
 import type {
     ReferenceCatalog,
@@ -97,45 +100,47 @@ function AddReferenceDialog({
                         className={input_style}
                     />
                 </div>
-                <div>
-                    <label
-                        htmlFor="reference_detail"
-                        className="mb-1 block text-sm font-medium text-[#0b2238]"
-                    >
-                        {catalog.detail_label}
-                        {catalog.required_detail && (
-                            <span aria-hidden="true" className="text-red-600">
-                                {" "}
-                                *
-                            </span>
+                {catalog.detail && (
+                    <div>
+                        <label
+                            htmlFor="reference_detail"
+                            className="mb-1 block text-sm font-medium text-[#0b2238]"
+                        >
+                            {catalog.detail_label}
+                            {catalog.required_detail && (
+                                <span aria-hidden="true" className="text-red-600">
+                                    {" "}
+                                    *
+                                </span>
+                            )}
+                        </label>
+                        {catalog.required_detail ? (
+                            <input
+                                id="reference_detail"
+                                required
+                                maxLength={catalog.detail_max}
+                                disabled={busy}
+                                value={detail}
+                                onChange={(event) =>
+                                    set_detail(event.currentTarget.value)
+                                }
+                                className={input_style}
+                            />
+                        ) : (
+                            <textarea
+                                id="reference_detail"
+                                rows={3}
+                                maxLength={catalog.detail_max}
+                                disabled={busy}
+                                value={detail}
+                                onChange={(event) =>
+                                    set_detail(event.currentTarget.value)
+                                }
+                                className={`${input_style} py-2`}
+                            />
                         )}
-                    </label>
-                    {catalog.required_detail ? (
-                        <input
-                            id="reference_detail"
-                            required
-                            maxLength={catalog.detail_max}
-                            disabled={busy}
-                            value={detail}
-                            onChange={(event) =>
-                                set_detail(event.currentTarget.value)
-                            }
-                            className={input_style}
-                        />
-                    ) : (
-                        <textarea
-                            id="reference_detail"
-                            rows={3}
-                            maxLength={catalog.detail_max}
-                            disabled={busy}
-                            value={detail}
-                            onChange={(event) =>
-                                set_detail(event.currentTarget.value)
-                            }
-                            className={`${input_style} py-2`}
-                        />
-                    )}
-                </div>
+                    </div>
+                )}
                 {error && (
                     <p
                         role="alert"
@@ -165,6 +170,10 @@ export default function ReferenceDataPanel() {
     const [kind, set_kind] = useState("flight_types");
     const [search, set_search] = useState("");
     const [adding, set_adding] = useState(false);
+    const [status_row, set_status_row] = useState<ReferenceRow>();
+    const [status_busy, set_status_busy] = useState(false);
+    const [status_error, set_status_error] = useState("");
+    const status_saving = useRef(false);
     const [attempt, set_attempt] = useState(0);
     const [result, set_result] = useState<{
         kind: string;
@@ -201,16 +210,34 @@ export default function ReferenceDataPanel() {
             : undefined;
     const query = search.trim().toLowerCase();
     const rows = (current?.data ?? []).filter((row) =>
-        `${row.name} ${row.detail}`.toLowerCase().includes(query),
+        `${row.name} ${row.detail} ${row.enabled === undefined ? "" : row.enabled ? "enabled" : "disabled"}`.toLowerCase().includes(query),
     );
     const { visible_rows, footer } = useTablePagination(
         rows,
         JSON.stringify([catalog.key, query, attempt]),
     );
+    async function change_status() {
+        if (!status_row || status_row.enabled === undefined || status_saving.current) return;
+        status_saving.current = true;
+        set_status_busy(true);
+        set_status_error("");
+        try {
+            await set_reference_enabled(catalog, status_row.id, !status_row.enabled);
+            toast.success(`${status_row.name} ${status_row.enabled ? "disabled" : "enabled"}.`);
+            set_status_row(undefined);
+            set_attempt((value) => value + 1);
+        } catch (cause) {
+            set_status_error(message(cause, "Could not update this reference value."));
+        } finally {
+            status_saving.current = false;
+            set_status_busy(false);
+        }
+    }
     function change_catalog(next: ReferenceCatalog) {
         set_kind(next.key);
         set_search("");
         set_adding(false);
+        set_status_row(undefined);
         set_attempt((value) => value + 1);
     }
     return (
@@ -354,16 +381,80 @@ export default function ReferenceDataPanel() {
                                       },
                                   ]
                                 : []),
+                            ...(manages_reference_status(catalog) ? [
+                                {
+                                    id: "status",
+                                    header: "Status",
+                                    render: (row: ReferenceRow) => (
+                                        <StatusBadge tone={row.enabled ? "success" : "neutral"}>
+                                            {row.enabled ? "Enabled" : "Disabled"}
+                                        </StatusBadge>
+                                    ),
+                                },
+                                {
+                                    id: "actions",
+                                    header: "Action",
+                                    render: (row: ReferenceRow) => (
+                                        <div className="inline-flex flex-col items-start gap-1">
+                                            <span title={row.enabled ? row.disabled_reason : undefined}>
+                                                <Button
+                                                    variant="secondary"
+                                                    className="min-w-[7rem] whitespace-nowrap"
+                                                    disabled={row.enabled && row.can_disable === false}
+                                                    aria-label={`${row.enabled ? "Disable" : "Enable"} ${row.name}`}
+                                                    onClick={() => {
+                                                        set_status_error("");
+                                                        set_status_row(row);
+                                                    }}
+                                                >
+                                                    {row.enabled ? (
+                                                        <Ban size={16} aria-hidden="true" className="text-slate-500" />
+                                                    ) : (
+                                                        <CheckCircle size={16} aria-hidden="true" className="text-[#087443]" />
+                                                    )}
+                                                    {row.enabled ? "Disable" : "Enable"}
+                                                </Button>
+                                            </span>
+                                            {row.enabled && row.can_disable === false && (
+                                                <span className="max-w-48 text-xs text-slate-500">
+                                                    {row.disabled_reason || "Required value"}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ),
+                                },
+                            ] : []),
                         ]}
                     />
                     <Pagination {...footer} item_label="value" />
                 </>
             )}
             <p className="mt-4 text-xs leading-5 text-slate-500">
-                {catalog.endpoint
-                    ? "New values are saved to the system. Existing entries cannot be edited or removed here."
+                {manages_reference_status(catalog)
+                    ? "Enable or disable values without removing historical records. Required workflow values are protected."
                     : "View only. Management is not available in this workspace."}
             </p>
+            {status_row && manages_reference_status(catalog) && (
+                <FormDialog title={`${status_row.enabled ? "Disable" : "Enable"} ${catalog.singular}`}
+                    max_width="xl" is_busy={status_busy} on_close={() => set_status_row(undefined)}>
+                    <p className="text-sm text-slate-700">
+                        {status_row.enabled
+                            ? `Disable ${status_row.name}? Existing records will retain this value, but it will no longer be available for new selections.`
+                            : `Enable ${status_row.name}? It will be available for new selections again.`}
+                    </p>
+                    {status_error && <p role="alert" className="mt-3 text-sm text-red-700">{status_error}</p>}
+                    <div className="mt-5 flex justify-end gap-2">
+                        <Button variant="secondary" disabled={status_busy} onClick={() => set_status_row(undefined)}>Cancel</Button>
+                        <Button
+                            variant={status_row.enabled ? "danger" : "primary"}
+                            is_loading={status_busy}
+                            onClick={() => void change_status()}
+                        >
+                            {status_row.enabled ? "Disable" : "Enable"}
+                        </Button>
+                    </div>
+                </FormDialog>
+            )}
             {adding && catalog.endpoint && (
                 <AddReferenceDialog
                     catalog={catalog}

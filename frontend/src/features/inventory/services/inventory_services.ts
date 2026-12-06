@@ -94,6 +94,7 @@ export async function create_inventory_item(
         form.append("part_name", data.part_name);
         form.append("unit_of_measure", data.unit_of_measure);
         form.append("min_stock_level", String(data.min_stock_level));
+        if (data.category !== undefined && data.category !== null) form.append("category", data.category);
         if (data.description !== undefined && data.description !== null) {
             form.append("description", data.description);
         }

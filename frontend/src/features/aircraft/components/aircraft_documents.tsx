@@ -26,13 +26,6 @@ import {
     type AircraftDocumentInput,
 } from "../services/aircraft_document_service";
 
-const document_types = [
-    "Certificate of Registration",
-    "Certificate of Airworthiness",
-    "Maintenance record",
-    "Insurance certificate",
-    "Other",
-];
 const date_format = new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "short",
@@ -359,7 +352,7 @@ function DocumentForm({
 }) {
     const type_list_id = useId();
     const managed_document_types = useReferenceOptions("aircraft_document_types");
-    const available_document_types = uniqueReferenceNames([...managed_document_types, ...document_types]);
+    const available_document_types = uniqueReferenceNames([record?.document_type ?? "", ...managed_document_types]);
     const [name, set_name] = useState(record?.name ?? "");
     const [document_type, set_document_type] = useState(
         record?.document_type ?? "",

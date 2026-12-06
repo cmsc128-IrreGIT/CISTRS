@@ -34,6 +34,7 @@ export type InventoryFormValues = {
     unit_of_measure: string;
     min_stock_level: number;
     description?: string | null;
+    category?: string | null;
 };
 
 export type InitialStock = {
@@ -51,6 +52,7 @@ export type UpdateInventoryInput = Partial<{
     unit_of_measure: string;
     min_stock_level: number;
     description: string | null;
+    category: string | null;
 }>;
 
 export type InventoryTransaction = {
