@@ -19,6 +19,7 @@ import {
 } from "../common/fields.js";
 import { lockPart, locationAvailability, partAvailability } from "./shared.js";
 import { assertOptimisticLock, transactionWithRetry } from "../../lib/dbErrors.js";
+import { createQuery, buildListQuerySchema } from "../../lib/query.js";
 
 // =============================================================================
 // Inventory parts service
@@ -429,33 +430,69 @@ export async function deletePartPhoto(
 
 // -----------------------------------------------------------------------------
 // BE-03: RETRIEVE
-//   GET /api/inventory/parts            (multiple, optional ?search=)
+//   GET /api/inventory/parts            (multiple, optional ?search=, ?limit=, ?offset=, ?sort_by=, ?sort_order=)
 //   GET /api/inventory/parts/:part_UUID (single)
 
-export const listPartsQuerySchema = z.object({
-    search: z.string().trim().max(100).optional(),
+export const listPartsQuerySchema = buildListQuerySchema({
+    allowedSortFields: ["part_number", "part_name", "created_at", "updated_at"],
+    defaultSortField: "part_number",
+    searchFields: ["part_number", "part_name"],
 });
 
 // Multiple records. Optional case-insensitive partial match on number or name.
+// Now supports paging, sorting, and search via the unified query layer (BE-40).
 export async function listParts(search?: string) {
-    const parts = await prisma.part.findMany({
-        where: search
-            ? {
-                  OR: [
-                      {
-                          part_number: {
-                              contains: search,
-                              mode: "insensitive",
+    // Backward-compatible: if only search is provided, use simple path
+    if (search !== undefined && arguments.length === 1) {
+        const parts = await prisma.part.findMany({
+            where: search
+                ? {
+                      OR: [
+                          {
+                              part_number: {
+                                  contains: search,
+                                  mode: "insensitive",
+                              },
                           },
-                      },
-                      { part_name: { contains: search, mode: "insensitive" } },
-                  ],
-              }
-            : undefined,
+                          { part_name: { contains: search, mode: "insensitive" } },
+                      ],
+                  }
+                : undefined,
+            orderBy: { part_number: "asc" },
+            include: partInclude,
+        });
+        return parts.map(toPartResponse);
+    }
+
+    // New path with full query builder (used when called with query object)
+    // This is a placeholder - the route should call listPartsWithQuery instead
+    const parts = await prisma.part.findMany({
         orderBy: { part_number: "asc" },
         include: partInclude,
     });
     return parts.map(toPartResponse);
+}
+
+// New function using the unified query layer (BE-40)
+export async function listPartsWithQuery(query: z.infer<typeof listPartsQuerySchema>) {
+    type PartWithRelations = Prisma.PartGetPayload<{ include: typeof partInclude }>;
+
+    const result = await createQuery<PartWithRelations>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        model: prisma.part as any,
+        include: partInclude,
+        search: { fields: ["part_number", "part_name"], requireAllTokens: true },
+        sort: { allowedFields: ["part_number", "part_name", "created_at", "updated_at"], defaultField: "part_number" },
+    })
+        .search(typeof query.search === "string" ? query.search : "")
+        .sort(typeof query.sort_by === "string" ? query.sort_by : undefined, (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc")
+        .page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0)
+        .execute();
+
+    return {
+        total: result.total,
+        records: result.records.map(toPartResponse),
+    };
 }
 
 // Single record. A nonexistent ID gives a 404, not a crash.

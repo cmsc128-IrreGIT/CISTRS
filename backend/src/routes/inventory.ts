@@ -40,6 +40,7 @@ import {
     getPart,
     listParts,
     listPartsQuerySchema,
+    listPartsWithQuery,
     reactivatePart,
     savePartPhoto,
     updatePart,
@@ -251,11 +252,31 @@ inventoryRouter.post(
 // -----------------------------------------------------------------------------
 // BE-03: retrieve
 
-// GET /api/inventory/parts?search=filter
-// -> every part with total stock, locations, suppliers and manufacturers
+// GET /api/inventory/parts?search=&limit=&offset=&sort_by=&sort_order=
+// -> paged parts with total stock, locations, suppliers and manufacturers
+// Response: { total, records, page, pageSize, totalPages } when paging params provided
+// -> array of parts (backward compatible) when only search provided
+// Header: X-Total-Count (when paging params provided)
+import { setTotalCountHeader } from "../lib/query.js";
+
 inventoryRouter.get("/parts", async (req, res) => {
-    const { search } = parseOrThrow(listPartsQuerySchema, req.query);
-    res.json(await listParts(search));
+    const query = parseOrThrow(listPartsQuerySchema, req.query);
+
+    // Check if this is a simple search request (backward compatible)
+    const hasPagingParams = req.query.limit !== undefined || req.query.offset !== undefined;
+    const hasSortParams = req.query.sort_by !== undefined || req.query.sort_order !== undefined;
+
+    if (!hasPagingParams && !hasSortParams) {
+        // Backward compatible: return array directly
+        const parts = await listParts(typeof query.search === "string" ? query.search : undefined);
+        res.json(parts);
+        return;
+    }
+
+    // New paged response format
+    const result = await listPartsWithQuery(query);
+    setTotalCountHeader(res, result.total);
+    res.json(result);
 });
 
 // GET /api/inventory/parts/:part_UUID  -> one part (404 if it does not exist)

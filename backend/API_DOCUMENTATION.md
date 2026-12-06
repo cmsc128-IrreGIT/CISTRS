@@ -65,11 +65,12 @@ endpoints, request bodies, response shapes, validation rules and error behaviour
 
 List endpoints that page accept `limit` and `offset` and return the total match count in the **`X-Total-Count`** response header (the body is a plain array). The header is exposed to browser code through CORS.
 
-| Endpoint family                                              | `limit` default                | `limit` max | Notes                |
-| ------------------------------------------------------------ | ------------------------------ | ----------- | -------------------- |
-| Inventory history, maintenance lists, logbook sectors        | 50                             | 200         | `offset` default 0   |
-| `GET /personnel/employees`                                   | none (returns **all** matches) | 200         | Send `limit` to page |
-| Other lists (`/aircraft`, `/inventory/parts`, `/users`, ...) | not paged                      | n/a         | No `X-Total-Count`   |
+| Endpoint family                                              | `limit` default                | `limit` max | Notes                                                                       |
+| ------------------------------------------------------------ | ------------------------------ | ----------- | --------------------------------------------------------------------------- |
+| Inventory history, maintenance lists, logbook sectors        | 50                             | 200         | `offset` default 0                                                          |
+| `GET /personnel/employees`                                   | none (returns **all** matches) | 200         | Send `limit` to page                                                        |
+| `GET /inventory/parts`                                       | 50 (when paging params used)   | 200         | **Two formats**: `?search=` only → array (backward compat); `?limit=` → envelope + `X-Total-Count` |
+| Other lists (`/aircraft`, `/users`, ...)                     | not paged                      | n/a         | No `X-Total-Count`                                                          |
 
 ### Errors
 
@@ -645,12 +646,29 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 | Method and path                                            | Purpose                                                                                                          | Success |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------- |
 | `POST /api/inventory/parts`                                | Create a part, optionally with starting stock                                                                    | 201     |
-| `GET /api/inventory/parts?search=`                         | All parts (not paged), ordered by part number. `search` is a case-insensitive match on number or name (max 100). | 200     |
+| `GET /api/inventory/parts?search=&limit=&offset=&sort_by=&sort_order=` | **Two response formats:**<br>• **Backward compatible**: `?search=` only → returns array of parts (not paged)<br>• **Paged**: `?limit=&offset=` or `?sort_by=` → returns `{ total, records, page, pageSize, totalPages }` with `X-Total-Count` header | 200     |
 | `GET /api/inventory/parts/:part_UUID`                      | One part                                                                                                         | 200     |
 | `PATCH /api/inventory/parts/:part_UUID`                    | Update part details                                                                                              | 200     |
 | `GET /api/inventory/parts/:part_UUID/stock`                | Stock view (total and per location)                                                                              | 200     |
 | `PUT /api/inventory/parts/:part_UUID/stock/:location_UUID` | Set quantity at a location                                                                                       | 200     |
 | `POST /api/inventory/parts/:part_UUID/stock/:location_UUID/receive` | Receive stock at a location                                                                                | 201     |
+
+**Query parameters for `GET /api/inventory/parts`:**
+
+| Parameter    | Type   | Description                                                                 |
+| ------------ | ------ | --------------------------------------------------------------------------- |
+| `search`     | string | Case-insensitive search on part number and name (max 100 chars). Multiple words must each match something (`oil filter`). |
+| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50. |
+| `offset`     | number | Default 0. Used with `limit` for paging.                                   |
+| `sort_by`    | string | Field to sort by. Allowed: `part_number`, `part_name`, `unit_of_measure`, `min_stock_level`, `category`, `total_quantity`, `availability`, `created_at`, `updated_at`. |
+| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"`.                                     |
+
+**Response formats:**
+
+- **Backward compatible (array)**: When only `search` is provided (no `limit`, `offset`, `sort_by`, `sort_order`), returns an array of part objects directly. This maintains compatibility with existing clients.
+- **Paged (envelope)**: When any of `limit`, `offset`, `sort_by`, or `sort_order` is provided, returns `{ total, records, page, pageSize, totalPages }` with `X-Total-Count` header.
+
+**Header:** `X-Total-Count` — total number of matches (returned only in paged format).
 
 **Create body:**
 

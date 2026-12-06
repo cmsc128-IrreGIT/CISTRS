@@ -1,5 +1,9 @@
 import { z, type ZodType } from "zod";
 import { HttpError } from "./httpError.js";
+import { buildListQuerySchema } from "./query.js";
+
+// Re-export query layer (BE-40)
+export * from "./query.js";
 
 // =============================================================================
 // Centralized Validation Layer (BE-37)
@@ -196,6 +200,7 @@ export const updateBaseSchema = z
     );
 
 // Standard list query schema with paging, sorting, and search.
+// Uses the unified builder from query.ts (BE-40).
 export function listQuerySchema<
     TAllowedFields extends string,
     TSearchFields extends string,
@@ -204,20 +209,12 @@ export function listQuerySchema<
     defaultField: TAllowedFields,
     searchFields: TSearchFields[] = [],
 ) {
-    const schema = {
-        ...pagingFields,
-        ...sortFields(allowedFields, defaultField),
-    } as const;
-
-    if (searchFields.length > 0) {
-        return z
-            .object({
-                ...schema,
-                search: z.string().trim().max(100).optional(),
-            })
-            .strict();
-    }
-    return z.object(schema).strict();
+    return buildListQuerySchema({
+        allowedSortFields: allowedFields,
+        defaultSortField: defaultField,
+        searchFields,
+        requireAllSearchTokens: true,
+    });
 }
 
 // -----------------------------------------------------------------------------
