@@ -12,14 +12,20 @@ import {
     STOCK_WORKFLOW_TITLES,
 } from "../constants/inventory_workflow_constants";
 import useInventoryLocations from "../hooks/use_inventory_locations";
+import useInventoryLookups from "../hooks/use_inventory_lookups";
 import {
     assign_inventory_stock,
     get_inventory_item,
     set_inventory_stock,
+    receive_inventory_stock,
 } from "../services/inventory_services";
 import type { InventoryItem } from "../types/inventory_types";
 import { format_signed_quantity } from "../utils/stock_history";
-import { inventory_location_label } from "../utils/inventory_workflows";
+import {
+    inventory_location_label,
+    inventory_request_date,
+    inventory_today,
+} from "../utils/inventory_workflows";
 import InventoryQuantityField from "./inventory_quantity_field";
 import {
     WorkflowActions,
@@ -34,6 +40,9 @@ type Draft = {
     quantity: number;
     aircraft: string;
     remarks: string;
+    movement_date: string;
+    contact: string;
+    reference: string;
 };
 
 export default function InventoryStockWorkflowDialog({
@@ -58,6 +67,7 @@ export default function InventoryStockWorkflowDialog({
     const aircraft = aircraft_state.aircraft;
     const issue = mode === "issue";
     const correction = mode === "correction";
+    const suppliers = useInventoryLookups(mode === "receive")?.suppliers ?? [];
     const decommissioned = item.decommissioned_at != null;
     const unit = item.unit_of_measure;
     const location_state = useInventoryLocations();
@@ -80,9 +90,23 @@ export default function InventoryStockWorkflowDialog({
             quantity: Number(text("quantity")),
             aircraft: text("aircraft"),
             remarks: text("remarks"),
+            movement_date: text("movement_date"),
+            contact: text("contact"),
+            reference: text("reference"),
         };
-        if (!selected || ((issue || correction) && !values.remarks)) {
+        if (
+            !selected ||
+            ((issue || correction) && !values.remarks) ||
+            (mode === "receive" && !values.movement_date)
+        ) {
             set_save_error("Complete all required fields before continuing.");
+        } else if (
+            values.reference.length > 120 ||
+            (issue && values.contact.length > 150)
+        ) {
+            set_save_error(
+                "Use at most 120 characters for the reference and 150 for the recipient.",
+            );
         } else if (
             !Number.isSafeInteger(values.quantity) ||
             values.quantity < (correction ? 0 : 1) ||
@@ -133,6 +157,23 @@ export default function InventoryStockWorkflowDialog({
                     selected.location_UUID,
                     draft.quantity,
                     remarks,
+                    {
+                        issued_at: draft.movement_date || undefined,
+                        recipient: draft.contact || undefined,
+                        reference: draft.reference || undefined,
+                    },
+                );
+            } else if (!correction) {
+                await receive_inventory_stock(
+                    item.part_UUID,
+                    selected.location_UUID,
+                    {
+                        quantity: draft.quantity,
+                        received_at: draft.movement_date,
+                        supplier_UUID: draft.contact || undefined,
+                        reference: draft.reference || undefined,
+                        remarks: remarks || undefined,
+                    },
                 );
             } else {
                 const fresh = await get_inventory_item(item.part_UUID);
@@ -145,9 +186,7 @@ export default function InventoryStockWorkflowDialog({
                     throw new Error(
                         "Stock has changed since this form opened. Close and reopen it to review the latest quantity.",
                     );
-                const quantity = correction
-                    ? draft.quantity
-                    : current + draft.quantity;
+                const quantity = draft.quantity;
                 if (quantity > MAX_LOCATION_QUANTITY)
                     throw new Error(
                         "The resulting location quantity exceeds the allowed maximum.",
@@ -157,6 +196,7 @@ export default function InventoryStockWorkflowDialog({
                     selected.location_UUID,
                     quantity,
                     remarks,
+                    draft.reference || undefined,
                 );
             }
             toast.success(
@@ -246,14 +286,25 @@ export default function InventoryStockWorkflowDialog({
                                                   label: issue
                                                       ? "Recipient"
                                                       : "Supplier",
-                                                  value: "Unavailable",
+                                                  value:
+                                                      (issue
+                                                          ? draft.contact
+                                                          : suppliers.find(
+                                                                (row) =>
+                                                                    row.organization_UUID ===
+                                                                    draft.contact,
+                                                            )
+                                                                ?.organization_name) ||
+                                                      "\u2014",
                                               },
                                               {
                                                   id: "date",
                                                   label: issue
                                                       ? "Issue date"
                                                       : "Date received",
-                                                  value: "Unavailable",
+                                                  value: inventory_request_date(
+                                                      draft.movement_date,
+                                                  ),
                                               },
                                           ]
                                         : []),
@@ -285,7 +336,7 @@ export default function InventoryStockWorkflowDialog({
                                             : issue
                                               ? "Work order / reference"
                                               : "Delivery reference",
-                                        value: "Unavailable",
+                                        value: draft.reference || "\u2014",
                                     },
                                     {
                                         id: "remarks",
@@ -478,7 +529,12 @@ export default function InventoryStockWorkflowDialog({
                                     label={
                                         issue ? "Issue date" : "Date received"
                                     }
-                                    unavailable
+                                    type="date"
+                                    default_value={
+                                        draft?.movement_date ??
+                                        inventory_today()
+                                    }
+                                    required={!issue}
                                 />
                             )}
                             {issue && (
@@ -486,15 +542,25 @@ export default function InventoryStockWorkflowDialog({
                                     name="contact"
                                     label="Recipient"
                                     placeholder="Enter recipient name"
-                                    unavailable
+                                    default_value={draft?.contact}
                                 />
                             )}
                             {!issue && !correction && (
-                                <WorkflowInput
-                                    name="contact"
+                                <WorkflowSelect
                                     label="Supplier"
-                                    unavailable
-                                />
+                                    name="contact"
+                                    default_value={draft?.contact ?? ""}
+                                >
+                                    <option value="">Select a supplier</option>
+                                    {suppliers.map((supplier) => (
+                                        <option
+                                            key={supplier.organization_UUID}
+                                            value={supplier.organization_UUID}
+                                        >
+                                            {supplier.organization_name}
+                                        </option>
+                                    ))}
+                                </WorkflowSelect>
                             )}
                             {correction && (
                                 <WorkflowInput
@@ -521,7 +587,7 @@ export default function InventoryStockWorkflowDialog({
                                           ? "Enter work order or reference"
                                           : "Enter delivery reference"
                                 }
-                                unavailable
+                                default_value={draft?.reference}
                             />
                             {!correction && (
                                 <div className="sm:col-span-2">
