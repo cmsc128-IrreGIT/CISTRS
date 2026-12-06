@@ -1,0 +1,727 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { add_inventory_request_preview } from "../../src/features/inventory/hooks/use_inventory_request_previews";
+import DashboardPage from "../../src/features/dashboard/pages/dashboard_page";
+import Sidebar from "../../src/shared/components/navigation/sidebar";
+import useInventory from "../../src/features/inventory/hooks/use_inventory";
+import {
+    get_inventory,
+    get_inventory_history,
+} from "../../src/features/inventory/services/inventory_services";
+import { aircraft_compliance_service } from "../../src/features/aircraft/services/aircraft_compliance_service";
+vi.mock(
+    "../../src/features/aircraft/services/aircraft_compliance_service",
+    () => ({
+        aircraft_compliance_service: { recent: vi.fn().mockResolvedValue([]) },
+    }),
+);
+import { aircraft_document_service } from "../../src/features/aircraft/services/aircraft_document_service";
+vi.mock(
+    "../../src/features/aircraft/services/aircraft_document_service",
+    () => ({
+        aircraft_document_service: { recent: vi.fn().mockResolvedValue([]) },
+    }),
+);
+const state = vi.hoisted(() => ({
+    position: "Test position",
+    features: [
+        "Dashboard",
+        "Inventory",
+        "Aircraft",
+        "Maintenance",
+        "Personnel",
+        "Availability",
+        "Logbook",
+        "User Accounts",
+    ],
+    oil_decommissioned: false,
+}));
+vi.mock("../../src/features/auth/hooks/auth_context", () => ({
+    useAuth: () => ({
+        user: {
+            username: "test",
+            emp_UUID: "e",
+            position: { position_name: state.position },
+            features: state.features,
+        },
+        logout: vi.fn(),
+    }),
+}));
+vi.mock("../../src/features/inventory/services/inventory_services", () => ({
+    get_inventory: vi.fn().mockImplementation(() =>
+        Promise.resolve([
+            {
+                part_UUID: "brake",
+                part_name: "Brake assembly",
+                total_quantity: 1,
+                is_low_stock: true,
+                unit_of_measure: "unit",
+                decommissioned_at: null,
+                decommission_reason: null,
+            },
+            {
+                part_UUID: "oil",
+                part_name: "Oil filter",
+                total_quantity: 0,
+                is_low_stock: true,
+                unit_of_measure: "units",
+                decommissioned_at: state.oil_decommissioned
+                    ? "2026-12-01T10:00:00.000Z"
+                    : null,
+                decommission_reason: state.oil_decommissioned
+                    ? "No longer approved for use"
+                    : null,
+            },
+        ]),
+    ),
+    get_inventory_history: vi.fn().mockResolvedValue([]),
+}));
+afterEach(() => {
+    localStorage.clear();
+    state.position = "Test position";
+    state.oil_decommissioned = false;
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+});
+function show() {
+    return render(
+        <MemoryRouter initialEntries={["/dashboard"]}>
+            <Sidebar />
+            <DashboardPage />
+        </MemoryRouter>,
+    );
+}
+it.each([
+    ["Inventory", ["Dashboard", "Inventory"], true, false, false],
+    ["Mechanic", ["Dashboard", "Aircraft", "Maintenance"], false, true, true],
+    [
+        "Pilot",
+        ["Dashboard", "Aircraft", "Logbook", "Personnel"],
+        false,
+        true,
+        false,
+    ],
+    [
+        "Records",
+        ["Dashboard", "Personnel", "Availability", "Logbook"],
+        false,
+        false,
+        false,
+    ],
+    [
+        "Combined",
+        ["Dashboard", "Inventory", "Aircraft", "Maintenance"],
+        true,
+        true,
+        true,
+    ],
+    [
+        "Administrator",
+        ["Dashboard", "Inventory", "Aircraft", "Maintenance", "User Accounts"],
+        true,
+        true,
+        true,
+    ],
+])(
+    "renders %s features without requesting forbidden inventory",
+    async (_name, features, stock, aircraft, maintenance) => {
+        state.features = features as string[];
+        show();
+        if (stock) await screen.findByRole("link", { name: "Brake assembly" });
+        expect(!!screen.queryByRole("heading", { name: "Stock alerts" })).toBe(
+            stock,
+        );
+        expect(
+            !!screen.queryByRole("heading", { name: /^Aircraft status/ }),
+        ).toBe(aircraft);
+        expect(
+            !!screen.queryByRole("heading", { name: /^Pending Maintenance/ }),
+        ).toBe(maintenance);
+        if (!stock) expect(get_inventory).not.toHaveBeenCalled();
+        const nav = screen.getByRole("navigation", { name: "Main navigation" });
+        expect(!!within(nav).queryByRole("link", { name: "Inventory" })).toBe(
+            stock,
+        );
+    },
+);
+it.each([
+    [["Personnel", "Availability"], "/personnel"],
+    [["Availability"], "/personnel"],
+] as const)(
+    "keeps one Personnel sidebar entry with %j access",
+    (features, href) => {
+        state.features = [...features];
+        show();
+        const nav = within(
+            screen.getByRole("navigation", { name: "Main navigation" }),
+        );
+        expect(
+            nav.queryByRole("link", { name: "Availability" }),
+        ).not.toBeInTheDocument();
+        expect(nav.getByRole("link", { name: "Personnel" })).toHaveAttribute(
+            "href",
+            href,
+        );
+    },
+);
+
+it("keeps the collapsed preference after remount", async () => {
+    state.features = ["Dashboard"];
+    const person = userEvent.setup();
+    const view = show();
+    await person.click(
+        screen.getByRole("button", { name: "Collapse sidebar" }),
+    );
+    view.unmount();
+    show();
+    expect(
+        screen.getByRole("button", { name: "Expand sidebar" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+        "aria-current",
+        "page",
+    );
+});
+it("shows who processed the inventory movement in recent activity", async () => {
+    state.features = ["Dashboard", "Inventory"];
+    vi.mocked(get_inventory_history).mockResolvedValueOnce([
+        {
+            transaction_UUID: "movement-1",
+            transaction_type: "RECEIVE",
+            quantity_change: 2,
+            updated_by: "employee-1",
+            created_at: "2026-10-26T08:00:00Z",
+            remarks: null,
+            status: {
+                status_UUID: "status-1",
+                current_quantity: 2,
+                part: {
+                    part_UUID: "brake",
+                    part_number: "PN-1",
+                    part_name: "Brake assembly",
+                },
+                location: {
+                    location_UUID: "location-1",
+                    location_name: "Main store",
+                    storage_area: null,
+                },
+            },
+            updater: {
+                emp_number: "EMP-01",
+                f_name: "Joshua",
+                m_name: "Pascual",
+                l_name: "Garcia",
+            },
+        },
+    ]);
+    show();
+
+    const activity = within(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    );
+    expect(
+        activity.getByRole("columnheader", { name: "Processed by" }),
+    ).toBeInTheDocument();
+    const row = within(
+        activity.getByRole("row", { name: /Received 2 Brake assembly/ }),
+    );
+    expect(
+        row.getByRole("cell", { name: "Joshua Pascual Garcia" }),
+    ).toBeInTheDocument();
+});
+
+it.each([
+    ["Mechanic", ["Dashboard", "Aircraft", "Maintenance"], "Demo Technician"],
+    ["Pilot", ["Dashboard", "Aircraft", "Logbook"], "Demo Pilot"],
+])(
+    "shows the recorded person in %s recent activity",
+    async (position, features, name) => {
+        state.position = position;
+        state.features = features;
+
+        const aircraft = {
+            aircraft_UUID: "aircraft-1",
+            registration: "RP-C200B",
+            status: "Airworthy",
+            current_hours: 100,
+        };
+
+        const employee = {
+            emp_UUID: "employee-1",
+            emp_number: "EMP-01",
+            f_name: "Demo",
+            l_name: position === "Mechanic" ? "Technician" : "Pilot",
+        };
+
+        let logbook_rows = [
+            {
+                sector_UUID: "sector-1",
+                aircraft,
+                flight_date: "2026-11-30",
+                route: "CEB-BCD",
+                flight_status: { status_name: "Completed" },
+                entered_by: employee,
+            },
+        ];
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (input: RequestInfo | URL) => {
+                const url = String(input);
+
+                if (url.endsWith("/lookups")) {
+                    return new Response(
+                        JSON.stringify({
+                            aircraft_statuses: [],
+                            aircraft_types: [],
+                        }),
+                    );
+                }
+
+                if (url.includes("/maintenance/cpcp-tasks")) {
+                    return new Response(
+                        JSON.stringify([
+                            {
+                                cpcp_UUID: "task-1",
+                                aircraft,
+                                assignee: employee,
+                                task_reference: "Inspection",
+                                last_accomplished_date: "2026-11-30",
+                                due_date: null,
+                                due_hours: null,
+                                due_status: "Current",
+                                overdue: false,
+                            },
+                        ]),
+                    );
+                }
+
+                if (url.includes("/logbook/sectors")) {
+                    return new Response(JSON.stringify(logbook_rows));
+                }
+
+                return new Response(JSON.stringify([]));
+            }),
+        );
+
+        const { logbook_service } =
+            await import("../../src/features/logbook/services/logbook_service");
+
+        if (position === "Pilot") {
+            await logbook_service.load();
+            await logbook_service.reload();
+        }
+
+        const view = show();
+
+        try {
+            const activity = within(
+                await screen.findByRole("table", { name: "Recent activity" }),
+            );
+            expect(
+                await activity.findByRole("cell", { name }),
+            ).toBeInTheDocument();
+        } finally {
+            view.unmount();
+
+            if (position === "Pilot") {
+                logbook_rows = [];
+                await logbook_service.reload();
+            }
+        }
+    },
+);
+
+it("does not fetch inventory when the hook is disabled", () => {
+    function Disabled() {
+        useInventory(false);
+        return null;
+    }
+    render(<Disabled />);
+    expect(get_inventory).not.toHaveBeenCalled();
+});
+
+it.each([
+    [
+        "Accountable Manager",
+        "Pending maintenance",
+        ["Stock alerts", "Aircraft status", "Pending Maintenance"],
+    ],
+    [
+        "Inventory Staff",
+        "Open stock requests",
+        ["Stock alerts", "Stock requests"],
+    ],
+    [
+        "Mechanic",
+        "Accomplishment records",
+        ["Recent maintenance", "Aircraft status", "Pending Maintenance"],
+    ],
+    [
+        "Pilot",
+        "Flight checklists",
+        [
+            "My availability & reminders",
+            "Aircraft status",
+            "Pending Maintenance",
+        ],
+    ],
+    [
+        "Inventory & Mechanic",
+        "Due soon",
+        ["Stock alerts", "Aircraft status", "Pending Maintenance"],
+    ],
+    [
+        "Pilot & Mechanic",
+        "My availability",
+        [
+            "My availability & reminders",
+            "Aircraft status",
+            "Pending Maintenance",
+        ],
+    ],
+])(
+    "uses the configured dashboard layout for %s",
+    async (position, metric, panels) => {
+        state.position = position;
+        state.features = [
+            "Inventory",
+            "Aircraft",
+            "Maintenance",
+            "Logbook",
+            "Availability",
+        ];
+        if (position === "Pilot" || position === "Pilot & Mechanic") {
+            state.features = state.features.filter(
+                (feature) => feature !== "Inventory",
+            );
+        }
+        show();
+        expect(
+            await screen.findByText(metric, { exact: true }),
+        ).toBeInTheDocument();
+        expect(
+            screen
+                .getAllByRole("heading", { level: 2 })
+                .map((heading) => heading.textContent),
+        ).toEqual(["Overview", ...panels, "Recent activity"]);
+    },
+);
+
+it("keeps pilot navigation usable and retries failed records", async () => {
+    state.position = "Pilot";
+    state.features = ["Aircraft", "Logbook", "Personnel", "Availability"];
+
+    const personnel =
+        await import("../../src/features/personnel/services/personnel_service");
+
+    const directory = vi
+        .spyOn(personnel, "list_personnel")
+        .mockResolvedValue([]);
+
+    let reminder_requests = 0;
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+
+        if (url.endsWith("/lookups")) {
+            return new Response(
+                JSON.stringify({
+                    aircraft_statuses: [],
+                    aircraft_types: [],
+                }),
+            );
+        }
+
+        if (url.endsWith("/personnel/employees")) {
+            reminder_requests += 1;
+
+            if (reminder_requests === 1) {
+                throw new Error("Network failure");
+            }
+        }
+
+        return new Response(JSON.stringify([]));
+    });
+
+    vi.stubGlobal("fetch", fetcher);
+
+    try {
+        show();
+
+        expect(
+            await screen.findByRole("heading", {
+                name: "We couldn’t load your records",
+            }),
+        ).toBeInTheDocument();
+
+        const nav = screen.getByRole("navigation", {
+            name: "Main navigation",
+        });
+
+        expect(
+            within(nav).getByRole("link", { name: "Aircraft" }),
+        ).toHaveAttribute("href", "/aircraft");
+
+        await userEvent
+            .setup()
+            .click(screen.getByRole("button", { name: "Retry" }));
+
+        expect(
+            await screen.findByRole("heading", {
+                name: "My availability & reminders",
+            }),
+        ).toBeInTheDocument();
+
+        expect(reminder_requests).toBe(2);
+        expect(get_inventory).not.toHaveBeenCalled();
+    } finally {
+        directory.mockRestore();
+    }
+});
+
+it("excludes decommissioned parts from the Inventory count and stock alerts", async () => {
+    state.features = ["Dashboard", "Inventory"];
+    state.position = "Inventory Staff";
+    state.oil_decommissioned = true;
+    show();
+    await screen.findByRole("link", { name: "Brake assembly" });
+    expect(
+        screen.getByRole("link", { name: /^Inventory items\s*1$/ }),
+    ).toBeInTheDocument();
+    expect(
+        screen.getByRole("link", { name: /^Stock alerts\s*1$/ }),
+    ).toBeInTheDocument();
+    expect(
+        screen.queryByRole("link", { name: "Oil filter" }),
+    ).not.toBeInTheDocument();
+});
+
+it("shows today beside Overview and summarizes the mechanic’s workspace", async () => {
+    state.position = "Chief Aircraft Mechanic";
+    state.features = ["Dashboard", "Inventory", "Maintenance"];
+    show();
+    expect(screen.getByText("Inventory · Maintenance")).toBeInTheDocument();
+    const overview = await screen.findByRole("heading", { name: "Overview" });
+    const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" }).format(
+        new Date(),
+    );
+    expect(overview.parentElement).toContainElement(screen.getByText(date));
+});
+
+it.each([
+    [["Dashboard", "Personnel"], true],
+    [["Dashboard", "Availability"], true],
+    [["Dashboard"], false],
+] as const)(
+    "shows the admin availability shortcut only with an allowed feature",
+    (features, allowed) => {
+        state.position = "President / CEO";
+        state.features = [...features];
+        show();
+        const shortcut = screen.queryByRole("link", {
+            name: "Personnel availability",
+        });
+        if (allowed)
+            expect(shortcut).toHaveAttribute("href", "/personnel/availability");
+        else expect(shortcut).not.toBeInTheDocument();
+    },
+);
+
+it("links the dashboard to Restock Requests and counts only open restock previews", async () => {
+    state.position = "Inventory Officer";
+    state.features = ["Dashboard", "Inventory"];
+    show();
+    expect(
+        screen.getByRole("link", { name: /^Open stock requests\s*0$/ }),
+    ).toHaveAttribute("href", "/inventory/requests");
+    expect(screen.getByRole("link", { name: "View requests" })).toHaveAttribute(
+        "href",
+        "/inventory/requests",
+    );
+    const part = {
+        part_UUID: "test-part",
+        part_number: "P-1",
+        part_name: "Test item",
+        unit_of_measure: "unit",
+    };
+    act(() => {
+        add_inventory_request_preview(
+            { kind: "CORRECTION", part, quantity: 1, reason: "Count" },
+            "Preview reviewer",
+        );
+        add_inventory_request_preview(
+            { kind: "RESTOCK", part, quantity: 3, reason: "Low stock" },
+            "Preview requester",
+        );
+    });
+    expect(
+        screen.getByRole("link", { name: /^Open stock requests\s*1$/ }),
+    ).toBeInTheDocument();
+    expect(
+        screen.getByText("1 open restock request in this session."),
+    ).toBeInTheDocument();
+});
+
+it("shows aircraft document activity to the accountable manager without inventory access", async () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Aircraft", "Availability", "Notifications"];
+    const common = {
+        document_UUID: "document-1",
+        aircraft_UUID: "aircraft-1",
+        registration: "RP-C200B",
+        actor_username: "adrian.reyes",
+        actor_name: "Adrian Reyes",
+    };
+    vi.mocked(aircraft_document_service.recent).mockResolvedValueOnce([
+        {
+            ...common,
+            audit_UUID: "audit-1",
+            action: "CREATE",
+            changed_at: "2026-12-04T01:00:00Z",
+        },
+        {
+            ...common,
+            audit_UUID: "audit-3",
+            action: "DELETE",
+            changed_at: "2026-12-04T03:00:00Z",
+        },
+        {
+            ...common,
+            audit_UUID: "audit-2",
+            action: "UPDATE",
+            changed_at: "2026-12-04T02:00:00Z",
+        },
+    ]);
+    show();
+    const table = within(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    );
+    const removed = await table.findByRole("link", {
+        name: "Aircraft document removed",
+    });
+    expect(removed).toHaveAttribute(
+        "href",
+        "/aircraft/aircraft-1?tab=documents",
+    );
+    expect(
+        table.getByRole("link", { name: "Aircraft document updated" }),
+    ).toHaveAttribute("href", "/aircraft/aircraft-1?tab=documents");
+    expect(
+        table.getByRole("link", { name: "Aircraft document uploaded" }),
+    ).toHaveAttribute("href", "/aircraft/aircraft-1?tab=documents");
+    expect(table.getAllByRole("link").map((link) => link.textContent)).toEqual([
+        "Aircraft document removed",
+        "Aircraft document updated",
+        "Aircraft document uploaded",
+    ]);
+    const row = within(
+        table.getByRole("row", { name: /Aircraft document removed/ }),
+    );
+    expect(row.getByText("RP-C200B")).toBeInTheDocument();
+    expect(row.getByText("Adrian Reyes")).toBeInTheDocument();
+    expect(get_inventory).not.toHaveBeenCalled();
+});
+
+it("shows compliance activity to the accountable manager without inventory access", async () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Aircraft", "Availability", "Notifications"];
+    vi.mocked(aircraft_compliance_service.recent).mockResolvedValueOnce([
+        {
+            audit_UUID: "audit-1",
+            aircraft_UUID: "aircraft-1",
+            registration: "RP-C208",
+            requirement: "Airworthiness",
+            action: "UPDATE",
+            actor_username: "adrian.reyes",
+            actor_name: "Adrian Reyes",
+            changed_at: "2026-12-04T01:00:00Z",
+        },
+        {
+            audit_UUID: "audit-2",
+            aircraft_UUID: "aircraft-1",
+            registration: "RP-C208",
+            requirement: "Registration",
+            action: "CREATE",
+            actor_username: "marissa.santos",
+            actor_name: "Marissa Santos",
+            changed_at: "2026-12-03T01:00:00Z",
+        },
+    ]);
+    show();
+    const table = within(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    );
+    const link = await table.findByRole("link", {
+        name: "Airworthiness certificate updated",
+    });
+    expect(link).toHaveAttribute("href", "/aircraft/aircraft-1?tab=compliance");
+    expect(
+        table.getByRole("link", { name: "Registration certificate added" }),
+    ).toBeInTheDocument();
+    const row = within(
+        table.getByRole("row", { name: /Airworthiness certificate updated/ }),
+    );
+    expect(row.getByText("RP-C208")).toBeInTheDocument();
+    expect(row.getByText("Adrian Reyes")).toBeInTheDocument();
+    expect(get_inventory).not.toHaveBeenCalled();
+});
+
+it("does not request compliance activity without Aircraft access", () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Availability"];
+    show();
+    expect(aircraft_compliance_service.recent).not.toHaveBeenCalled();
+});
+
+it("does not request aircraft document activity without Aircraft access", () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Availability"];
+    show();
+    expect(aircraft_document_service.recent).not.toHaveBeenCalled();
+});
+
+it("can retry failed aircraft document activity independently", async () => {
+    state.position = "Accountable Manager";
+    state.features = ["Dashboard", "Aircraft", "Availability"];
+    vi.mocked(aircraft_document_service.recent)
+        .mockRejectedValueOnce(new Error("Network failure"))
+        .mockResolvedValueOnce([
+            {
+                audit_UUID: "audit-retry",
+                document_UUID: "document-1",
+                aircraft_UUID: "aircraft-1",
+                registration: "RP-C200B",
+                action: "CREATE",
+                actor_username: "adrian.reyes",
+                actor_name: "Adrian Reyes",
+                changed_at: "2026-12-04T01:00:00Z",
+            },
+        ]);
+    show();
+    const retry = await screen.findByRole("button", {
+        name: "Retry document activity",
+    });
+    expect(
+        screen.getByRole("heading", { name: "Recent activity" }),
+    ).toBeInTheDocument();
+
+    expect(
+        screen.getByText("No recent activity recorded."),
+    ).toBeInTheDocument();
+
+    await userEvent.setup().click(retry);
+
+    expect(
+        await screen.findByRole("table", { name: "Recent activity" }),
+    ).toBeInTheDocument();
+    expect(
+        await screen.findByRole("link", { name: "Aircraft document uploaded" }),
+    ).toBeInTheDocument();
+    expect(
+        screen.queryByRole("button", { name: "Retry document activity" }),
+    ).not.toBeInTheDocument();
+    expect(aircraft_document_service.recent).toHaveBeenCalledTimes(2);
+});
