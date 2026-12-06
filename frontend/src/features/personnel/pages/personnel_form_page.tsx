@@ -1,3 +1,4 @@
+import { find_personnel_route_record, personnel_profile_path } from "../utils/personnel_routes";
 import {
     changedFormField,
     usePersistedForm,
@@ -190,10 +191,10 @@ export default function PersonnelFormPage() {
 }
 
 function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
-    const { rows, can_manage, save } = usePersonnelDirectory();
+    const { rows, can_manage, save, employee_id } = usePersonnelDirectory();
     const [params] = useSearchParams();
     const navigate = useNavigate();
-    const record = rows.find((row) => row.id === personnel_id);
+    const record = find_personnel_route_record(rows, personnel_id, employee_id);
     const initial = record?.employee;
     const lookups = usePersonnelLookups();
     const [errors, set_errors] = useState<
@@ -214,7 +215,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
         set_draft,
         { clear },
     ] = usePersistedForm(
-        `personnel:${personnel_id ?? "new"}`,
+        `personnel:${record?.id ?? personnel_id ?? "new"}`,
         {
             step: 0,
             fields: {} as Partial<Record<keyof PersonnelInput, string>>,
@@ -240,7 +241,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
         document.getElementById(`personnel-field-${key}`)?.focus();
     }, [errors, step]);
     const destination = record
-        ? `/personnel/${encodeURIComponent(record.id)}${params.size ? `?${params}` : ""}`
+        ? `${personnel_profile_path(record, { employee_id, can_manage })}${params.size ? `?${params}` : ""}`
         : "/personnel";
     if (!can_manage) return <Navigate to="/403" replace />;
     if (personnel_id && !record)

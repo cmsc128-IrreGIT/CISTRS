@@ -1,3 +1,4 @@
+import { find_personnel_route_record, personnel_profile_path } from "../utils/personnel_routes";
 import PersonnelCorrectionRequest from "../components/personnel_correction_request";
 
 import { OwnPersonnelDocuments } from "./personnel_documents_page";
@@ -324,7 +325,7 @@ export default function PersonnelDetailsPage() {
     const directory = usePersonnelDirectory();
     const { personnel_id } = useParams();
     const [params] = useSearchParams();
-    const record = directory.rows.find((row) => row.id === personnel_id);
+    const record = find_personnel_route_record(directory.rows, personnel_id, directory.employee_id);
     const parents = [{ label: "Personnel", to: "/personnel" }];
 
     if (!record) {
@@ -351,7 +352,7 @@ export default function PersonnelDetailsPage() {
         );
     }
 
-    const profile_path = `/personnel/${encodeURIComponent(record.id)}`;
+    const profile_path = personnel_profile_path(record, directory);
     const can_view_own_documents =
         !directory.can_manage &&
         directory.full_access &&

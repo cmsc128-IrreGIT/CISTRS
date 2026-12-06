@@ -1,3 +1,4 @@
+import { personnel_profile_path } from "../utils/personnel_routes";
 import StyledSelect from "../../../shared/components/ui/styled_select";
 import { ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
@@ -168,7 +169,7 @@ export default function PersonnelPage() {
             header: "Action",
             render: (row: PersonnelRecord) => (
                 <Link
-                    to={`/personnel/${encodeURIComponent(row.id)}`}
+                    to={personnel_profile_path(row, directory)}
                     aria-label={`View ${row.name}`}
                     className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-link"
                 >
