@@ -13,7 +13,10 @@ import {
     STOCK_WORKFLOW_DIALOG_CONTENT,
 } from "../constants/inventory_workflow_constants";
 import useInventoryLocations from "../hooks/use_inventory_locations";
-import { create_restock_request, decide_restock_request } from "../services/inventory_services";
+import {
+    create_restock_request,
+    decide_restock_request,
+} from "../services/inventory_services";
 import type {
     InventoryItem,
     InventoryRequestPreview,
@@ -29,6 +32,7 @@ import {
     WorkflowActions,
     WorkflowError,
     WorkflowInput,
+    WorkflowDateField,
     WorkflowNotice,
     WorkflowSelect,
 } from "./inventory_workflow_fields";
@@ -64,7 +68,9 @@ export function RequestStockDialog({
             set_error("Select an item for this request.");
             return;
         }
-        const location = locations.locations.find((row) => row.location_UUID === values.get("location_UUID"));
+        const location = locations.locations.find(
+            (row) => row.location_UUID === values.get("location_UUID"),
+        );
         if (!location) {
             set_error("Select a delivery location.");
             return;
@@ -82,7 +88,11 @@ export function RequestStockDialog({
             });
             on_saved();
         } catch (cause) {
-            set_error(cause instanceof Error ? cause.message : "Could not submit the request.");
+            set_error(
+                cause instanceof Error
+                    ? cause.message
+                    : "Could not submit the request.",
+            );
         } finally {
             saving.current = false;
             set_is_saving(false);
@@ -90,11 +100,21 @@ export function RequestStockDialog({
     }
 
     return (
-        <FormDialog title="Request stock" compact on_close={on_close} is_busy={is_saving}>
+        <FormDialog
+            title="Request stock"
+            compact
+            on_close={on_close}
+            is_busy={is_saving}
+        >
             <form onSubmit={submit}>
-                <fieldset className={STOCK_WORKFLOW_DIALOG_CONTENT} disabled={is_saving}>
+                <fieldset
+                    className={STOCK_WORKFLOW_DIALOG_CONTENT}
+                    disabled={is_saving}
+                >
                     <WorkflowError message={error} />
-                    <WorkflowNotice>Requests are saved and sent for review.</WorkflowNotice>
+                    <WorkflowNotice>
+                        Requests are saved and sent for review.
+                    </WorkflowNotice>
                     <WorkflowError message={locations.error} />
                     <p className="text-xs text-slate-600">
                         <span className="text-red-700">*</span> indicates a
@@ -128,17 +148,24 @@ export function RequestStockDialog({
                             type="number"
                             required
                         />
-                        <WorkflowInput
+                        <WorkflowDateField
                             name="needed_by"
                             label="Required by"
-                            type="date"
                             default_value={inventory_today()}
+                            min_date={inventory_today()}
                             required
                         />
-                        <WorkflowSelect label="Location / Storage area" name="location_UUID" required>
+                        <WorkflowSelect
+                            label="Location / Storage area"
+                            name="location_UUID"
+                            required
+                        >
                             <option value="">Select a delivery location</option>
                             {locations.locations.map((location) => (
-                                <option key={location.location_UUID} value={location.location_UUID}>
+                                <option
+                                    key={location.location_UUID}
+                                    value={location.location_UUID}
+                                >
                                     {inventory_location_label(location)}
                                 </option>
                             ))}
@@ -156,7 +183,9 @@ export function RequestStockDialog({
                 <WorkflowActions
                     label="Submit request"
                     is_saving={is_saving}
-                    disabled={locations.is_loading || !locations.locations.length}
+                    disabled={
+                        locations.is_loading || !locations.locations.length
+                    }
                     on_cancel={on_close}
                 />
             </form>
@@ -201,7 +230,11 @@ export function RequestDetailsDialog({
             await decide_restock_request(request.request_UUID, decision);
             on_reviewed(decision.status);
         } catch (cause) {
-            set_error(cause instanceof Error ? cause.message : "Could not review the request.");
+            set_error(
+                cause instanceof Error
+                    ? cause.message
+                    : "Could not review the request.",
+            );
         } finally {
             saving.current = false;
             set_is_saving(false);
@@ -220,7 +253,12 @@ export function RequestDetailsDialog({
     }
 
     return (
-        <FormDialog title={title} compact on_close={on_close} is_busy={is_saving}>
+        <FormDialog
+            title={title}
+            compact
+            on_close={on_close}
+            is_busy={is_saving}
+        >
             <form onSubmit={return_request}>
                 <div className={STOCK_WORKFLOW_DIALOG_CONTENT}>
                     <WorkflowError message={error} />
@@ -233,7 +271,9 @@ export function RequestDetailsDialog({
                                   : "warning"
                         }
                     >
-                        {request.status === "RETURNED" && !correction ? "Rejected" : REQUEST_STATUS_LABELS[request.status]}
+                        {request.status === "RETURNED" && !correction
+                            ? "Rejected"
+                            : REQUEST_STATUS_LABELS[request.status]}
                     </StatusBadge>
                     <WorkflowNotice>
                         {correction
@@ -286,7 +326,11 @@ export function RequestDetailsDialog({
                                           {
                                               id: "location",
                                               label: "Location / Storage area",
-                                              value: request.location ? inventory_location_label(request.location) : "Not recorded",
+                                              value: request.location
+                                                  ? inventory_location_label(
+                                                        request.location,
+                                                    )
+                                                  : "Not recorded",
                                           },
                                           {
                                               id: "needed",
@@ -366,7 +410,11 @@ export function RequestDetailsDialog({
                             Cancel
                         </Button>
                         {returning ? (
-                            <Button type="submit" className="bg-[#0b2238]!" is_loading={is_saving}>
+                            <Button
+                                type="submit"
+                                className="bg-[#0b2238]!"
+                                is_loading={is_saving}
+                            >
                                 Reject request
                             </Button>
                         ) : (
