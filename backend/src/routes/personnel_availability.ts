@@ -4,6 +4,8 @@ import { requireFeature } from "../middleware/auth.js";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
 import { recordAuditEvent } from "../services/audit.service.js";
 import {
+    createAvailabilityRange,
+    createAvailabilityRangeSchema,
     createAvailability,
     createAvailabilitySchema,
     deleteAvailability,
@@ -101,5 +103,16 @@ personnelAvailabilityRouter.delete(
             summary: `Deleted availability record ${availability_UUID}`,
         });
         res.json(result);
+    },
+);
+
+// POST /api/personnel/availability/range -- personal, create-only, inclusive dates.
+personnelAvailabilityRouter.post(
+    "/range",
+    requireFeature(FEATURE.Availability),
+    async (req, res) => {
+        const input = parseOrThrow(createAvailabilityRangeSchema, req.body);
+        const result = await createAvailabilityRange(input, req.user!);
+        res.status(201).json(result);
     },
 );

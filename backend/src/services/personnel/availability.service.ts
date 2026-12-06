@@ -1,3 +1,4 @@
+import { recordAuditEvent } from "../audit.service.js";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
@@ -31,6 +32,32 @@ export const createAvailabilitySchema = z
     .strict();
 
 export type CreateAvailabilityInput = z.infer<typeof createAvailabilitySchema>;
+
+// One personal record per UTC calendar date; never silently skip a conflict.
+const MAX_AVAILABILITY_RANGE_DAYS = 31;
+export const createAvailabilityRangeSchema = createAvailabilitySchema
+    .extend({
+        end_date: dateField("end_date"),
+    })
+    .refine(
+        ({ date, end_date }) => {
+            const days =
+                (toDbDate(end_date).getTime() - toDbDate(date).getTime()) /
+                    86_400_000 +
+                1;
+            return (
+                Number.isInteger(days) &&
+                days >= 1 &&
+                days <= MAX_AVAILABILITY_RANGE_DAYS &&
+                date >= "0001-01-01"
+            );
+        },
+        { path: ["end_date"], message: "Select a date range of 1 to 31 days" },
+    );
+
+type CreateAvailabilityRangeInput = z.infer<
+    typeof createAvailabilityRangeSchema
+>;
 
 export const updateAvailabilitySchema = z
     .object({
@@ -290,4 +317,81 @@ export async function deleteAvailability(
     await findAvailabilityOr404(availability_UUID);
     await prisma.employeeAvailability.delete({ where: { availability_UUID } });
     return { deleted: true };
+}
+
+// Personal range creation is atomic, including the per-record audit events.
+export async function createAvailabilityRange(
+    input: CreateAvailabilityRangeInput,
+    actor: AuthUser,
+) {
+    assertCanWriteAvailability(actor, input.emp_UUID);
+    if (actor.emp_UUID !== input.emp_UUID)
+        throw new HttpError(
+            403,
+            "You can only record a range for your own availability",
+        );
+    const validated = createAvailabilityRangeSchema.safeParse(input);
+    if (!validated.success)
+        throw new HttpError(400, "Select a valid date range of 1 to 31 days");
+    await assertEmployeeExists(input.emp_UUID);
+    const first = toDbDate(input.date).getTime();
+    const last = toDbDate(input.end_date).getTime();
+    const dates = Array.from(
+        { length: (last - first) / 86_400_000 + 1 },
+        (_, index) => new Date(first + index * 86_400_000),
+    );
+    try {
+        return await prisma.$transaction(
+            async (tx) => {
+                const conflict = await tx.employeeAvailability.findFirst({
+                    where: { emp_UUID: input.emp_UUID, date: { in: dates } },
+                    select: { date: true },
+                });
+                if (conflict)
+                    throw new HttpError(
+                        409,
+                        `Availability already exists for ${conflict.date.toISOString().slice(0, 10)}. No dates were recorded.`,
+                    );
+                const created =
+                    await tx.employeeAvailability.createManyAndReturn({
+                        data: dates.map((date) => ({
+                            emp_UUID: input.emp_UUID,
+                            date,
+                            status: input.status,
+                            notes: input.notes ?? null,
+                        })),
+                        select: { availability_UUID: true },
+                    });
+                for (const record of created) {
+                    await recordAuditEvent(
+                        actor,
+                        {
+                            record_type: "EmployeeAvailability",
+                            record_id: record.availability_UUID,
+                            action: "CREATE",
+                            summary: `Created availability record for employee ${input.emp_UUID}`,
+                        },
+                        tx,
+                    );
+                }
+                return { count: created.length };
+            },
+            { timeout: 15_000 },
+        );
+    } catch (error) {
+        // A concurrent single-date or range create may win after the conflict check.
+        // The unique constraint rolls back the entire transaction in that case.
+        if (
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "P2002"
+        ) {
+            throw new HttpError(
+                409,
+                "One or more selected dates are already recorded. No dates were recorded.",
+            );
+        }
+        throw error;
+    }
 }

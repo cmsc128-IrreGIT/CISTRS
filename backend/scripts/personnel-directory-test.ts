@@ -333,6 +333,7 @@ async function main() {
             "personnel_category",
             "department",
             "base",
+            "photo",
         ]);
         assert.ok(
             Object.keys(basic).every((key) => allowedBasic.has(key)),
@@ -353,7 +354,6 @@ async function main() {
             "sex",
             "blood_type",
             "contacts",
-            "photo",
             "medical_records",
             "documents",
             "remarks",
@@ -498,9 +498,98 @@ async function main() {
                 admin,
             );
         }
+        // Profile images are shared only in scoped read-only details. The test database is isolated.
+        // Refuse to replace a seeded image: its physical file could belong to a development fixture.
+        const photoPath = `/personnel/employees/${pilotMe.emp_UUID}/photo`;
+        const beforePhoto = await call<{ photo?: string | null }>(
+            "GET",
+            `${view}/${pilotMe.emp_UUID}`,
+            200,
+            pilot,
+        );
+        assert.equal(
+            beforePhoto.photo ?? null,
+            null,
+            "Expected a photo-free isolated test employee",
+        );
+        const noPhoto = await call<{ photo?: string | null }>(
+            "GET",
+            `${view}/${pilotMe.emp_UUID}`,
+            200,
+            manager,
+        );
+        assert.equal(noPhoto.photo ?? null, null);
+        const photoForm = new FormData();
+        const png = new Uint8Array(
+            Buffer.from(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5xkAAAAASUVORK5CYII=",
+                "base64",
+            ),
+        );
+        photoForm.set(
+            "photo",
+            new Blob([png], { type: "image/png" }),
+            "test-profile.png",
+        );
+        const photoUpload = await fetch(`${api}${photoPath}`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${admin}` },
+            body: photoForm,
+        });
+        assert.equal(photoUpload.status, 200, "Admin photo upload failed");
+        try {
+            for (const token of [pilot, manager, quality]) {
+                const record = await call<{ photo?: string | null }>(
+                    "GET",
+                    `${view}/${pilotMe.emp_UUID}`,
+                    200,
+                    token,
+                );
+                assert.ok(
+                    record.photo?.startsWith("/api/profile/photos/file/"),
+                    "Expected signed uploaded photo URL",
+                );
+                const image = await fetch(`${api.slice(0, -4)}${record.photo}`);
+                assert.equal(
+                    image.status,
+                    200,
+                    "Expected the signed image to load",
+                );
+                assert.ok(
+                    (image.headers.get("content-type") ?? "").includes(
+                        "image/png",
+                    ),
+                );
+            }
+            const shared = await call<Record<string, unknown>[]>(
+                "GET",
+                "/personnel/directory",
+                200,
+                manager,
+            );
+            assert.ok(
+                shared.every((row) => !("photo" in row)),
+                "Directory list must not expose photos",
+            );
+            await call("DELETE", photoPath, 403, manager);
+        } finally {
+            await call("DELETE", photoPath, 200, admin);
+        }
+        const afterPhoto = await call<{ photo?: string | null }>(
+            "GET",
+            `${view}/${pilotMe.emp_UUID}`,
+            200,
+            manager,
+        );
+        assert.equal(
+            afterPhoto.photo ?? null,
+            null,
+            "Removed photo should no longer be returned",
+        );
         console.log(
             "PASS owned and professional record views, document scope and file access",
         );
+        console.log("PASS optional profile photos in read-only detail views");
         console.log("\nAll PER-03 integration checks passed.");
     } finally {
         try {

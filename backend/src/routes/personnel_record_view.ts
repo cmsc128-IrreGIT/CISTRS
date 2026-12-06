@@ -4,6 +4,7 @@ import { HttpError } from "../lib/httpError.js";
 import { prisma } from "../lib/prisma.js";
 import { parseUuid } from "../lib/validate.js";
 import { getEmployee } from "../services/personnel.service.js";
+import { getImageUrl, imageFilenameFromUrl } from "../lib/imageUpload.js";
 import {
     getDocument,
     getDocumentFile,
@@ -36,6 +37,19 @@ function requirePrivate(actor: AuthUser, id: string) {
         );
 }
 
+// A profile photo is an explicitly shared work-identity field, not a private credential.
+// Return only a signed URL to an uploaded profile image; never a full employee object.
+async function sharedProfilePhoto(emp_UUID: string) {
+    const employee = await prisma.employee.findUnique({
+        where: { emp_UUID },
+        select: { photo: true },
+    });
+    const filename = imageFilenameFromUrl("profile", employee?.photo);
+    return filename && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(filename)
+        ? getImageUrl("profile", filename)
+        : null;
+}
+
 // GET /api/personnel/record-view/:emp_UUID
 // Never serialize a full employee object for a professional-only reader.
 personnelRecordViewRouter.get("/:emp_UUID", async (req, res) => {
@@ -46,7 +60,7 @@ personnelRecordViewRouter.get("/:emp_UUID", async (req, res) => {
     if (!privateAccess && !actor.features.includes(FEATURE.Personnel)) {
         const [employee] = await listStaffDirectory({}, id);
         if (!employee) throw new HttpError(404, "Employee not found");
-        res.json(employee);
+        res.json({ ...employee, photo: await sharedProfilePhoto(id) });
         return;
     }
     const training = await prisma.trainingRecord.findMany({
@@ -98,7 +112,12 @@ personnelRecordViewRouter.get("/:emp_UUID", async (req, res) => {
             license_type: { select: { license_type_name: true } },
         },
     });
-    res.json({ ...employee, licenses, training_records: training });
+    res.json({
+        ...employee,
+        photo: await sharedProfilePhoto(id),
+        licenses,
+        training_records: training,
+    });
 });
 
 // GET /api/personnel/record-view/:emp_UUID/documents
