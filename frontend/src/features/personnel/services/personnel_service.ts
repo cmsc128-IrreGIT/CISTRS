@@ -115,6 +115,18 @@ export async function list_personnel(signal?: AbortSignal) {
 
 // Availability API wrappers
 export const availability_service = {
+    save_range: (values: {
+        emp_UUID: string;
+        date: string;
+        end_date: string;
+        status: "Available" | "Unavailable";
+        notes?: string | null;
+    }) =>
+        api<{ count: number }>("/personnel/availability/range", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(values),
+        }),
     list: (params?: {
         emp_UUID?: string;
         from?: string;
