@@ -16,6 +16,9 @@ export type InventoryItem = {
     photo_url: string | null;
     category?: string | null;
     expiry_date?: string | null;
+    serial_number?: string | null;
+    supplier_UUIDs?: string[];
+    manufacturer_UUIDs?: string[];
     unit_of_measure: string;
     min_stock_level: number;
     description: string | null;
@@ -34,6 +37,11 @@ export type InventoryFormValues = {
     unit_of_measure: string;
     min_stock_level: number;
     description?: string | null;
+    category?: string | null;
+    expiry_date?: string | null;
+    serial_number?: string | null;
+    supplier_UUIDs?: string[];
+    manufacturer_UUIDs?: string[];
 };
 
 export type InitialStock = {
@@ -45,13 +53,7 @@ export type CreateInventoryInput = InventoryFormValues & {
     initial_stock?: InitialStock;
 };
 
-export type UpdateInventoryInput = Partial<{
-    part_number: string;
-    part_name: string;
-    unit_of_measure: string;
-    min_stock_level: number;
-    description: string | null;
-}>;
+export type UpdateInventoryInput = Partial<InventoryFormValues>;
 
 export type InventoryTransaction = {
     transaction_UUID: string;
@@ -129,6 +131,14 @@ export type InventoryAircraftLink = {
 
 export type InventoryRequestDecision =
     { status: "APPROVED" } | { status: "RETURNED"; review_note: string };
+
+export type CreateRestockRequest = {
+    part_UUID: string;
+    location_UUID: string;
+    quantity: number;
+    needed_by: string;
+    reason: string;
+};
 
 export type InventoryRequestPreview = {
     request_UUID: string;
