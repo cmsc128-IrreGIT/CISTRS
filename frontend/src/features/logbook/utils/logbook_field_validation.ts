@@ -12,6 +12,7 @@ const flight_events = [
     "touchdown",
     "on_block",
 ] as const;
+
 export type FlightEvent = (typeof flight_events)[number];
 export type FieldName =
     | keyof LogbookFormValues
@@ -20,19 +21,6 @@ export type FieldName =
 export type FieldErrors = Partial<Record<FieldName, string>>;
 
 type ReadField = (name: FieldName) => string;
-
-const flight_date_format = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-});
-
-function format_flight_date(date: string) {
-    const value = new Date(`${date}T00:00:00`);
-    return Number.isNaN(value.getTime())
-        ? date
-        : flight_date_format.format(value);
-}
 
 export const crew_fields = [
     "pic_emp_UUID",
@@ -65,20 +53,27 @@ export function validate_event_dates(
     read: ReadField,
     today: string,
     next_errors: FieldErrors,
+    tomorrow: string,
 ) {
     const flight_date = read("flight_date");
     const timestamps: Partial<Record<FlightEvent, string | null>> = {};
     for (const name of flight_events) {
         const date = read(`${name}_date`);
         const time = read(`${name}_time`);
-        if (date > today) {
-            next_errors[`${name}_date`] = "Choose today or an earlier date.";
+        const scheduled_tomorrow = date > today && date === tomorrow;
+        if (date > tomorrow) {
+            next_errors[`${name}_date`] = "Choose an earlier date.";
         } else if (!date && time) {
             next_errors[`${name}_date`] =
                 "Choose a date for this flight event.";
-        } else if (date && flight_date && date !== flight_date) {
+        } else if (
+            date &&
+            flight_date &&
+            date !== flight_date &&
+            !scheduled_tomorrow
+        ) {
             next_errors[`${name}_date`] =
-                `Flight event date must match the flight date (${format_flight_date(flight_date)}).`;
+                "Flight event date must match the flight date.";
         }
         if (date && !time) {
             next_errors[`${name}_time`] ??=
@@ -88,10 +83,7 @@ export function validate_event_dates(
             date && time ? new Date(`${date}T${time}:00.000Z`) : null;
         if (timestamp && !Number.isFinite(timestamp.getTime())) {
             next_errors[`${name}_date`] ??= "Enter a valid date and time.";
-        } else if (
-            !next_errors[`${name}_date`] &&
-            !next_errors[`${name}_time`]
-        ) {
+        } else {
             timestamps[name] = timestamp?.toISOString() ?? null;
         }
     }
@@ -102,10 +94,10 @@ export function validate_event_dates(
 }
 
 export function validate_event_order(
-    timestamps: Partial<Record<FlightEvent, string | null>>,
+    loogbook_data: Pick<LogbookSectorInput, FlightEvent>,
     next_errors: FieldErrors,
 ) {
-    const { std, sta } = timestamps;
+    const { std, sta } = loogbook_data;
     if (std && sta && sta < std) {
         next_errors.sta_time =
             "Scheduled arrival cannot be before scheduled departure.";
@@ -125,7 +117,7 @@ export function validate_event_order(
         "touchdown",
         "on_block",
     ] as const) {
-        const time = timestamps[name];
+        const time = loogbook_data[name];
         if (!time) continue;
         if (previous_time && previous_event && time < previous_time) {
             next_errors[`${name}_time`] =
@@ -155,7 +147,7 @@ export function validate_fuel_fields(
         !fuel_unit
     ) {
         next_errors.fuel_unit =
-            "Select a fuel unit when fuel quantities are recorded.";
+            "Enter a fuel unit when fuel quantities are recorded.";
     }
     if (
         fuel_departure != null &&
