@@ -1,3 +1,4 @@
+import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import { usePersistedForm } from "../../../shared/hooks/use_persist_forms";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -94,6 +95,7 @@ export default function MaintenanceRecordDialog({
     on_saved: () => void;
 }) {
     const editing = !view;
+    const ad_categories = useReferenceOptions("ad_categories", editing && kind === "ad");
     const [employees, set_employees] = useState<MaintenanceEmployee[]>([]);
     const [loading, set_loading] = useState(true);
     const [error, set_error] = useState("");
@@ -215,9 +217,11 @@ export default function MaintenanceRecordDialog({
                             className={`${INVENTORY_FORM_INPUT} ${field.name === "remarks" ? "resize-y" : "resize-none"}`}
                         />
                     ) : (
+                        <>
                         <input
                             {...props}
                             name={field.name}
+                            list={field.name === "ad_category" ? "ad_category_options" : undefined}
                             onChange={remember}
                             required={field.required}
                             maxLength={field.max}
@@ -229,6 +233,12 @@ export default function MaintenanceRecordDialog({
                             }
                             className={INVENTORY_FORM_INPUT}
                         />
+                        {field.name === "ad_category" && (
+                            <datalist id="ad_category_options">
+                                {ad_categories.map((name) => <option key={name} value={name} />)}
+                            </datalist>
+                        )}
+                        </>
                     )
                 }
             </FormField>

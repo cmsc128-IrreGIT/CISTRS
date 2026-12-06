@@ -1,3 +1,4 @@
+import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import FormField from "../../../shared/components/forms/form_field";
@@ -22,7 +23,7 @@ export default function InventoryUnitField({
     const root = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const custom_input = useRef<HTMLInputElement>(null);
-    const options = [...new Set([...units, initial_unit].filter(Boolean))];
+    const options = uniqueReferenceNames([initial_unit, ...units]);
 
     useEffect(() => {
         if (custom) custom_input.current?.focus();

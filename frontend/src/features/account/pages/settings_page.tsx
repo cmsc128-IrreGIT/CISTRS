@@ -1,10 +1,12 @@
 import {
+    Database,
     ChevronRight,
     Bell,
     LockKeyhole,
     Monitor,
     UserRound,
 } from "lucide-react";
+import ReferenceDataPanel from "../components/reference_data_panel";
 import { useState } from "react";
 import {
     get_default_inbox_view,
@@ -34,6 +36,7 @@ const tabs = [
     { id: "account", label: "Account", icon: UserRound },
     { id: "display", label: "Display", icon: Monitor },
     { id: "notifications", label: "Notifications", icon: Bell },
+    { id: "reference-data", label: "Reference data", icon: Database },
 ] as const;
 
 function InboxPreferences({ account_id }: { account_id: string }) {
@@ -115,7 +118,13 @@ export default function SettingsPage() {
     const { user } = useAuth();
     const collapsed = useSidebarPreference();
     const sidebar_position = useSidebarPosition();
-    const current = tabs.find((tab) => tab.id === params.get("tab")) ?? tabs[0];
+    const can_manage_reference_data =
+        user?.features.includes("User Accounts") ?? false;
+    const visible_tabs = tabs.filter(
+        (tab) => tab.id !== "reference-data" || can_manage_reference_data,
+    );
+    const current =
+        visible_tabs.find((tab) => tab.id === params.get("tab")) ?? tabs[0];
     const can_read_notifications =
         user?.features.includes("Notifications") ?? false;
 
@@ -129,7 +138,7 @@ export default function SettingsPage() {
                 Settings
             </h1>
             <WorkspaceTabs label="Settings sections" className="mb-3">
-                {tabs.map(({ id, label, icon: Icon }) => (
+                {visible_tabs.map(({ id, label, icon: Icon }) => (
                     <Link
                         key={id}
                         to={
@@ -307,6 +316,9 @@ export default function SettingsPage() {
                     </div>
                 </Card>
             )}
+            {current.id === "reference-data" &&
+                can_manage_reference_data &&
+                user && <ReferenceDataPanel key={user.account_UUID} />}
             {current.id === "notifications" && (
                 <div className="space-y-4">
                     <Card title="Notification preferences">

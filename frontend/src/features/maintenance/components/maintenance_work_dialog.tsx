@@ -1,3 +1,5 @@
+import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
+import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 import Button from "../../../shared/components/ui/button";
@@ -139,8 +141,11 @@ export function MaintenanceWorkDialog({
     on_close: () => void;
     on_save: (record: Omit<PreviewRecord, "id">) => void;
 }) {
+    const managed_work_types = useReferenceOptions("maintenance_work_types");
+
     const { history, is_loading, error: history_error } = useInventoryHistory();
     const [draft, set_draft] = useState<Omit<PreviewRecord, "id">>();
+    const work_types = uniqueReferenceNames([draft?.work_type ?? "", ...managed_work_types, ...maintenance_work_types]);
     const [aircraft, set_aircraft] = useState(fixed_aircraft ?? "");
     const [issue_id, set_issue_id] = useState("");
     const [review, set_review] = useState(false);
@@ -318,7 +323,7 @@ export function MaintenanceWorkDialog({
                                     className={input_style}
                                 >
                                     <option value="">Select a work type</option>
-                                    {maintenance_work_types.map((type) => (
+                                    {work_types.map((type) => (
                                         <option key={type}>{type}</option>
                                     ))}
                                 </select>

@@ -1,3 +1,4 @@
+import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import {
     changedFormField,
     usePersistedForm,
@@ -62,6 +63,7 @@ export default function PersonnelFormPage() {
 }
 
 function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
+    const departments = useReferenceOptions("departments");
     const { rows, can_manage, save } = usePersonnelDirectory();
     const [params] = useSearchParams();
     const navigate = useNavigate();
@@ -239,9 +241,11 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
         return (
             <FormField label={label} required={required} error={errors[key]}>
                 {(props) => (
+                    <>
                     <input
                         {...props}
                         name={key}
+                        list={key === "department" ? "personnel_department_options" : undefined}
                         type={type}
                         maxLength={max_length}
                         required={required}
@@ -256,6 +260,12 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                         }
                         className={input_style}
                     />
+                    {key === "department" && (
+                        <datalist id="personnel_department_options">
+                            {departments.map((name) => <option key={name} value={name} />)}
+                        </datalist>
+                    )}
+                    </>
                 )}
             </FormField>
         );
