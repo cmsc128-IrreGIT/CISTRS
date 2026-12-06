@@ -19,7 +19,6 @@ import { button_styles } from "../../../shared/styles/button_styles";
 import DataTable from "../../../shared/components/ui/data_table";
 import Pagination from "../../../shared/components/ui/pagination";
 import StatusBadge from "../../../shared/components/ui/status_badge";
-import useRecordHighlight from "../../../shared/hooks/use_record_highlight";
 import useTablePagination from "../../../shared/hooks/use_table_pagination";
 import { workspace_tab_style } from "../../../shared/styles/tab_styles";
 import useAircraft from "../../aircraft/hooks/use_aircraft";
@@ -28,6 +27,10 @@ import useMaintenanceRecords from "../hooks/use_maintenance_records";
 import MaintenanceRecordDialog from "../components/maintenance_record_dialog";
 import { maintenance_service } from "../services/maintenance_service";
 import { maintenance_id } from "../types/maintenance_types";
+import {
+    format_due_date,
+    format_due_interval,
+} from "../utils/maintenance_due_count";
 import type {
     AircraftMaintenance,
     MaintenanceKind,
@@ -59,7 +62,6 @@ export default function MaintenancePage({
     const [params, set_params] = useSearchParams();
     const { maintenance_id: route_id } = useParams();
     const navigate = useNavigate();
-    const highlight = useRecordHighlight();
     const tab = tabs.some((row) => row.id === params.get("tab"))
         ? params.get("tab")!
         : "overview";
@@ -172,14 +174,9 @@ export default function MaintenancePage({
                     : row.task_reference + " " + (row.description ?? ""),
             ].some((text) => text.toLowerCase().includes(term)),
     );
-    const target_row_index = highlight
-        ? rows.findIndex((row) => maintenance_id(row) === highlight.id)
-        : -1;
     const { visible_rows, footer } = useTablePagination(
         rows,
         JSON.stringify([tab, registration, search, status]),
-        undefined,
-        target_row_index,
     );
     function close_editor() {
         set_editor(null);
@@ -188,9 +185,6 @@ export default function MaintenancePage({
             next.delete("kind");
             void navigate(`/maintenance${next.size ? `?${next}` : ""}`, {
                 replace: true,
-                state: route_record
-                    ? { highlight_record: maintenance_id(route_record) }
-                    : undefined,
             });
         }
     }
@@ -440,7 +434,6 @@ export default function MaintenancePage({
                                 }
                                 rows={visible_rows}
                                 get_row_key={maintenance_id}
-                                highlight_row={highlight}
                                 empty_title="No maintenance records found"
                                 columns={[
                                     {
@@ -478,20 +471,59 @@ export default function MaintenancePage({
                                     {
                                         id: "date",
                                         header: "Next due date",
-                                        render: (row) =>
-                                            ("ad_UUID" in row
-                                                ? row.next_due_date
-                                                : row.due_date) ||
-                                            "Not scheduled",
+                                        render: (row) => {
+                                            const date =
+                                                "ad_UUID" in row
+                                                    ? row.next_due_date
+                                                    : row.due_date;
+                                            if (!date) return "Not scheduled";
+                                            return (
+                                                <>
+                                                    <p className="font-semibold">
+                                                        {format_due_date(date)}
+                                                    </p>
+                                                    {row.days_until_due !=
+                                                        null && (
+                                                        <p className="text-xs text-slate-600">
+                                                            {format_due_interval(
+                                                                row.days_until_due,
+                                                                "day",
+                                                                " until due",
+                                                            )}
+                                                        </p>
+                                                    )}
+                                                </>
+                                            );
+                                        },
                                     },
                                     {
                                         id: "hours",
-                                        header: "Due hours",
-                                        render: (row) =>
-                                            ("ad_UUID" in row
-                                                ? row.next_due_hours
-                                                : row.due_hours) ??
-                                            "Not scheduled",
+                                        header: "Next due hours",
+                                        render: (row) => {
+                                            const hours =
+                                                "ad_UUID" in row
+                                                    ? row.next_due_hours
+                                                    : row.due_hours;
+                                            if (hours == null)
+                                                return "Not scheduled";
+                                            return (
+                                                <>
+                                                    <p className="font-semibold">
+                                                        {hours.toLocaleString()}
+                                                    </p>
+                                                    {row.hours_until_due !=
+                                                        null && (
+                                                        <p className="text-xs text-slate-600">
+                                                            {format_due_interval(
+                                                                row.hours_until_due,
+                                                                "hour",
+                                                                " until due",
+                                                            )}
+                                                        </p>
+                                                    )}
+                                                </>
+                                            );
+                                        },
                                     },
                                     {
                                         id: "status",
@@ -552,6 +584,7 @@ export default function MaintenancePage({
                     }
                     {...active_editor}
                     aircraft={aircraft}
+                    records={all_records}
                     on_edit={(record) => {
                         set_editor(null);
                         void navigate(
