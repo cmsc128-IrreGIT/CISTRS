@@ -31,6 +31,7 @@ import {
     WorkflowActions,
     WorkflowError,
     WorkflowInput,
+    WorkflowDateField,
     WorkflowNotice,
     WorkflowSelect,
 } from "./inventory_workflow_fields";
@@ -524,12 +525,11 @@ export default function InventoryStockWorkflowDialog({
                                 </WorkflowSelect>
                             )}
                             {!correction && (
-                                <WorkflowInput
+                                <WorkflowDateField
                                     name="movement_date"
                                     label={
                                         issue ? "Issue date" : "Date received"
                                     }
-                                    type="date"
                                     default_value={
                                         draft?.movement_date ??
                                         inventory_today()

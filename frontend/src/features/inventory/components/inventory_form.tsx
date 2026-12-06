@@ -8,6 +8,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent, SubmitEvent } from "react";
 import FeatureHelp from "../../../shared/components/feedback/feature_help";
 import FormField from "../../../shared/components/forms/form_field";
+import DatePicker from "../../../shared/components/forms/date_picker";
 import ImagePicker from "../../../shared/components/forms/image_picker";
 import { api_asset_url } from "../../../shared/api/uploads";
 import { image_type_error } from "../../../shared/config/image_types";
@@ -23,6 +24,7 @@ import type {
 } from "../types/inventory_types";
 
 import InventoryOrganizationField from "./inventory_organization_field";
+import { inventory_today } from "../utils/inventory_workflows";
 import InventoryQuantityField from "./inventory_quantity_field";
 import InventoryUnitField from "./inventory_unit_field";
 
@@ -472,14 +474,19 @@ export default function InventoryForm({
                         />
                         <FormField label="Expiry date">
                             {(props) => (
-                                <input
+                                <DatePicker
                                     {...props}
                                     name="expiry_date"
-                                    type="date"
-                                    defaultValue={
+                                    label="Expiry date"
+                                    value={
                                         draft.expiry_date ??
-                                        item?.expiry_date ??
+                                        item?.expiry_date?.slice(0, 10) ??
                                         ""
+                                    }
+                                    min_date={inventory_today()}
+                                    clearable
+                                    on_change={(value) =>
+                                        remember("expiry_date", value)
                                     }
                                     className={INVENTORY_FORM_INPUT}
                                 />

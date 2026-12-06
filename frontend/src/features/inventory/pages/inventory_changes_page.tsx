@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import DatePicker from "../../../shared/components/forms/date_picker";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
 import DataTable from "../../../shared/components/ui/data_table";
@@ -11,6 +12,7 @@ import {
     InventoryTabs,
 } from "../components/inventory_workspace";
 import { INVENTORY_FILTER_SELECT } from "../constants/inventory_constants";
+import { inventory_today } from "../utils/inventory_workflows";
 import { get_inventory_changes } from "../services/inventory_services";
 import type {
     InventoryChange,
@@ -131,6 +133,7 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
     const [action, set_action] = useState<InventoryChangeAction | "">("");
     const [from, set_from] = useState("");
     const [to, set_to] = useState("");
+    const date_filter_id = useId();
     const [data, set_data] = useState<InventoryChangePage>();
     const [error, set_error] = useState("");
     const [loading, set_loading] = useState(true);
@@ -219,32 +222,38 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
                         ))}
                     </select>
                 </label>
-                <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
-                    From
-                    <input
+                <div className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
+                    <label htmlFor={`${date_filter_id}_from`}>From</label>
+                    <DatePicker
+                        id={`${date_filter_id}_from`}
+                        name="from"
+                        label="From"
                         className={INVENTORY_FILTER_SELECT}
-                        type="date"
                         value={from}
-                        max={to || undefined}
-                        onChange={(event) => {
-                            set_from(event.currentTarget.value);
+                        max_date={to || undefined}
+                        clearable
+                        on_change={(value) => {
+                            set_from(value);
                             reset_filters();
                         }}
                     />
-                </label>
-                <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
-                    To
-                    <input
+                </div>
+                <div className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
+                    <label htmlFor={`${date_filter_id}_to`}>To</label>
+                    <DatePicker
+                        id={`${date_filter_id}_to`}
+                        name="to"
+                        label="To"
                         className={INVENTORY_FILTER_SELECT}
-                        type="date"
                         value={to}
-                        min={from || undefined}
-                        onChange={(event) => {
-                            set_to(event.currentTarget.value);
+                        max_date={inventory_today()}
+                        clearable
+                        on_change={(value) => {
+                            set_to(value);
                             reset_filters();
                         }}
                     />
-                </label>
+                </div>
             </div>
             {error ? (
                 <div className="space-y-3">
@@ -304,9 +313,7 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
                             {
                                 id: "record",
                                 header: "Affected record",
-                                render: (row) => (
-                                    <strong>{affected_part(row)}</strong>
-                                ),
+                                render: (row) => affected_part(row),
                             },
                             {
                                 id: "summary",
