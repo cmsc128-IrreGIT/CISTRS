@@ -1,34 +1,24 @@
 import LogoutAction from "./logout_action";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import useSidebarPreference, {
+    set_sidebar_collapsed,
+    useSidebarPosition,
+} from "../../hooks/use_sidebar_preference";
 import { Link } from "react-router";
 import { useAuth } from "../../../features/auth/hooks/auth_context";
 import NavigationLinks from "./navigation_links";
 import { workspace_access_label } from "./workspace";
 export default function Sidebar() {
     const { user } = useAuth();
-    const [collapsed, set_collapsed] = useState(() => {
-        try {
-            return localStorage.getItem("cistrs.sidebar.collapsed") === "true";
-        } catch {
-            return false;
-        }
-    });
+    const collapsed = useSidebarPreference();
+    const position = useSidebarPosition();
     function toggle() {
-        set_collapsed((old) => {
-            const next = !old;
-            try {
-                localStorage.setItem("cistrs.sidebar.collapsed", String(next));
-            } catch {
-                /* Storage can be disabled. */
-            }
-            return next;
-        });
+        set_sidebar_collapsed(!collapsed);
     }
     return (
         <aside
             aria-label="Sidebar"
-            className={`sticky top-0 z-40 hidden h-dvh shrink-0 flex-col bg-[#0b2238] p-3 text-white transition-[width] duration-200 motion-reduce:transition-none md:flex ${collapsed ? "w-[72px]" : "w-[224px]"}`}
+            className={`sticky top-0 z-40 hidden h-dvh shrink-0 flex-col bg-[#0b2238] p-3 text-white transition-[width] duration-200 motion-reduce:transition-none md:row-start-1 md:flex ${position === "right" ? "md:col-start-2" : "md:col-start-1"} ${collapsed ? "w-[72px]" : "w-[224px]"}`}
         >
             <div className="flex h-14 shrink-0 items-center justify-between">
                 {!collapsed && (
@@ -49,9 +39,9 @@ export default function Sidebar() {
                     title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                     aria-expanded={!collapsed}
                     aria-controls="desktop_navigation"
-                    className={`flex size-10 items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${collapsed ? "mx-auto" : ""}`}
+                    className={`flex size-10 items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${collapsed ? "mx-auto" : position === "right" ? "order-first" : ""}`}
                 >
-                    {collapsed ? (
+                    {collapsed === (position === "left") ? (
                         <ChevronRight size={18} />
                     ) : (
                         <ChevronLeft size={18} />

@@ -34,7 +34,10 @@ export default function NavigationLinks({
     const items = navigation_items
         .filter(
             (item) =>
-                (support ? item.to === "/help" : item.to !== "/help") &&
+                (support
+                    ? item.to === "/settings" || item.to === "/help"
+                    : item.to !== "/settings" && item.to !== "/help") &&
+                (item.to !== "/settings" || Boolean(user)) &&
                 (!features[item.to] ||
                     user?.features?.includes(features[item.to])),
         )

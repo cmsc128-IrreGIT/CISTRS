@@ -1,15 +1,9 @@
-import {
-    cleanup,
-    fireEvent,
-    render,
-    screen,
-    waitFor,
-    within,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import AppRoutes from "../../src/app/app_routes";
+import SettingsPage from "../../src/features/account/pages/settings_page";
 import { AuthContext } from "../../src/features/auth/hooks/auth_context";
 import InventoryHistoryPage from "../../src/features/inventory/pages/inventory_history_page";
 import InventoryPage from "../../src/features/inventory/pages/inventory_page";
@@ -23,9 +17,10 @@ import ToastProvider from "../../src/shared/components/feedback/toast_provider";
 function mount(
     account: string,
     features = ["Inventory", "Maintenance", "Personnel"],
+    initial_path = "/notifications",
 ) {
     return render(
-        <MemoryRouter initialEntries={["/notifications"]}>
+        <MemoryRouter initialEntries={[initial_path]}>
             <AuthContext
                 value={{
                     user: {
@@ -64,6 +59,7 @@ function mount(
                         path="/notifications/preferences"
                         element={<NotificationPreferencesPage />}
                     />
+                    <Route path="/settings" element={<SettingsPage />} />
                 </Routes>
             </AuthContext>
         </MemoryRouter>,
@@ -131,56 +127,25 @@ it("filters the inbox and updates individual and bulk read states", async () => 
     ).toBeDisabled();
 });
 
-it("validates delivery contacts and keeps saved switch choices after leaving the page", async () => {
-    mount("preferences-preview");
-    const user = userEvent.setup();
-    await user.click(
-        screen.getByRole("link", { name: "Notification preferences" }),
+it("centralizes the legacy notification preferences route without enabling unsupported delivery controls", async () => {
+    mount(
+        "preferences-preview",
+        ["Notifications"],
+        "/notifications/preferences",
     );
-
-    const email_stock = "Email for Low stock & stock updates";
-    const email_expiry = "Email for License & certificate expiry";
-    await user.click(screen.getByRole("switch", { name: email_stock }));
-    expect(screen.getByRole("switch", { name: email_expiry })).toHaveAttribute(
-        "aria-checked",
-        "false",
-    );
-    await user.click(screen.getByRole("button", { name: "Save preferences" }));
-    expect(screen.getByText("Enter a valid work email.")).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Work email"), "staff@example.test");
-    await user.click(screen.getByRole("button", { name: "Save preferences" }));
     expect(
-        screen.getByRole("heading", { name: "Current preferences" }),
+        await screen.findByRole("heading", { name: "Settings" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Enabled for some alerts")).toBeInTheDocument();
     expect(
-        screen.getByText("Off · mobile number not added"),
+        screen.getByRole("heading", { name: "Notification preferences" }),
     ).toBeInTheDocument();
-    const notification = (
-        await screen.findByText("Notification preferences updated")
-    ).closest("li")!;
-    fireEvent.click(
-        within(notification).getByRole("button", { name: "Close toast" }),
-    );
-    await waitFor(() =>
-        expect(
-            screen.queryByText("Notification preferences updated"),
-        ).not.toBeInTheDocument(),
-    );
-
-    await user.click(screen.getByRole("link", { name: "Notifications" }));
-    await user.click(
-        screen.getByRole("link", { name: "Notification preferences" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Edit preferences" }));
-    expect(screen.getByRole("switch", { name: email_stock })).toHaveAttribute(
-        "aria-checked",
-        "true",
-    );
-    expect(screen.getByRole("switch", { name: email_expiry })).toHaveAttribute(
-        "aria-checked",
-        "false",
-    );
+    expect(
+        screen.getByText(/Personal delivery changes are not available yet/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(
+        screen.getByRole("link", { name: "Open notifications" }),
+    ).toHaveAttribute("href", "/notifications");
 });
 
 it("opens and briefly highlights the matching maintenance record", async () => {
@@ -328,3 +293,15 @@ it.each(["/aircraft", "/maintenance", "/logbook/new"])(
         ).toBeInTheDocument();
     },
 );
+
+it("links the inbox directly to centralized settings", async () => {
+    mount("preferences-shortcut", ["Notifications"]);
+    const link = screen.getByRole("link", { name: "Notification preferences" });
+    expect(link).toHaveAttribute("href", "/settings?tab=notifications");
+    await userEvent.setup().click(link);
+    expect(
+        await screen.findByRole("heading", {
+            name: "Notification preferences",
+        }),
+    ).toBeInTheDocument();
+});

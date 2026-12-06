@@ -88,3 +88,66 @@
     outline: 2px solid #0b2238;
     outline-offset: 2px;
 }
+
+/* CISTRS: pointer-draggable shared select track. */
+.cistrs-select-popup {
+    display: flex;
+    align-items: stretch;
+    gap: 0.25rem;
+    overflow: hidden !important;
+}
+.cistrs-select-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+.cistrs-select-scroll::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+.cistrs-select-track {
+    position: relative;
+    flex: 0 0 16px;
+    align-self: stretch;
+    border-radius: 999px;
+    background: #f1f5f9;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+}
+.cistrs-select-track[hidden] {
+    display: none;
+}
+.cistrs-select-thumb {
+    position: absolute;
+    inset-inline: 2px;
+    top: 0;
+    height: 28px;
+    border-radius: 999px;
+    background: #8294a8;
+    cursor: grab;
+}
+.cistrs-select-track:hover .cistrs-select-thumb {
+    background: #526b83;
+}
+.cistrs-select-track:active .cistrs-select-thumb {
+    background: #334e68;
+    cursor: grabbing;
+}
+@media (forced-colors: active) {
+    .cistrs-select-track {
+        background: Canvas;
+        border: 1px solid CanvasText;
+    }
+    .cistrs-select-thumb {
+        background: ButtonText;
+    }
+    .cistrs-select-track:hover .cistrs-select-thumb,
+    .cistrs-select-track:active .cistrs-select-thumb {
+        background: Highlight;
+    }
+}

@@ -5,6 +5,7 @@ import {
     LayoutDashboard,
     Package,
     Plane,
+    Settings,
     ShieldCheck,
     Users,
     Wrench,
@@ -19,5 +20,6 @@ export const navigation_items = [
     { to: "/personnel", label: "Personnel", icon: Users },
     { to: "/users", label: "User Accounts", icon: ShieldCheck },
     { to: "/audit", label: "Audit Trail", icon: ClipboardCheck },
+    { to: "/settings", label: "Settings", icon: Settings },
     { to: "/help", label: "Help & guides", icon: CircleHelp },
 ];
