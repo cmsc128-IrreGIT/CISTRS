@@ -1,3 +1,4 @@
+import { assertReferenceOptionEnabled } from "./reference_options.service.js";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
@@ -218,6 +219,7 @@ export async function createAircraftDocument(
     const upload = uploadedFile(file, actor);
     return prisma.$transaction(async (tx) => {
         const aircraft = await findAircraftOr404(aircraft_UUID, tx);
+        await assertReferenceOptionEnabled("aircraft_document_types", input.document_type, tx);
         const document = await tx.aircraftDocument.create({
             data: { aircraft_UUID, ...input, ...upload },
             select: documentSelect,
@@ -252,7 +254,9 @@ export async function updateAircraftDocument(
     const upload = file ? uploadedFile(file, actor) : {};
     return prisma.$transaction(async (tx) => {
         const aircraft = await findAircraftOr404(aircraft_UUID, tx);
-        await findDocumentOr404(aircraft_UUID, document_UUID, tx);
+        const existing = await findDocumentOr404(aircraft_UUID, document_UUID, tx);
+        if (input.document_type !== undefined && input.document_type !== existing.document_type)
+            await assertReferenceOptionEnabled("aircraft_document_types", input.document_type, tx);
         const result = await tx.aircraftDocument.updateMany({
             where: { aircraft_UUID, document_UUID },
             data: { ...input, ...upload },

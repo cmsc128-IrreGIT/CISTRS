@@ -381,9 +381,10 @@ export async function createAircraft(
 
         const type = await prisma.aircraftType.findUnique({
             where: { aircraft_type_UUID: input.aircraft_type_UUID },
-            select: { aircraft_type_UUID: true },
+            select: { aircraft_type_UUID: true, is_active: true },
         });
         if (!type) throw new HttpError(404, "Aircraft type not found");
+        if (!type.is_active) throw new HttpError(409, "Aircraft type is disabled");
         await assertStatusExists(input.aircraft_status_UUID);
         if (photo) assertImageFile(photo);
 

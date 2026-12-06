@@ -102,6 +102,11 @@ export function toHttpError(error: unknown, defaultMessage = "Internal server er
     if (error instanceof HttpError) return error;
 
     if (isPrismaError(error)) {
+        const detail = `${error.message} ${String(error.meta?.database_error ?? "")}`;
+        if (detail.includes("CISTRS_REFERENCE_DISABLED"))
+            return new HttpError(409, "This reference value is disabled. Choose an enabled value.");
+        if (detail.includes("CISTRS_LOCATION_IN_USE"))
+            return new HttpError(409, "This location still has stock or pending requests");
         const mapped = mapPrismaError(error);
         if (mapped) {
             return new HttpError(

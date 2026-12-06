@@ -1,3 +1,4 @@
+import { assertReferenceOptionEnabled } from "./reference_options.service.js";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
@@ -167,9 +168,10 @@ async function assertReferences(refs: References, selfId?: string) {
     if (refs.personnel_category_UUID) {
         const category = await prisma.personnelCategory.findUnique({
             where: { personnel_category_UUID: refs.personnel_category_UUID },
-            select: { personnel_category_UUID: true },
+            select: { personnel_category_UUID: true, is_active: true },
         });
         if (!category) throw new HttpError(404, "Personnel category not found");
+        if (!category.is_active) throw new HttpError(409, "Personnel category is disabled");
     }
 
     if (refs.position_UUID) {
@@ -318,6 +320,7 @@ export async function createEmployee(
 
         await assertNoDuplicate(input);
         await assertReferences(input);
+        await assertReferenceOptionEnabled("departments", input.department);
 
         const created = await transactionWithRetry(async (tx) => {
             return tx.employee.create({
@@ -582,6 +585,7 @@ export async function updateEmployee(
         );
 
         await assertReferences(changes, emp_UUID);
+        if (changes.department !== undefined) await assertReferenceOptionEnabled("departments", changes.department);
 
         const data: Prisma.EmployeeUncheckedUpdateInput = {
             ...changes,
@@ -766,9 +770,10 @@ async function assertLicenseReferences(input: {
     if (input.license_type_UUID) {
         const type = await prisma.licenseType.findUnique({
             where: { license_type_UUID: input.license_type_UUID },
-            select: { license_type_UUID: true },
+            select: { license_type_UUID: true, is_active: true },
         });
         if (!type) throw new HttpError(404, "License type not found");
+        if (!type.is_active) throw new HttpError(409, "License type is disabled");
     }
     if (input.renewal_status_UUID) {
         const status = await prisma.renewalStatus.findUnique({
@@ -850,9 +855,9 @@ export async function updateLicense(
     if (input.license_type_UUID || input.renewal_status_UUID) {
         await assertLicenseReferences({
             license_type_UUID:
-                input.license_type_UUID ?? existing.license_type_UUID,
+                input.license_type_UUID !== existing.license_type_UUID ? input.license_type_UUID : undefined,
             renewal_status_UUID:
-                input.renewal_status_UUID ?? existing.renewal_status_UUID,
+                input.renewal_status_UUID !== existing.renewal_status_UUID ? input.renewal_status_UUID : undefined,
         });
     }
 

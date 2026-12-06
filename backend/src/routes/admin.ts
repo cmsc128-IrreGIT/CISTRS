@@ -1,3 +1,8 @@
+import { listManagedReferenceStatus, setManagedReferenceStatus } from "../services/admin/reference-status.service.js";
+import { listManagedBases, setBaseEnabled } from "../services/admin/base-status.service.js";
+import { listLocations } from "../services/inventory/locations.service.js";
+import { listLicenseTypes, listRenewalStatuses, listTrainingTypes, listTrainingProviders } from "../services/personnel/lookup.service.js";
+import { createExistingCatalog } from "../services/admin/reference_catalogs.service.js";
 import { createReferenceOption } from "../services/reference_options.service.js";
 import { Router } from "express";
 import { imageUpload } from "../lib/imageUpload.js";
@@ -164,4 +169,44 @@ adminRouter.post("/suppliers", async (req, res) => {
 
 adminRouter.post("/reference-options/:catalog", async (req, res) => {
     res.status(201).json(await createReferenceOption(req.params.catalog, req.body, req.user!));
+});
+
+// Reuse the existing relational catalogs, not reference_option copies.
+for (const catalog of ["aircraft-types", "bases", "license-types", "training-types", "training-providers"]) {
+    adminRouter.post(`/${catalog}`, async (req, res) => {
+        res.status(201).json(await createExistingCatalog(catalog, req.body, req.user!));
+    });
+}
+
+// Settings administrators need catalog access without a second module permission.
+// Operational routes keep their original guards.
+adminRouter.get("/reference-lists/locations", async (_req, res) => {
+    res.json(await listLocations());
+});
+adminRouter.get("/reference-lists/license-types", async (_req, res) => {
+    res.json(await listLicenseTypes());
+});
+adminRouter.get("/reference-lists/renewal-statuses", async (_req, res) => {
+    res.json(await listRenewalStatuses());
+});
+adminRouter.get("/reference-lists/training-types", async (_req, res) => {
+    res.json(await listTrainingTypes());
+});
+adminRouter.get("/reference-lists/training-providers", async (_req, res) => {
+    res.json(await listTrainingProviders());
+});
+
+adminRouter.get("/reference-lists/bases", async (_req, res) => {
+    res.json(await listManagedBases());
+});
+adminRouter.patch("/reference-lists/bases/:id/status", async (req, res) => {
+    res.json(await setBaseEnabled(req.params.id, req.body, req.user!));
+});
+
+// Status management is admin-only; operational lookup endpoints return enabled rows.
+adminRouter.get("/reference-status/:catalog", async (req, res) => {
+    res.json(await listManagedReferenceStatus(req.params.catalog));
+});
+adminRouter.patch("/reference-status/:catalog/:id", async (req, res) => {
+    res.json(await setManagedReferenceStatus(req.params.catalog, req.params.id, req.body, req.user!));
 });

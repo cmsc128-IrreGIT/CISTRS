@@ -5,7 +5,7 @@ import { listPositions } from "./user.service.js";
 // =============================================================================
 // Lookups: every dropdown list the forms need, in one call
 //   GET /api/lookups
-//   Only Base and Position carry an active flag, so only they are filtered.
+//   Operational lookups exclude disabled values; Settings uses admin-only lists.
 //   Every list is sorted by name.
 //   suppliers and manufacturers are organizations (organization_UUID).
 // =============================================================================
@@ -25,6 +25,7 @@ export async function listLookups() {
         manufacturers,
     ] = await Promise.all([
         prisma.flightType.findMany({
+            where: { is_active: true },
             orderBy: { type_name: "asc" },
             select: {
                 flight_type_UUID: true,
@@ -33,6 +34,7 @@ export async function listLookups() {
             },
         }),
         prisma.flightStatus.findMany({
+            where: { is_active: true },
             orderBy: { status_name: "asc" },
             select: {
                 flight_status_UUID: true,
@@ -41,6 +43,7 @@ export async function listLookups() {
             },
         }),
         prisma.delayCategory.findMany({
+            where: { is_active: true },
             orderBy: { category_name: "asc" },
             select: {
                 delay_category_UUID: true,
@@ -62,6 +65,7 @@ export async function listLookups() {
             },
         }),
         prisma.personnelCategory.findMany({
+            where: { is_active: true },
             orderBy: { category_name: "asc" },
             select: {
                 personnel_category_UUID: true,
@@ -71,6 +75,7 @@ export async function listLookups() {
         }),
         listPositions(),
         prisma.aircraftType.findMany({
+            where: { is_active: true },
             orderBy: { type_name: "asc" },
             select: {
                 aircraft_type_UUID: true,
@@ -108,6 +113,7 @@ const organizationName = {
 
 async function listSuppliers() {
     const rows = await prisma.supplier.findMany({
+        where: { is_active: true },
         select: { organization_UUID: true, ...organizationName },
     });
     return flattenOrganizations(rows);
@@ -115,6 +121,7 @@ async function listSuppliers() {
 
 async function listManufacturers() {
     const rows = await prisma.manufacturer.findMany({
+        where: { is_active: true },
         select: { organization_UUID: true, ...organizationName },
     });
     return flattenOrganizations(rows);

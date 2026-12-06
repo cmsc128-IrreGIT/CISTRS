@@ -1,3 +1,4 @@
+import { assertReferenceOptionEnabled } from "../reference_options.service.js";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
@@ -161,6 +162,7 @@ export async function createAdRecord(input: CreateAdInput) {
     await assertActiveEmployee(input.mechanic_emp_UUID, "Mechanic");
 
     const created = await transactionWithRetry(async (tx) => {
+        await assertReferenceOptionEnabled("ad_categories", input.ad_category, tx);
         return tx.adRecord.create({
             data: {
                 aircraft_UUID: input.aircraft_UUID,
@@ -336,6 +338,8 @@ export async function updateAdRecord(ad_UUID: string, input: UpdateAdInput) {
 
     // Optimistic lock: update only if updated_at hasn't changed
     const count = await transactionWithRetry(async (tx) => {
+        if (input.ad_category !== undefined && input.ad_category !== existing.ad_category)
+            await assertReferenceOptionEnabled("ad_categories", input.ad_category, tx);
         return tx.adRecord.updateMany({
             where: { ad_UUID, updated_at: existing.updated_at },
             data,

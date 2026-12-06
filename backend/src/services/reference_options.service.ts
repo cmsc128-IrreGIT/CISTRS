@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inventoryUnitKey } from "./inventory/unit_names.js";
 import { prisma } from "../lib/prisma.js";
 import { parseOrThrow } from "../lib/validate.js";
 import { HttpError } from "../lib/httpError.js";
@@ -7,6 +8,7 @@ import { recordAuditEvent, type AuditActor } from "./audit.service.js";
 
 const catalogs = {
     inventory_units: 20,
+    inventory_categories: 100,
     departments: 100,
     maintenance_work_types: 100,
     aircraft_document_types: 120,
@@ -23,7 +25,7 @@ function catalog_key(value: unknown): keyof typeof catalogs {
 export async function listReferenceOptions(value: unknown) {
     const catalog = catalog_key(value);
     return prisma.referenceOption.findMany({
-        where: { catalog },
+        where: { catalog, is_active: true },
         orderBy: { normalized: "asc" },
         select: selection,
     });
@@ -38,7 +40,7 @@ export async function createReferenceOption(value: unknown, body: unknown, actor
     try {
         return await prisma.$transaction(async (tx) => {
             const row = await tx.referenceOption.create({
-                data: { ...input, catalog, normalized: input.name.toLowerCase() },
+                data: { ...input, catalog, normalized: catalog === "inventory_units" ? inventoryUnitKey(input.name) : input.name.toLowerCase() },
                 select: selection,
             });
             await recordAuditEvent(actor, {
@@ -55,4 +57,37 @@ export async function createReferenceOption(value: unknown, body: unknown, actor
             throw new HttpError(409, "This reference value already exists");
         throw error;
     }
+}
+
+// Resolve new/changed inventory choices to an approved catalog label.
+export async function resolveInventoryReference(
+    tx: Pick<typeof prisma, "referenceOption">,
+    catalog: "inventory_units" | "inventory_categories",
+    value: string,
+): Promise<string> {
+    const normalized = catalog === "inventory_units"
+        ? inventoryUnitKey(value)
+        : value.trim().replace(/\s+/g, " ").toLowerCase();
+    const row = await tx.referenceOption.findUnique({
+        where: { catalog_normalized: { catalog, normalized } },
+        select: { name: true, is_active: true },
+    });
+    if (!row || !row.is_active) throw new HttpError(400, "Choose an enabled, approved value from Settings", {
+        field: catalog === "inventory_units" ? "unit_of_measure" : "category",
+    });
+    return row.name;
+}
+
+// Preserve the existing free-text contract, but a disabled managed value must not be reused.
+export async function assertReferenceOptionEnabled(
+    catalog: "departments" | "aircraft_document_types" | "ad_categories",
+    value: string,
+    db: Pick<typeof prisma, "referenceOption"> = prisma,
+) {
+    const normalized = value.trim().replace(/\s+/g, " ").toLowerCase();
+    const row = await db.referenceOption.findUnique({
+        where: { catalog_normalized: { catalog, normalized } },
+        select: { is_active: true },
+    });
+    if (row && !row.is_active) throw new HttpError(409, "This reference value is disabled. Choose an enabled value.");
 }

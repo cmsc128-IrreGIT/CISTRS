@@ -149,7 +149,7 @@ export async function createRestockRequest(
         }),
         prisma.inventoryLocation.findUnique({
             where: { location_UUID: input.location_UUID },
-            select: { location_UUID: true },
+            select: { location_UUID: true, is_active: true },
         }),
     ]);
     if (!part) throw new HttpError(404, "Part not found");
@@ -157,6 +157,7 @@ export async function createRestockRequest(
         throw new HttpError(409, "Cannot request stock for a decommissioned part");
     }
     if (!location) throw new HttpError(404, "Location not found");
+    if (!location.is_active) throw new HttpError(409, "Location is disabled");
 
     const request = await prisma.inventoryRestockRequest.create({
         data: {

@@ -282,23 +282,26 @@ async function assertReferences(refs: {
     if (refs.flight_status_UUID) {
         const found = await prisma.flightStatus.findUnique({
             where: { flight_status_UUID: refs.flight_status_UUID },
-            select: { flight_status_UUID: true },
+            select: { flight_status_UUID: true, is_active: true },
         });
         if (!found) throw new HttpError(404, "Flight status not found");
+        if (!found.is_active) throw new HttpError(409, "Flight status is disabled");
     }
     if (refs.flight_type_UUID) {
         const found = await prisma.flightType.findUnique({
             where: { flight_type_UUID: refs.flight_type_UUID },
-            select: { flight_type_UUID: true },
+            select: { flight_type_UUID: true, is_active: true },
         });
         if (!found) throw new HttpError(404, "Flight type not found");
+        if (!found.is_active) throw new HttpError(409, "Flight type is disabled");
     }
     if (refs.delay_category_UUID) {
         const found = await prisma.delayCategory.findUnique({
             where: { delay_category_UUID: refs.delay_category_UUID },
-            select: { delay_category_UUID: true },
+            select: { delay_category_UUID: true, is_active: true },
         });
         if (!found) throw new HttpError(404, "Delay category not found");
+        if (!found.is_active) throw new HttpError(409, "Delay category is disabled");
     }
     if (refs.pic_emp_UUID) {
         await assertActiveEmployee(refs.pic_emp_UUID, "Pilot in command");
@@ -654,9 +657,9 @@ export async function updateSector(
         input.aircraft_UUID !== existing.aircraft_UUID;
     if (aircraftChanged) await findAircraftOr404(input.aircraft_UUID!);
     await assertReferences({
-        flight_status_UUID: input.flight_status_UUID,
-        flight_type_UUID: input.flight_type_UUID,
-        delay_category_UUID: input.delay_category_UUID,
+        flight_status_UUID: input.flight_status_UUID !== existing.flight_status_UUID ? input.flight_status_UUID : undefined,
+        flight_type_UUID: input.flight_type_UUID !== existing.flight_type_UUID ? input.flight_type_UUID : undefined,
+        delay_category_UUID: input.delay_category_UUID !== existing.delay_category_UUID ? input.delay_category_UUID : undefined,
         pic_emp_UUID:
             input.pic_emp_UUID !== existing.pic_emp_UUID
                 ? input.pic_emp_UUID

@@ -34,6 +34,7 @@ model Part {
 }
 
 model InventoryLocation {
+  is_active        Boolean                   @default(true)
   location_UUID    String                    @id @default(uuid()) @db.Uuid
   location_name    String
   storage_area     String
@@ -122,6 +123,7 @@ model Organization {
 }
 
 model Supplier {
+  is_active              Boolean                @default(true)
   organization_UUID      String                 @id @db.Uuid
   inventory_transactions InventoryTransaction[]
   parts                  PartSupplier[]
@@ -131,6 +133,7 @@ model Supplier {
 }
 
 model Manufacturer {
+  is_active         Boolean            @default(true)
   organization_UUID String             @id @db.Uuid
   organization      Organization       @relation(fields: [organization_UUID], references: [organization_UUID], onDelete: Cascade)
   parts             PartManufacturer[]
@@ -226,6 +229,7 @@ model EmploymentStatus {
 }
 
 model PersonnelCategory {
+  is_active               Boolean    @default(true)
   personnel_category_UUID String     @id @default(uuid()) @db.Uuid
   category_name           String     @unique
   description             String
@@ -340,6 +344,7 @@ model PersonalDocument {
 }
 
 model LicenseType {
+  is_active         Boolean           @default(true)
   license_type_UUID String            @id @default(uuid()) @db.Uuid
   license_type_name String            @unique
   description       String
@@ -398,6 +403,7 @@ model MedicalCertificate {
 }
 
 model TrainingType {
+  is_active          Boolean          @default(true)
   training_type_UUID String           @id @default(uuid()) @db.Uuid
   training_name      String           @unique
   description        String?
@@ -407,6 +413,7 @@ model TrainingType {
 }
 
 model TrainingProvider {
+  is_active              Boolean          @default(true)
   training_provider_UUID String           @id @default(uuid()) @db.Uuid
   provider_name          String           @unique
   records                TrainingRecord[]
@@ -514,6 +521,7 @@ model AircraftStatus {
 }
 
 model AircraftType {
+  is_active          Boolean    @default(true)
   aircraft_type_UUID String     @id @default(uuid()) @db.Uuid
   type_name          String     @unique
   description        String
@@ -668,6 +676,7 @@ model CpcpTask {
 }
 
 model FlightStatus {
+  is_active          Boolean        @default(true)
   flight_status_UUID String         @id @default(uuid()) @db.Uuid
   status_name        String         @unique
   description        String
@@ -677,6 +686,7 @@ model FlightStatus {
 }
 
 model FlightType {
+  is_active        Boolean        @default(true)
   flight_type_UUID String         @id @default(uuid()) @db.Uuid
   type_name        String         @unique
   description      String
@@ -686,6 +696,7 @@ model FlightType {
 }
 
 model DelayCategory {
+  is_active           Boolean        @default(true)
   delay_category_UUID String         @id @default(uuid()) @db.Uuid
   category_name       String         @unique
   description         String
@@ -931,6 +942,7 @@ enum AircraftComplianceRequirement {
 }
 
 model ReferenceOption {
+  is_active   Boolean  @default(true)
   id          String   @id @default(uuid()) @db.Uuid
   catalog     String
   name        String
