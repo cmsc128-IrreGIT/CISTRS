@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
-import { prisma } from "../../lib/prisma.js";
 import { getPart } from "./parts.service.js";
 import {
     assertLocationExists,
@@ -10,6 +9,7 @@ import {
     quantityField,
     remarksField,
 } from "./shared.js";
+import { transactionWithRetry } from "../../lib/dbErrors.js";
 
 // -----------------------------------------------------------------------------
 // BE-06: QUANTITY AND AVAILABILITY TRACKING
@@ -113,7 +113,7 @@ export async function setStock(
     await assertPartExists(part_UUID);
     await assertLocationExists(location_UUID);
 
-    const changed = await prisma.$transaction(async (tx) => {
+    const changed = await transactionWithRetry(async (tx) => {
         const part = await lockPart(tx, part_UUID);
         const row = await tx.inventoryStatus.findUnique({
             where: { part_UUID_location_UUID: { part_UUID, location_UUID } },
@@ -185,7 +185,7 @@ export async function receiveStock(
     await assertPartExists(part_UUID);
     await assertLocationExists(location_UUID);
 
-    await prisma.$transaction((tx) =>
+    await transactionWithRetry((tx) =>
         recordStockReceiptInTransaction(tx, part_UUID, location_UUID, {
             ...input,
             updated_by: emp_UUID,
