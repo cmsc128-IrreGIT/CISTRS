@@ -27,8 +27,10 @@ function textField(label: string, max = 100) {
     return z
         .string(`${label} must be text`)
         .trim()
+        .transform((value) => value.replace(/\s+/g, " "))
+        .pipe(z.string()
         .min(1, `${label} is required`)
-        .max(max, `${label} must be at most ${max} characters`);
+        .max(max, `${label} must be at most ${max} characters`));
 }
 
 // description is NOT NULL in the database, so leaving it out stores "".
@@ -254,13 +256,17 @@ async function addOrganizationRole(
     role: "supplier" | "manufacturer",
 ) {
     return prisma.$transaction(async (tx) => {
-        const existing = await tx.organization.findFirst({
-            where: {
-                organization_name: ci(input.organization_name),
-                organization_location: ci(input.organization_location),
-            },
-            select: organizationSelect,
-        });
+        const matches = await tx.$queryRaw<{ organization_UUID: string }[]>`
+            SELECT "organization_UUID" FROM "organization"
+            WHERE lower(btrim(regexp_replace("organization_name", '[[:space:]]+', ' ', 'g'))) = lower(${input.organization_name})
+              AND lower(btrim(regexp_replace("organization_location", '[[:space:]]+', ' ', 'g'))) = lower(${input.organization_location})
+        `;
+        const existing = matches[0]
+            ? await tx.organization.findUnique({
+                  where: { organization_UUID: matches[0].organization_UUID },
+                  select: organizationSelect,
+              })
+            : null;
 
         if (existing?.[role]) {
             throw new HttpError(409, `This organization is already a ${role}`);

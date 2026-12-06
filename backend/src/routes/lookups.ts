@@ -1,3 +1,4 @@
+import { listReferenceOptions } from "../services/reference_options.service.js";
 import { Router } from "express";
 import { listAircraftWithStatus, listAircraftWithQuery, listAircraftQuerySchema } from "../services/aircraft.service.js";
 import { listLookups } from "../services/lookups.service.js";
@@ -25,4 +26,8 @@ lookupsRouter.get("/aircraft", async (req, res) => {
         return res.json(formatPagedResponse(result));
     }
     res.json(await listAircraftWithStatus());
+});
+
+lookupsRouter.get("/reference-options/:catalog", async (req, res) => {
+    res.json(await listReferenceOptions(req.params.catalog));
 });

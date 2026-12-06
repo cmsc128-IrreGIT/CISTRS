@@ -1,3 +1,4 @@
+import { createReferenceOption } from "../services/reference_options.service.js";
 import { Router } from "express";
 import { imageUpload } from "../lib/imageUpload.js";
 import { parseOrThrow } from "../lib/validate.js";
@@ -159,4 +160,8 @@ adminRouter.post("/suppliers", async (req, res) => {
         summary: `Added supplier ${supplier.organization_name}`,
     });
     res.status(201).json(supplier);
+});
+
+adminRouter.post("/reference-options/:catalog", async (req, res) => {
+    res.status(201).json(await createReferenceOption(req.params.catalog, req.body, req.user!));
 });
