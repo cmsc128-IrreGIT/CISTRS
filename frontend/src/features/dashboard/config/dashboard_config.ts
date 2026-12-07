@@ -98,6 +98,7 @@ export function get_dashboard_config(
     workspace: Workspace,
     features: string[],
     can_manage_inventory: boolean,
+    is_pilot = false,
 ): DashboardConfig {
     const allowed = (feature: string) => features.includes(feature);
     const inventory = allowed("Inventory");
@@ -105,9 +106,10 @@ export function get_dashboard_config(
     const maintenance = allowed("Maintenance");
     const logbook = allowed("Logbook");
     const personnel = allowed("Personnel");
-    const availability = has_availability_access(features);
+    const pilot =
+        is_pilot || workspace === "pilot" || workspace === "pilot_mechanic";
+    const availability = has_availability_access(features, pilot);
     const manages_availability = has_availability_management(features);
-    const pilot = workspace === "pilot" || workspace === "pilot_mechanic";
     const config = dashboards[workspace];
     const inventory_dashboard = inventory && config.panels.includes("stock");
     const metric_access: Record<Metric, boolean> = {

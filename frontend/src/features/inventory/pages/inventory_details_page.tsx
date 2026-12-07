@@ -37,6 +37,7 @@ import {
 import useInventory from "../hooks/use_inventory";
 import { get_stock_status } from "../utils/stock_status";
 import { decommission_inventory_item } from "../services/inventory_services";
+import { InventoryChanges } from "./inventory_changes_page";
 
 export default function InventoryDetailsPage() {
     const inventory = useInventory();
@@ -251,12 +252,18 @@ function InventoryDetails({
                             />
                         </>
                     )}
-                    {active_tab.id === "record-changes" && (
-                        <EmptyState
-                            title="Record changes are unavailable"
-                            description="Past edits to this item aren’t available in this workspace yet."
-                        />
-                    )}
+                    {active_tab.id === "record-changes" &&
+                        (!read_only ? (
+                            <InventoryChanges
+                                key={item.part_UUID}
+                                part_id={item.part_UUID}
+                            />
+                        ) : (
+                            <EmptyState
+                                title="Record changes are unavailable"
+                                description="Past edits to this item aren’t available in this workspace yet."
+                            />
+                        ))}
                     {active_tab.id === "history-and-usage" && (
                         <InventoryItemUsage
                             key={item.part_UUID}

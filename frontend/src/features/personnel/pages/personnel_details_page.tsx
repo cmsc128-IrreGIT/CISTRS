@@ -388,7 +388,12 @@ export default function PersonnelDetailsPage() {
     const active_tab =
         visible_tabs.find(({ id }) => id === params.get("tab")) ?? tabs[0];
     const overview = active_tab.id === "overview";
-    const available = directory.availability.get(record.id);
+    const can_read_record_availability =
+        directory.can_read_availability &&
+        (directory.can_manage || record.id === directory.employee_id);
+    const available = can_read_record_availability
+        ? directory.availability.get(record.id)
+        : undefined;
     const can_manage_photo = directory.can_manage && !record.preview;
     const has_photo = Boolean(record.employee?.photo?.trim());
     const show_photo = can_manage_photo || has_photo;
@@ -724,7 +729,7 @@ export default function PersonnelDetailsPage() {
                                 </div>
                             </div>
                         </section>
-                        {directory.can_read_availability && (
+                        {can_read_record_availability && (
                             <section className="space-y-3">
                                 <h2 className="text-base font-semibold text-[#0b2238]">
                                     Availability
@@ -739,13 +744,11 @@ export default function PersonnelDetailsPage() {
                                                     <PersonnelStatus
                                                         availability
                                                         status={
-                                                            !directory.can_read_availability
-                                                                ? "Access restricted"
-                                                                : directory.availability_error
-                                                                  ? "Unavailable to load"
-                                                                  : directory.availability_loading
-                                                                    ? "Loading…"
-                                                                    : available?.status
+                                                            directory.availability_error
+                                                                ? "Unavailable to load"
+                                                                : directory.availability_loading
+                                                                  ? "Loading…"
+                                                                  : available?.status
                                                         }
                                                     />
                                                 ),

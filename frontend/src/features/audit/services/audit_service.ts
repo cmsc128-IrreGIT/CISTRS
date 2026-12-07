@@ -1,13 +1,10 @@
 import { api } from "../../../shared/api/client";
 
 export type AuditEvent = {
-    audit_UUID: string;
+    event_key: number;
     record_type: string;
-    record_id: string;
     action: string;
     summary: string;
-    actor_emp_UUID: string;
-    actor_account_UUID: string;
     actor_username: string;
     actor_name: string;
     created_at: string;

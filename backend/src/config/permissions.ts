@@ -17,12 +17,19 @@ export const FEATURE = {
 
 export type FeatureName = (typeof FEATURE)[keyof typeof FEATURE];
 
-// Availability is personal by default; managing other employees requires the
-// same administrative features as private Personnel management.
+export function canAccessStaffAvailability(
+    features: readonly string[],
+    position_name: string,
+) {
+    return (
+        canManageStaffAvailability(features) ||
+        /\b(pilot|captain|first officer)\b/i.test(position_name)
+    );
+}
+
+// Staff-wide management is restricted to designated Personnel administrators.
 export function canManageStaffAvailability(features: readonly string[]) {
-    return [
-        FEATURE.Availability,
-        FEATURE.Personnel,
-        FEATURE.UserAccounts,
-    ].every((feature) => features.includes(feature));
+    return [FEATURE.Personnel, FEATURE.UserAccounts].every((feature) =>
+        features.includes(feature),
+    );
 }

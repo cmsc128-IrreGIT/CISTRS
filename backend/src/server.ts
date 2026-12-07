@@ -73,6 +73,8 @@ app.use(
 );
 // All authenticated employees can browse basic work information.
 // Private employee records remain protected by the separate Personnel router.
+// Basic staff information is available to any authenticated account.
+// Full employee records remain protected by the Personnel feature.
 app.use("/api/personnel/directory", staffDirectoryRouter);
 // Read-only record views enforce ownership and professional access independently.
 app.use("/api/personnel/record-view", personnelRecordViewRouter);
@@ -85,7 +87,7 @@ app.use(
 // Personal availability must remain usable without opening the staff directory.
 app.use(
     "/api/personnel/recordable-staff",
-    requireFeature(FEATURE.Availability),
+    requireFeature(FEATURE.Personnel, FEATURE.Availability),
     recordableStaffRouter,
 );
 // Availability has independent read and write permissions.

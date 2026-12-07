@@ -419,7 +419,7 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
     const fetch_employees = mount(
         "/personnel/availability",
         "availability-recorder",
-        "Records Staff",
+        "First Officer",
         ["Availability"],
         "pilot-1",
     );
@@ -485,12 +485,12 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
     );
 });
 
-it("redirects staff without Availability permission from the recording tab", async () => {
+it("redirects nonpilots with baseline Availability from the recording tab", async () => {
     mount(
         "/personnel/availability",
         "inventory-availability-direct",
         "Inventory Officer",
-        ["Inventory"],
+        ["Inventory", "Availability"],
     );
     // The recording page is closed, while the directory remains available.
     expect(
@@ -1037,7 +1037,7 @@ it("opens the signed-in employee's own Directory details read-only", async () =>
     ).not.toBeInTheDocument();
 });
 
-it("shows only basic work details and availability for another employee", async () => {
+it("does not show another employee's availability to a pilot", async () => {
     const fetch_employees = mount(
         "/personnel/tech-1?tab=medical",
         "other-record",
@@ -1051,8 +1051,8 @@ it("shows only basic work details and availability for another employee", async 
     expect(screen.getByText("Assigned base")).toBeInTheDocument();
     expect(screen.getByText("Personnel category")).toBeInTheDocument();
     expect(
-        screen.getByRole("heading", { name: "Availability" }),
-    ).toBeInTheDocument();
+        screen.queryByRole("heading", { name: "Availability" }),
+    ).not.toBeInTheDocument();
     for (const name of [
         "Licenses",
         "Training",
@@ -1075,6 +1075,19 @@ it("shows only basic work details and availability for another employee", async 
         expect.stringContaining("/personnel/employees"),
         expect.anything(),
     );
+    const availability_reads = fetch_employees.mock.calls.filter(
+        ([input, init]) =>
+            String(input).includes("/personnel/availability") &&
+            (!init?.method || init.method === "GET"),
+    );
+    expect(availability_reads.length).toBeGreaterThan(0);
+    for (const [input] of availability_reads) {
+        expect(
+            new URL(String(input), "http://localhost").searchParams.get(
+                "emp_UUID",
+            ),
+        ).toBe("pilot-1");
+    }
 });
 
 it("shows professional qualifications without private details to the Quality Manager", async () => {
@@ -1110,7 +1123,7 @@ it("records different personal dates independently and edits only the selected r
     const fetch_employees = mount(
         "/personnel/availability",
         "calendar-multiple-dates",
-        "Accountable Manager",
+        "First Officer",
         ["Availability"],
         "pilot-1",
     );
@@ -1405,21 +1418,16 @@ it("shows availability retrieval errors and recovers on retry", async () => {
     }
 });
 
-// Real active sessions receive Availability from the backend regardless of position.
+// The baseline Availability feature is not sufficient without a pilot role.
 it.each([
-    ["Inventory Officer", ["Dashboard", "Inventory", "Availability"]],
-    ["Chief Aircraft Mechanic", ["Dashboard", "Maintenance", "Availability"]],
-    ["Quality Manager", ["Dashboard", "Personnel", "Availability"]],
-    ["Accountable Manager", ["Dashboard", "Aircraft", "Availability"]],
     ["First Officer", ["Dashboard", "Logbook", "Availability"]],
-    ["Other staff", ["Availability"]],
-    ["Account administrator", ["User Accounts", "Availability"]],
+    ["Captain", ["Dashboard", "Logbook", "Availability"]],
 ] as const)(
     "shows personal Availability for %s",
     async (position, features) => {
         mount(
             "/personnel",
-            "universal-availability",
+            "pilot-availability",
             position,
             [...features],
             "pilot-1",
@@ -1443,6 +1451,30 @@ it.each([
     },
 );
 
+it.each([
+    ["Inventory Officer", ["Dashboard", "Inventory", "Availability"]],
+    ["Chief Aircraft Mechanic", ["Dashboard", "Maintenance", "Availability"]],
+    ["Quality Manager", ["Dashboard", "Personnel", "Availability"]],
+    ["Accountable Manager", ["Dashboard", "Aircraft", "Availability"]],
+    ["Other staff", ["Availability"]],
+    ["Account administrator", ["User Accounts", "Availability"]],
+] as const)(
+    "does not show the Availability tab to nonpilot %s",
+    async (role, features) => {
+        mount(
+            "/personnel",
+            "restricted-availability",
+            role,
+            [...features],
+            "pilot-1",
+        );
+        await screen.findByRole("table", { name: "Personnel directory" });
+        expect(
+            screen.queryByRole("link", { name: /^(?:My )?Availability$/ }),
+        ).not.toBeInTheDocument();
+    },
+);
+
 it.each(["Administrator", "First Officer"])(
     "marks only the signed-in employee in the Directory for %s",
     async (role) => {
@@ -1451,9 +1483,7 @@ it.each(["Administrator", "First Officer"])(
             "/personnel",
             "directory-own-label",
             role,
-            admin
-                ? ["Personnel", "User Accounts", "Availability"]
-                : ["Availability"],
+            admin ? ["Personnel", "User Accounts"] : ["Availability"],
             admin ? "tech-1" : "pilot-1",
         );
         const table = within(
@@ -1689,14 +1719,9 @@ it.each([
 );
 
 it.each([
-    ["Administrator", ["Personnel", "User Accounts", "Availability"]],
+    ["Administrator", ["Personnel", "User Accounts"]],
     ["First Officer", ["Logbook", "Availability"]],
-    ["Inventory Officer", ["Inventory", "Availability"]],
-    ["Chief Aircraft Mechanic", ["Maintenance", "Availability"]],
-    ["Quality Manager", ["Personnel", "Availability"]],
-    ["Accountable Manager", ["Aircraft", "Availability"]],
-    ["Other staff", ["Availability"]],
-    ["Account administrator", ["User Accounts", "Availability"]],
+    ["Captain", ["Logbook", "Availability"]],
 ] as const)(
     "changes an existing availability record with its identity locked for %s",
     async (role, features) => {
@@ -1826,7 +1851,7 @@ it.each([
     },
 );
 
-it.each(["Administrator", "First Officer", "Accountable Manager"])(
+it.each(["Administrator", "First Officer"])(
     "keeps staff-wide availability filters restricted to managers (%s)",
     async (role) => {
         const admin = role === "Administrator";
@@ -1834,9 +1859,7 @@ it.each(["Administrator", "First Officer", "Accountable Manager"])(
             "/personnel/availability",
             "availability-filter-scope",
             role,
-            admin
-                ? ["Personnel", "Availability", "User Accounts"]
-                : ["Availability"],
+            admin ? ["Personnel", "User Accounts"] : ["Availability"],
             "pilot-1",
         );
         if (admin) {

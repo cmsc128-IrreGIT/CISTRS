@@ -823,42 +823,67 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                                     aria-label="Personnel entry steps"
                                     className="isolate grid grid-cols-3 gap-2 rounded-t-[7px] bg-slate-50 shadow-[0_3px_6px_-4px_rgba(15,23,42,0.32)] px-2 py-2.5 sm:gap-3 sm:px-3"
                                 >
-                                    {steps.map((label, index) => (
-                                        <li
-                                            key={label}
-                                            aria-current={
-                                                index === step
-                                                    ? "step"
-                                                    : undefined
-                                            }
-                                            className="relative flex min-w-0 flex-col items-center gap-1.5 px-1 text-center after:absolute after:left-1/2 after:top-4 sm:after:top-[18px] after:z-0 after:h-px after:w-[calc(100%_+_0.5rem)] sm:after:w-[calc(100%_+_0.75rem)] after:bg-slate-300 after:content-[''] last:after:hidden"
-                                        >
-                                            <span
-                                                aria-hidden="true"
-                                                className={`relative z-10 grid size-8 sm:size-9 shrink-0 place-items-center rounded-full border text-base font-semibold ${index === step ? "border-[#0b2238] bg-[#0b2238] text-white" : index < step ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-500"}`}
+                                    {steps.map((label, index) => {
+                                        const Indicator =
+                                            index < step ? "button" : "div";
+                                        return (
+                                            <li
+                                                key={label}
+                                                aria-current={
+                                                    index === step
+                                                        ? "step"
+                                                        : undefined
+                                                }
+                                                className="relative flex min-w-0 flex-col items-center gap-1.5 px-1 text-center after:absolute after:left-1/2 after:top-4 sm:after:top-[18px] after:z-0 after:h-px after:w-[calc(100%_+_0.5rem)] sm:after:w-[calc(100%_+_0.75rem)] after:bg-slate-300 after:content-[''] last:after:hidden"
                                             >
-                                                {index < step ? (
-                                                    <Check
-                                                        size={18}
-                                                        strokeWidth={2.5}
+                                                <Indicator
+                                                    className={`relative z-10 flex min-h-11 w-full min-w-0 flex-col items-center gap-1.5 rounded-md px-1 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] ${index < step ? "cursor-pointer hover:bg-slate-100" : ""}`}
+                                                    {...(index < step
+                                                        ? {
+                                                              type: "button" as const,
+                                                              disabled:
+                                                                  is_saving,
+                                                              onClick: () => {
+                                                                  set_step(
+                                                                      index,
+                                                                  );
+                                                                  set_save_error(
+                                                                      "",
+                                                                  );
+                                                              },
+                                                          }
+                                                        : {})}
+                                                >
+                                                    <span
                                                         aria-hidden="true"
-                                                    />
-                                                ) : (
-                                                    index + 1
-                                                )}
-                                            </span>
-                                            <span
-                                                className={`text-xs leading-tight font-medium ${index === step ? "text-[#0b2238]" : "text-slate-500"}`}
-                                            >
-                                                {label}
-                                            </span>
-                                            {index < step && (
-                                                <span className="sr-only">
-                                                    Completed
-                                                </span>
-                                            )}
-                                        </li>
-                                    ))}
+                                                        className={`grid size-8 shrink-0 place-items-center rounded-full border text-base font-semibold sm:size-9 ${index === step ? "border-[#0b2238] bg-[#0b2238] text-white" : index < step ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-500"}`}
+                                                    >
+                                                        {index < step ? (
+                                                            <Check
+                                                                size={18}
+                                                                strokeWidth={
+                                                                    2.5
+                                                                }
+                                                                aria-hidden="true"
+                                                            />
+                                                        ) : (
+                                                            index + 1
+                                                        )}
+                                                    </span>
+                                                    <span
+                                                        className={`text-xs leading-tight font-medium ${index === step ? "text-[#0b2238]" : "text-slate-500"}`}
+                                                    >
+                                                        {label}
+                                                    </span>
+                                                    {index < step && (
+                                                        <span className="sr-only">
+                                                            Completed
+                                                        </span>
+                                                    )}
+                                                </Indicator>
+                                            </li>
+                                        );
+                                    })}
                                 </ol>
                                 <div className="min-w-0 space-y-3 px-3 py-3 sm:px-4 sm:py-4">
                                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-1">

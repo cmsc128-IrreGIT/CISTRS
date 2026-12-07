@@ -67,6 +67,33 @@ describe("Inventory form", () => {
             quantity: 5,
         });
     });
+    it("restores an unfinished item with its custom unit and opening stock", async () => {
+        const first = render_form();
+        await fill_required(first.user);
+        await first.user.selectOptions(
+            screen.getByLabelText("Location"),
+            "Store",
+        );
+        await first.user.clear(screen.getByLabelText("Opening quantity *"));
+        await first.user.type(screen.getByLabelText("Opening quantity *"), "5");
+        cleanup();
+
+        const { user, on_submit } = render_form();
+        expect(screen.getByLabelText("Item name *")).toHaveValue(
+            " Test Filter ",
+        );
+        expect(screen.getByLabelText("Opening quantity *")).toHaveValue(5);
+        expect(screen.getByLabelText("Location")).toHaveValue("Store");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(on_submit).toHaveBeenCalledExactlyOnceWith(valid_values, {
+            location_UUID: "location-1",
+            quantity: 5,
+        });
+        cleanup();
+
+        render_form();
+        expect(screen.getByLabelText("Item name *")).toHaveValue("");
+    });
     it("blocks blank required fields", async () => {
         const { user, on_submit } = render_form();
         await user.click(screen.getByRole("button", { name: "Save" }));

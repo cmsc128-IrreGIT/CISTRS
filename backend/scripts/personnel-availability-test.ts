@@ -1,4 +1,7 @@
-import { canManageStaffAvailability } from "../src/config/permissions.js";
+import {
+    canAccessStaffAvailability,
+    canManageStaffAvailability,
+} from "../src/config/permissions.js";
 // PER-02 integration test. Run from backend: npx tsx scripts/personnel-availability-test.ts
 // Creates a uniquely named local test database, seeds it, starts an isolated API,
 // and drops only that test database after the API has stopped.
@@ -11,7 +14,11 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
 
-type Me = { emp_UUID: string; features: string[] };
+type Me = {
+    emp_UUID: string;
+    features: string[];
+    position: { position_name: string };
+};
 type Availability = {
     availability_UUID: string;
     emp_UUID: string;
@@ -62,6 +69,18 @@ async function main() {
             "User Accounts",
         ]),
         true,
+    );
+    assert.equal(
+        canManageStaffAvailability(["Personnel", "User Accounts"]),
+        true,
+    );
+    assert.equal(
+        canAccessStaffAvailability(["Availability"], "First Officer"),
+        true,
+    );
+    assert.equal(
+        canAccessStaffAvailability(["Availability"], "Inventory Officer"),
+        false,
     );
     const source = new URL(process.env.DATABASE_URL ?? "");
     const password = process.env.SEED_DEFAULT_PASSWORD;
@@ -174,20 +193,31 @@ async function main() {
         const pilot = await login("angela.cruz");
         const quality = await login("patricia.flores");
         const inventory = await login("joshua.garcia");
+        const captain = await login("nicole.bautista");
         const adminMe = await call<Me>("GET", "/auth/me", 200, admin);
         const managerMe = await call<Me>("GET", "/auth/me", 200, manager);
         const pilotMe = await call<Me>("GET", "/auth/me", 200, pilot);
         const qualityMe = await call<Me>("GET", "/auth/me", 200, quality);
         const inventoryMe = await call<Me>("GET", "/auth/me", 200, inventory);
+        const captainMe = await call<Me>("GET", "/auth/me", 200, captain);
         assert.ok(
-            adminMe.features.includes("Availability") &&
+            adminMe.features.includes("Personnel") &&
                 adminMe.features.includes("User Accounts"),
         );
-        for (const actor of [managerMe, pilotMe]) {
+        for (const actor of [managerMe, pilotMe, captainMe]) {
             assert.ok(actor.features.includes("Availability"));
             assert.ok(!actor.features.includes("User Accounts"));
             assert.ok(!actor.features.includes("Personnel"));
         }
+        assert.match(
+            pilotMe.position.position_name,
+            /\b(first officer|pilot)\b/i,
+        );
+        assert.match(captainMe.position.position_name, /\bcaptain\b/i);
+        assert.doesNotMatch(
+            managerMe.position.position_name,
+            /\b(pilot|captain|first officer)\b/i,
+        );
         assert.ok(
             qualityMe.features.includes("Personnel") &&
                 qualityMe.features.includes("Availability"),
@@ -206,11 +236,15 @@ async function main() {
         };
         const query = `?from=${date}&to=${date}`;
         await call("GET", base, 401);
-        await call("GET", base, 200, inventory);
+        await call("GET", base, 200, admin);
+        for (const token of [manager, quality, inventory]) {
+            await call("GET", base, 403, token);
+        }
         await call("POST", base, 401, undefined, fields);
         await call("POST", base, 403, inventory, fields);
         await call("POST", base, 403, quality, fields);
-        for (const token of [admin, manager, pilot, quality]) {
+        await call("POST", base, 403, manager, fields);
+        for (const token of [admin, pilot, captain]) {
             assert.deepEqual(
                 await call<Availability[]>("GET", base + query, 200, token),
                 [],
@@ -221,6 +255,9 @@ async function main() {
         await call("GET", "/personnel/employees", 403, manager);
         await call("GET", "/personnel/directory", 200, pilot);
         await call("GET", "/personnel/recordable-staff", 200, pilot);
+        for (const token of [manager, quality, inventory]) {
+            await call("GET", "/personnel/recordable-staff", 403, token);
+        }
         await call("POST", base, 403, pilot, {
             ...fields,
             emp_UUID: managerMe.emp_UUID,
@@ -240,18 +277,10 @@ async function main() {
         const path = `${base}/${own.availability_UUID}`;
         await call("POST", base, 409, pilot, fields);
         await call("GET", path, 401);
-        assert.equal(
-            (await call<Availability>("GET", path, 200, inventory)).notes,
-            null,
-        );
-        assert.equal(
-            (await call<Availability>("GET", path, 200, manager)).notes,
-            null,
-        );
-        assert.equal(
-            (await call<Availability>("GET", path, 200, quality)).notes,
-            null,
-        );
+        for (const token of [inventory, manager, quality]) {
+            await call("GET", path, 403, token);
+        }
+        await call("GET", path, 404, captain);
         assert.equal(
             (await call<Availability>("GET", path, 200, admin)).notes,
             fields.notes,
@@ -259,6 +288,7 @@ async function main() {
         await call("PATCH", path, 403, manager, { status: "Unavailable" });
         await call("PATCH", path, 403, inventory, { status: "Unavailable" });
         await call("PATCH", path, 403, quality, { status: "Unavailable" });
+        await call("PATCH", path, 404, captain, { status: "Unavailable" });
         await call("PATCH", path, 401, undefined, { status: "Unavailable" });
         await call("PATCH", path, 400, pilot, { emp_UUID: managerMe.emp_UUID });
         await call("PATCH", path, 400, pilot, {});
@@ -277,15 +307,15 @@ async function main() {
         assert.equal(updated.status, "Unavailable");
         assert.equal(updated.notes, "Updated private note");
         // Read from separate authenticated sessions after the update.
-        const managerView = await call<Availability[]>(
+        const pilotView = await call<Availability[]>(
             "GET",
             base + query,
             200,
-            manager,
+            pilot,
         );
-        assert.equal(managerView.length, 1);
-        assert.equal(managerView[0].status, "Unavailable");
-        assert.equal(managerView[0].notes, null);
+        assert.equal(pilotView.length, 1);
+        assert.equal(pilotView[0].status, "Unavailable");
+        assert.equal(pilotView[0].notes, updated.notes);
         const adminView = await call<Availability[]>(
             "GET",
             base + query,
@@ -293,27 +323,6 @@ async function main() {
             admin,
         );
         assert.equal(adminView[0].notes, updated.notes);
-        const managerOwn = await call<Availability>(
-            "POST",
-            base,
-            201,
-            manager,
-            {
-                ...fields,
-                emp_UUID: managerMe.emp_UUID,
-                notes: "Manager own note",
-            },
-        );
-        const managerPath = `${base}/${managerOwn.availability_UUID}`;
-        assert.equal(
-            (
-                await call<Availability>("PATCH", managerPath, 200, manager, {
-                    status: "Unavailable",
-                })
-            ).status,
-            "Unavailable",
-        );
-        await call("PATCH", managerPath, 403, pilot, { status: "Available" });
         const adminCreated = await call<Availability>(
             "POST",
             base,
@@ -322,6 +331,28 @@ async function main() {
             { ...fields, emp_UUID: qualityMe.emp_UUID, notes: null },
         );
         assert.equal(adminCreated.emp_UUID, qualityMe.emp_UUID);
+        await call(
+            "GET",
+            `${base}/${adminCreated.availability_UUID}`,
+            404,
+            pilot,
+        );
+        await call(
+            "GET",
+            `${base}${query}&emp_UUID=${qualityMe.emp_UUID}`,
+            403,
+            pilot,
+        );
+        const pilotRows = await call<Availability[]>(
+            "GET",
+            base + query,
+            200,
+            pilot,
+        );
+        assert.deepEqual(
+            pilotRows.map((row) => row.availability_UUID),
+            [own.availability_UUID],
+        );
         const adminEdited = await call<Availability>(
             "PATCH",
             path,
@@ -330,18 +361,18 @@ async function main() {
             { status: "Available" },
         );
         assert.equal(adminEdited.status, "Available");
-        // Stable pagination with all three records on the same date.
+        // Stable pagination is available only to designated administrators.
         const seen = new Set<string>();
-        for (let offset = 0; offset < 3; offset++) {
+        for (let offset = 0; offset < 2; offset++) {
             const response = await fetch(
                 `${api}${base}${query}&limit=1&offset=${offset}`,
                 {
-                    headers: { Authorization: `Bearer ${manager}` },
+                    headers: { Authorization: `Bearer ${admin}` },
                     signal: AbortSignal.timeout(10000),
                 },
             );
             assert.equal(response.status, 200);
-            assert.equal(response.headers.get("x-total-count"), "3");
+            assert.equal(response.headers.get("x-total-count"), "2");
             assert.match(
                 response.headers.get("cache-control") ?? "",
                 /no-store/,
@@ -350,7 +381,7 @@ async function main() {
             assert.equal(rows.length, 1);
             seen.add(rows[0].availability_UUID);
         }
-        assert.equal(seen.size, 3);
+        assert.equal(seen.size, 2);
         console.log(
             "PASS pagination, total count, no-store and stable ordering",
         );
@@ -358,7 +389,7 @@ async function main() {
             "GET",
             `${base}${query}&emp_UUID=${pilotMe.emp_UUID}`,
             200,
-            manager,
+            admin,
         );
         assert.equal(filtered.length, 1);
         assert.equal(filtered[0].availability_UUID, own.availability_UUID);
@@ -375,7 +406,7 @@ async function main() {
                 "GET",
                 `${base}${query}&emp_UUID=${pilotMe.emp_UUID}`,
                 200,
-                manager,
+                admin,
             ),
             [],
         );
@@ -406,48 +437,44 @@ async function main() {
         } finally {
             await testDb.end();
         }
-        // Newly entitled roles use their own records on a separate date so the
-        // existing pagination and audit expectations remain unchanged.
         const mechanic = await login("ramon.villanueva");
-        const captain = await login("nicole.bautista");
-        for (const token of [inventory, quality, mechanic, captain]) {
-            const actor = await call<Me>("GET", "/auth/me", 200, token);
-            assert.ok(actor.features.includes("Availability"));
-            const ownRoster = await call<{ emp_UUID: string }[]>(
-                "GET",
-                "/personnel/recordable-staff",
-                200,
-                token,
-            );
-            assert.deepEqual(
-                ownRoster.map((row) => row.emp_UUID),
-                [actor.emp_UUID],
-            );
-            const created = await call<Availability>("POST", base, 201, token, {
-                ...fields,
-                emp_UUID: actor.emp_UUID,
-                date: "2026-12-20",
-                notes: "Owner-only note",
-            });
-            const ownPath = `${base}/${created.availability_UUID}`;
-            assert.equal(
-                (
-                    await call<Availability>("PATCH", ownPath, 200, token, {
-                        status: "Unavailable",
-                    })
-                ).status,
-                "Unavailable",
-            );
+        for (const token of [inventory, quality, mechanic, manager]) {
+            await call("GET", base, 403, token);
+            await call("GET", "/personnel/recordable-staff", 403, token);
             await call("POST", base, 403, token, fields);
-            await call("DELETE", ownPath, 403, token);
-            assert.equal(
-                (await call<Availability>("GET", ownPath, 200, pilot)).notes,
-                null,
-            );
-            await call("DELETE", ownPath, 200, admin);
         }
+        const captainRoster = await call<{ emp_UUID: string }[]>(
+            "GET",
+            "/personnel/recordable-staff",
+            200,
+            captain,
+        );
+        assert.deepEqual(
+            captainRoster.map((row) => row.emp_UUID),
+            [captainMe.emp_UUID],
+        );
+        const captainRecord = await call<Availability>(
+            "POST",
+            base,
+            201,
+            captain,
+            {
+                ...fields,
+                emp_UUID: captainMe.emp_UUID,
+                date: "2026-12-20",
+                notes: "Captain-only test note",
+            },
+        );
+        const captainPath = `${base}/${captainRecord.availability_UUID}`;
+        assert.equal(
+            (await call<Availability>("GET", captainPath, 200, captain)).notes,
+            "Captain-only test note",
+        );
+        await call("GET", captainPath, 404, pilot);
+        await call("DELETE", captainPath, 403, captain);
+        await call("DELETE", captainPath, 200, admin);
         console.log(
-            "PASS personal availability for inventory, maintenance, quality and captain",
+            "PASS availability is restricted to pilots and designated administrators",
         );
         console.log("\nAll PER-02 integration checks passed.");
     } finally {

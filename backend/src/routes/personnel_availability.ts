@@ -22,27 +22,26 @@ personnelAvailabilityRouter.use((_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     next();
 });
+personnelAvailabilityRouter.use(
+    requireFeature(FEATURE.Personnel, FEATURE.Availability),
+);
 
 // -----------------------------------------------------------------------------
 // Availability (EmployeeAvailability)
 
 // POST /api/personnel/availability
 // body: { emp_UUID, date, status, notes? }
-personnelAvailabilityRouter.post(
-    "/",
-    requireFeature(FEATURE.Availability),
-    async (req, res) => {
-        const input = parseOrThrow(createAvailabilitySchema, req.body);
-        const record = await createAvailability(input, req.user!);
-        await recordAuditEvent(req.user!, {
-            record_type: "EmployeeAvailability",
-            record_id: record.availability_UUID,
-            action: "CREATE",
-            summary: `Created availability record for employee ${record.emp_UUID}`,
-        });
-        res.status(201).json(record);
-    },
-);
+personnelAvailabilityRouter.post("/", async (req, res) => {
+    const input = parseOrThrow(createAvailabilitySchema, req.body);
+    const record = await createAvailability(input, req.user!);
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeAvailability",
+        record_id: record.availability_UUID,
+        action: "CREATE",
+        summary: "Created availability record",
+    });
+    res.status(201).json(record);
+});
 
 // GET /api/personnel/availability?emp_UUID=&from=&to=&limit=&offset=
 personnelAvailabilityRouter.get("/", async (req, res) => {
@@ -62,57 +61,45 @@ personnelAvailabilityRouter.get("/:availability_UUID", async (req, res) => {
 
 // PATCH /api/personnel/availability/:availability_UUID
 // body: { status?, notes? }
-personnelAvailabilityRouter.patch(
-    "/:availability_UUID",
-    requireFeature(FEATURE.Availability),
-    async (req, res) => {
-        const availability_UUID = parseUuid(
-            req.params.availability_UUID,
-            "availability ID",
-        );
-        const input = parseOrThrow(updateAvailabilitySchema, req.body);
-        const record = await updateAvailability(
-            availability_UUID,
-            input,
-            req.user!,
-        );
-        await recordAuditEvent(req.user!, {
-            record_type: "EmployeeAvailability",
-            record_id: availability_UUID,
-            action: "UPDATE",
-            summary: `Updated availability record ${availability_UUID}`,
-        });
-        res.json(record);
-    },
-);
+personnelAvailabilityRouter.patch("/:availability_UUID", async (req, res) => {
+    const availability_UUID = parseUuid(
+        req.params.availability_UUID,
+        "availability ID",
+    );
+    const input = parseOrThrow(updateAvailabilitySchema, req.body);
+    const record = await updateAvailability(
+        availability_UUID,
+        input,
+        req.user!,
+    );
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeAvailability",
+        record_id: availability_UUID,
+        action: "UPDATE",
+        summary: "Updated availability record",
+    });
+    res.json(record);
+});
 
 // DELETE /api/personnel/availability/:availability_UUID
-personnelAvailabilityRouter.delete(
-    "/:availability_UUID",
-    requireFeature(FEATURE.Availability),
-    async (req, res) => {
-        const availability_UUID = parseUuid(
-            req.params.availability_UUID,
-            "availability ID",
-        );
-        const result = await deleteAvailability(availability_UUID, req.user!);
-        await recordAuditEvent(req.user!, {
-            record_type: "EmployeeAvailability",
-            record_id: availability_UUID,
-            action: "DELETE",
-            summary: `Deleted availability record ${availability_UUID}`,
-        });
-        res.json(result);
-    },
-);
+personnelAvailabilityRouter.delete("/:availability_UUID", async (req, res) => {
+    const availability_UUID = parseUuid(
+        req.params.availability_UUID,
+        "availability ID",
+    );
+    const result = await deleteAvailability(availability_UUID, req.user!);
+    await recordAuditEvent(req.user!, {
+        record_type: "EmployeeAvailability",
+        record_id: availability_UUID,
+        action: "DELETE",
+        summary: "Deleted availability record",
+    });
+    res.json(result);
+});
 
 // POST /api/personnel/availability/range -- personal, create-only, inclusive dates.
-personnelAvailabilityRouter.post(
-    "/range",
-    requireFeature(FEATURE.Availability),
-    async (req, res) => {
-        const input = parseOrThrow(createAvailabilityRangeSchema, req.body);
-        const result = await createAvailabilityRange(input, req.user!);
-        res.status(201).json(result);
-    },
-);
+personnelAvailabilityRouter.post("/range", async (req, res) => {
+    const input = parseOrThrow(createAvailabilityRangeSchema, req.body);
+    const result = await createAvailabilityRange(input, req.user!);
+    res.status(201).json(result);
+});

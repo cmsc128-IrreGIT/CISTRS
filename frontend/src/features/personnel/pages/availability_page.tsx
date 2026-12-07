@@ -32,6 +32,7 @@ import { availability_service } from "../services/personnel_service";
 import { availability_statuses } from "../types/availability_types";
 import type { AvailabilityValues } from "../types/availability_types";
 import { usePersonnelDirectory } from "../hooks/use_personnel_directory";
+import { is_pilot_or_captain } from "../../../shared/components/navigation/workspace";
 import { personnel_date } from "../utils/personnel_records";
 import { button_styles } from "../../../shared/styles/button_styles";
 
@@ -134,7 +135,10 @@ function local_today() {
 export default function AvailabilityPage() {
     const { user } = useAuth();
     const can_manage = has_availability_management(user?.features);
-    const can_record = has_availability_access(user?.features);
+    const can_record = has_availability_access(
+        user?.features,
+        is_pilot_or_captain(user),
+    );
     // The Availability tab is for recording. All other staff can see the
     // current status in the read-only Personnel directory.
     if (!can_record) return <Navigate to="/personnel" replace />;
@@ -182,8 +186,7 @@ function AvailabilityRegister({
     } | null>(null);
     // Reuse the workspace's authorized staff and availability data.
     const directory = usePersonnelDirectory();
-    // The register is personal unless the account can manage availability.
-    // The Directory remains shared; non-admin recording uses the personal roster.
+    // Non-administrators see and record only their own availability.
     const personnel = directory.rows
         .filter(({ id }) => can_manage || id === employee_id)
         .map(({ id, name, position }) => ({

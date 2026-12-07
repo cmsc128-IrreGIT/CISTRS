@@ -4,7 +4,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
 import {
-    FEATURE,
+    canAccessStaffAvailability,
     canManageStaffAvailability,
 } from "../../config/permissions.js";
 import type { AuthUser } from "../../middleware/auth.js";
@@ -82,8 +82,7 @@ export const updateAvailabilitySchema = z
 
 export type UpdateAvailabilityInput = z.infer<typeof updateAvailabilitySchema>;
 
-// Staff-wide management requires Personnel and User Accounts in addition to the baseline Availability feature.
-type AvailabilityActor = Pick<AuthUser, "emp_UUID" | "features">;
+type AvailabilityActor = Pick<AuthUser, "emp_UUID" | "features" | "position">;
 
 function canManageAvailability(actor: AvailabilityActor) {
     return canManageStaffAvailability(actor.features);
@@ -91,12 +90,30 @@ function canManageAvailability(actor: AvailabilityActor) {
 
 function assertCanReadAvailability(actor: AvailabilityActor) {
     if (
-        !actor.features.includes(FEATURE.Personnel) &&
-        !actor.features.includes(FEATURE.Availability)
+        !canAccessStaffAvailability(
+            actor.features,
+            actor.position.position_name,
+        )
     ) {
         throw new HttpError(
             403,
-            "You do not have permission to view availability",
+            "Availability is only available to pilots and designated administrators",
+        );
+    }
+}
+
+function assertCanReadEmployeeAvailability(
+    actor: AvailabilityActor,
+    emp_UUID: string,
+    hide_non_owner = false,
+) {
+    assertCanReadAvailability(actor);
+    if (actor.emp_UUID !== emp_UUID && !canManageAvailability(actor)) {
+        throw new HttpError(
+            hide_non_owner ? 404 : 403,
+            hide_non_owner
+                ? "Availability record not found"
+                : "You can only view your own availability",
         );
     }
 }
@@ -105,12 +122,7 @@ function assertCanWriteAvailability(
     actor: AvailabilityActor,
     emp_UUID: string,
 ) {
-    if (!actor.features.includes(FEATURE.Availability)) {
-        throw new HttpError(
-            403,
-            "You do not have permission to record availability",
-        );
-    }
+    assertCanReadAvailability(actor);
     if (actor.emp_UUID !== emp_UUID && !canManageAvailability(actor)) {
         throw new HttpError(403, "You can only record your own availability");
     }
@@ -134,8 +146,8 @@ function toAvailabilityResponse(
 ) {
     return {
         ...record,
-        // All active staff can see statuses; only the owner and authorized
-        // personnel administrators can read private availability notes.
+        // Only the owner and designated availability administrators can read
+        // records; notes are never exposed to other employees.
         notes:
             actor.emp_UUID === record.emp_UUID || canManageAvailability(actor)
                 ? record.notes
@@ -226,10 +238,13 @@ export async function listAvailability(
     if (query.from && query.to && query.from > query.to) {
         throw new HttpError(400, "from cannot be after to");
     }
+    if (query.emp_UUID)
+        assertCanReadEmployeeAvailability(actor, query.emp_UUID);
     const where: Prisma.EmployeeAvailabilityWhereInput = {};
-
-    if (query.emp_UUID) {
-        where.emp_UUID = query.emp_UUID;
+    if (canManageAvailability(actor)) {
+        if (query.emp_UUID) where.emp_UUID = query.emp_UUID;
+    } else {
+        where.emp_UUID = actor.emp_UUID;
     }
 
     if (query.from || query.to) {
@@ -264,10 +279,9 @@ export async function getAvailability(
     actor: AvailabilityActor,
 ) {
     assertCanReadAvailability(actor);
-    return toAvailabilityResponse(
-        await findAvailabilityOr404(availability_UUID),
-        actor,
-    );
+    const record = await findAvailabilityOr404(availability_UUID);
+    assertCanReadEmployeeAvailability(actor, record.emp_UUID, true);
+    return toAvailabilityResponse(record, actor);
 }
 
 // -----------------------------------------------------------------------------
@@ -279,7 +293,9 @@ export async function updateAvailability(
     input: UpdateAvailabilityInput,
     actor: AvailabilityActor,
 ) {
+    assertCanReadAvailability(actor);
     const existing = await findAvailabilityOr404(availability_UUID);
+    assertCanReadEmployeeAvailability(actor, existing.emp_UUID, true);
 
     assertCanWriteAvailability(actor, existing.emp_UUID);
 
@@ -369,7 +385,7 @@ export async function createAvailabilityRange(
                             record_type: "EmployeeAvailability",
                             record_id: record.availability_UUID,
                             action: "CREATE",
-                            summary: `Created availability record for employee ${input.emp_UUID}`,
+                            summary: "Created availability record",
                         },
                         tx,
                     );

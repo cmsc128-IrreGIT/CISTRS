@@ -1,18 +1,20 @@
-// PER-01: authenticated active employees receive Availability in their effective
-// session features. Keep explicit checks to reject missing/invalid sessions.
-export function has_availability_access(features: readonly string[] = []) {
-    return features.includes("Availability");
+// Availability is a baseline session grant; role and admin features determine
+// who may actually read or record availability.
+export function has_availability_access(
+    features: readonly string[] = [],
+    pilot = false,
+) {
+    return pilot || has_availability_management(features);
 }
 
-export function has_availability_read_access(features: readonly string[] = []) {
-    return has_availability_access(features) || features.includes("Personnel");
+export function has_availability_read_access(
+    features: readonly string[] = [],
+    pilot = false,
+) {
+    return has_availability_access(features, pilot);
 }
 
-// Do not infer administrator authority from the workspace or the baseline grant.
+// Do not infer administrator authority from the workspace or baseline grants.
 export function has_availability_management(features: readonly string[] = []) {
-    return (
-        has_availability_access(features) &&
-        features.includes("Personnel") &&
-        features.includes("User Accounts")
-    );
+    return features.includes("Personnel") && features.includes("User Accounts");
 }

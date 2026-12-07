@@ -25,8 +25,7 @@ export function usePersonnelRecords(
     const [records, set_records] = useState<PersonnelRecord[]>();
     const [error, set_error] = useState<Error>();
     const [attempt, set_attempt] = useState(0);
-    // Only the personal register uses employee-scoped availability; the Directory
-    // retains the authorized staff-wide status view from PER-02.
+    // Non-administrators always receive only their own availability records.
     const availability = useAvailability(
         enabled && can_read_availability,
         account_id,

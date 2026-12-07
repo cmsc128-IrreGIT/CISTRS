@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { canManageStaffAvailability } from "../config/permissions.js";
+import {
+    canAccessStaffAvailability,
+    canManageStaffAvailability,
+} from "../config/permissions.js";
+import { HttpError } from "../lib/httpError.js";
 import { parseOrThrow } from "../lib/validate.js";
 import {
     listStaffDirectory,
@@ -31,11 +35,22 @@ staffLookupRouter.get("/", async (req, res) => {
 });
 
 // GET /api/personnel/recordable-staff
-// Availability is independent of Directory access. A regular recorder receives
-// only their own identity; explicit availability administrators may select staff.
+// Only pilots and designated administrators can access the personal roster.
+// Pilots receive only their own identity; administrators may select staff.
 export const recordableStaffRouter = Router();
 recordableStaffRouter.get("/", async (req, res) => {
     const actor = req.user!;
+    if (
+        !canAccessStaffAvailability(
+            actor.features,
+            actor.position.position_name,
+        )
+    ) {
+        throw new HttpError(
+            403,
+            "Availability is only available to pilots and designated administrators",
+        );
+    }
     const canManage = canManageStaffAvailability(actor.features);
     // Derive scope from the authenticated session, never from a caller-supplied ID.
     res.set("Cache-Control", "private, no-store");

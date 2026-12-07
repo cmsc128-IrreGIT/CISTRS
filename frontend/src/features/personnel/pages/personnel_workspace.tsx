@@ -10,6 +10,7 @@ import {
     has_availability_management,
     has_availability_read_access,
 } from "../config/availability_access";
+import { is_pilot_or_captain } from "../../../shared/components/navigation/workspace";
 import { useLocation, Navigate, Outlet, useMatch } from "react-router";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
@@ -238,7 +239,8 @@ export default function PersonnelWorkspace() {
         );
     const has_personnel = user.features.includes("Personnel");
     const admin = has_personnel && user.features.includes("User Accounts");
-    const can_view_availability = has_availability_access(user.features);
+    const pilot = is_pilot_or_captain(user);
+    const can_view_availability = has_availability_access(user.features, pilot);
     const manages_availability = has_availability_management(user.features);
     const target =
         raw_target === "me"
@@ -279,13 +281,13 @@ export default function PersonnelWorkspace() {
             can_view_qualifications={has_personnel}
             qualification_only={!admin && Boolean(professional_view)}
             can_view_availability={can_view_availability}
-            can_read_availability={has_availability_read_access(user.features)}
+            can_read_availability={has_availability_read_access(
+                user.features,
+                pilot,
+            )}
             personal_roster={personal_roster}
             availability_employee_id={
-                record_view_id ??
-                (availability_route && !manages_availability
-                    ? user.emp_UUID
-                    : undefined)
+                manages_availability ? record_view_id : user.emp_UUID
             }
             record_view_id={record_view_id}
         />

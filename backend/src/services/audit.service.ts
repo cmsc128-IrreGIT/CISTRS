@@ -42,6 +42,25 @@ export const auditQuerySchema = z.object({
 
 export type AuditQuery = z.infer<typeof auditQuerySchema>;
 
+function auditSummaryForResponse(record: {
+    record_type: string;
+    action: string;
+    summary: string;
+}) {
+    if (record.record_type !== "EmployeeAvailability") return record.summary;
+
+    switch (record.action) {
+        case "CREATE":
+            return "Created availability record";
+        case "UPDATE":
+            return "Updated availability record";
+        case "DELETE":
+            return "Deleted availability record";
+        default:
+            return "Changed availability record";
+    }
+}
+
 export async function recordAuditEvent(
     actor: AuditActor,
     event: AuditEventInput,
@@ -126,15 +145,9 @@ export async function listAuditEvents(query: AuditQuery) {
             take: query.limit,
             skip: query.offset,
             select: {
-                audit_UUID: true,
                 record_type: true,
-                record_id: true,
                 action: true,
                 summary: true,
-                previous_values: true,
-                updated_values: true,
-                actor_emp_UUID: true,
-                actor_account_UUID: true,
                 actor_username: true,
                 actor_name: true,
                 created_at: true,
@@ -142,5 +155,12 @@ export async function listAuditEvents(query: AuditQuery) {
         }),
     ]);
 
-    return { total, records };
+    return {
+        total,
+        records: records.map((record, index) => ({
+            ...record,
+            summary: auditSummaryForResponse(record),
+            event_key: query.offset + index,
+        })),
+    };
 }

@@ -19,6 +19,8 @@ vi.mock(
     }),
 );
 import { aircraft_document_service } from "../../src/features/aircraft/services/aircraft_document_service";
+import { get_dashboard_config } from "../../src/features/dashboard/config/dashboard_config";
+import { is_pilot_or_captain } from "../../src/shared/components/navigation/workspace";
 vi.mock(
     "../../src/features/aircraft/services/aircraft_document_service",
     () => ({
@@ -486,6 +488,62 @@ it("keeps pilot navigation usable and retries failed records", async () => {
     }
 });
 
+it("loads a Captain's own availability with Availability and Logbook access", async () => {
+    state.position = "Captain";
+    state.features = ["Dashboard", "Logbook", "Availability"];
+    const { availability_service } =
+        await import("../../src/features/personnel/services/personnel_service");
+    const list = vi
+        .spyOn(availability_service, "list")
+        .mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
+
+    try {
+        expect(
+            is_pilot_or_captain({
+                account_UUID: "account-1",
+                emp_UUID: "e",
+                username: "captain",
+                position: {
+                    position_UUID: "position-1",
+                    position_name: "Captain",
+                },
+                features: ["Logbook", "Availability"],
+            }),
+        ).toBe(true);
+        const dashboard = get_dashboard_config(
+            "default",
+            ["Logbook"],
+            false,
+            true,
+        );
+        expect(dashboard.panels).toContain("availability");
+
+        show();
+        expect(
+            await screen.findByRole("heading", {
+                name: "My availability & reminders",
+            }),
+        ).toBeInTheDocument();
+        expect(list).toHaveBeenCalledWith({
+            emp_UUID: "e",
+            limit: 200,
+            offset: 0,
+        });
+    } finally {
+        list.mockRestore();
+    }
+});
+
+it("does not grant availability to a nonpilot baseline session", () => {
+    const dashboard = get_dashboard_config(
+        "default",
+        ["Dashboard", "Inventory", "Availability"],
+        false,
+    );
+    expect(dashboard.metrics).not.toContain("availability");
+    expect(dashboard.panels).not.toContain("availability");
+});
+
 it("excludes decommissioned parts from the Inventory count and stock alerts", async () => {
     state.features = ["Dashboard", "Inventory"];
     state.position = "Inventory Staff";
@@ -516,7 +574,7 @@ it("shows today beside Overview and summarizes the mechanic’s workspace", asyn
 });
 
 it.each([
-    [["Dashboard", "Availability", "Personnel", "User Accounts"], true],
+    [["Dashboard", "Personnel", "User Accounts"], true],
     [["Dashboard", "Personnel"], false],
     [["Dashboard", "Availability"], false],
     [["Dashboard"], false],
@@ -594,14 +652,7 @@ function availability_test_record(
     };
 }
 
-it.each([
-    "First Officer",
-    "Accountable Manager",
-    "Inventory Officer",
-    "Chief Aircraft Mechanic",
-    "Quality Manager",
-    "Other staff",
-])(
+it.each(["First Officer", "Captain"])(
     "shows today's saved personal availability in Overview for %s",
     async (position) => {
         state.position = position;
@@ -675,9 +726,15 @@ it("shows staff availability counts for today in the administrator Overview", as
     }
 });
 
-it("does not request availability for an account without either read permission", async () => {
-    state.position = "Inventory Officer";
-    state.features = ["Dashboard"];
+it.each([
+    "Accountable Manager",
+    "Inventory Officer",
+    "Chief Aircraft Mechanic",
+    "Quality Manager",
+    "Other staff",
+])("does not request availability for nonpilot %s", async (position) => {
+    state.position = position;
+    state.features = ["Dashboard", "Availability"];
     const list = vi
         .spyOn(availability_service, "list")
         .mockResolvedValue({ items: [], total: 0, page: 1, limit: 200 });
@@ -695,7 +752,7 @@ it("does not request availability for an account without either read permission"
     }
 });
 
-it("does not turn User Accounts permission into staff availability management", async () => {
+it("does not grant availability from User Accounts alone", async () => {
     state.position = "President / CEO";
     state.features = ["Dashboard", "Availability", "User Accounts"];
     const list = vi
@@ -704,16 +761,12 @@ it("does not turn User Accounts permission into staff availability management", 
     try {
         show();
         expect(
-            await screen.findByRole("link", {
-                name: /My availability.*Not recorded/i,
-            }),
-        ).toHaveAttribute("href", "/personnel/availability");
+            screen.queryByRole("link", { name: /^My availability/ }),
+        ).not.toBeInTheDocument();
         expect(
             screen.queryByRole("link", { name: /^Personnel availability/ }),
         ).not.toBeInTheDocument();
-        expect(list).toHaveBeenCalledWith(
-            expect.objectContaining({ emp_UUID: "e" }),
-        );
+        expect(list).not.toHaveBeenCalled();
     } finally {
         list.mockRestore();
     }
