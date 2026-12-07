@@ -38,14 +38,8 @@ function assertAvailabilityAccess(actor: AuthUser) {
 }
 
 function assertRecordAccess(actor: AuthUser, emp_UUID: string) {
-    if (
-        !isDesignatedAdmin(actor) &&
-        actor.emp_UUID !== emp_UUID
-    ) {
-        throw new HttpError(
-            403,
-            "You can only manage your own availability",
-        );
+    if (!isDesignatedAdmin(actor) && actor.emp_UUID !== emp_UUID) {
+        throw new HttpError(403, "You can only manage your own availability");
     }
 }
 
@@ -81,10 +75,7 @@ personnelAvailabilityRouter.get("/", async (req, res) => {
     const query = parseOrThrow(listAvailabilityQuerySchema, req.query);
     if (!isDesignatedAdmin(actor)) {
         if (query.emp_UUID && query.emp_UUID !== actor.emp_UUID) {
-            throw new HttpError(
-                403,
-                "You can only view your own availability",
-            );
+            throw new HttpError(403, "You can only view your own availability");
         }
         query.emp_UUID = actor.emp_UUID;
     }
@@ -102,52 +93,43 @@ personnelAvailabilityRouter.get("/:availability_UUID", async (req, res) => {
     res.json(record);
 });
 
-personnelAvailabilityRouter.patch(
-    "/:availability_UUID",
-    async (req, res) => {
-        const availability_UUID = parseUuid(
-            req.params.availability_UUID,
-            "availability ID",
-        );
-        const actor = req.user!;
-        const existing = await getAvailability(availability_UUID);
-        assertRecordAccess(actor, existing.emp_UUID);
-        const input = parseOrThrow(updateAvailabilitySchema, req.body);
-        const record = await updateAvailability(
-            availability_UUID,
-            input,
-            actor.emp_UUID,
-        );
-        await recordAuditEvent(actor, {
-            record_type: "EmployeeAvailability",
-            record_id: availability_UUID,
-            action: "UPDATE",
-            summary: `Updated availability record ${availability_UUID}`,
-        });
-        res.json(record);
-    },
-);
+personnelAvailabilityRouter.patch("/:availability_UUID", async (req, res) => {
+    const availability_UUID = parseUuid(
+        req.params.availability_UUID,
+        "availability ID",
+    );
+    const actor = req.user!;
+    const existing = await getAvailability(availability_UUID);
+    assertRecordAccess(actor, existing.emp_UUID);
+    const input = parseOrThrow(updateAvailabilitySchema, req.body);
+    const record = await updateAvailability(
+        availability_UUID,
+        input,
+        actor.emp_UUID,
+    );
+    await recordAuditEvent(actor, {
+        record_type: "EmployeeAvailability",
+        record_id: availability_UUID,
+        action: "UPDATE",
+        summary: `Updated availability record ${availability_UUID}`,
+    });
+    res.json(record);
+});
 
-personnelAvailabilityRouter.delete(
-    "/:availability_UUID",
-    async (req, res) => {
-        const availability_UUID = parseUuid(
-            req.params.availability_UUID,
-            "availability ID",
-        );
-        const actor = req.user!;
-        const existing = await getAvailability(availability_UUID);
-        assertRecordAccess(actor, existing.emp_UUID);
-        const result = await deleteAvailability(
-            availability_UUID,
-            actor.emp_UUID,
-        );
-        await recordAuditEvent(actor, {
-            record_type: "EmployeeAvailability",
-            record_id: availability_UUID,
-            action: "DELETE",
-            summary: `Deleted availability record ${availability_UUID}`,
-        });
-        res.json(result);
-    },
-);
+personnelAvailabilityRouter.delete("/:availability_UUID", async (req, res) => {
+    const availability_UUID = parseUuid(
+        req.params.availability_UUID,
+        "availability ID",
+    );
+    const actor = req.user!;
+    const existing = await getAvailability(availability_UUID);
+    assertRecordAccess(actor, existing.emp_UUID);
+    const result = await deleteAvailability(availability_UUID, actor.emp_UUID);
+    await recordAuditEvent(actor, {
+        record_type: "EmployeeAvailability",
+        record_id: availability_UUID,
+        action: "DELETE",
+        summary: `Deleted availability record ${availability_UUID}`,
+    });
+    res.json(result);
+});

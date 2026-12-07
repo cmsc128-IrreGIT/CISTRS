@@ -84,9 +84,7 @@ export default function DashboardPage() {
     const can_view_availability = pilot || designated_admin;
     const summary = useDashboardSummary(
         uses_inventory,
-        uses_availability && can_view_availability
-            ? user?.emp_UUID
-            : undefined,
+        uses_availability && can_view_availability ? user?.emp_UUID : undefined,
     );
     const reminders = usePilotReminders(
         (workspace === "pilot" || workspace === "pilot_mechanic") &&

@@ -103,9 +103,7 @@ export function get_dashboard_config(
     const logbook = allowed("Logbook");
     const personnel = allowed("Personnel");
     const pilot =
-        is_pilot ||
-        workspace === "pilot" ||
-        workspace === "pilot_mechanic";
+        is_pilot || workspace === "pilot" || workspace === "pilot_mechanic";
     const config = dashboards[workspace];
     const inventory_dashboard = inventory && config.panels.includes("stock");
     const designated_admin = personnel && allowed("User Accounts");
@@ -118,12 +116,10 @@ export function get_dashboard_config(
         due: maintenance,
         work: maintenance,
         checklists: pilot && logbook,
-        staff_availability:
-            workspace === "administrator" && designated_admin,
+        staff_availability: workspace === "administrator" && designated_admin,
         logbook: logbook && !inventory_dashboard,
         personnel: personnel && !inventory_dashboard && !logbook,
-        availability:
-            !inventory_dashboard && (pilot || designated_admin),
+        availability: !inventory_dashboard && (pilot || designated_admin),
     };
     const panel_access: Record<Panel, boolean> = {
         stock: inventory,

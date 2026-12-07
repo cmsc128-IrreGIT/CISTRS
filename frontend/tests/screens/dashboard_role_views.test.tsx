@@ -499,7 +499,10 @@ it("loads a Captain's own availability with Logbook access", async () => {
                 account_UUID: "account-1",
                 emp_UUID: "e",
                 username: "captain",
-                position: { position_UUID: "position-1", position_name: "Captain" },
+                position: {
+                    position_UUID: "position-1",
+                    position_name: "Captain",
+                },
                 features: ["Logbook"],
             }),
         ).toBe(true);

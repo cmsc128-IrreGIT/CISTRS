@@ -119,7 +119,11 @@ personnelRouter.post(
 //    X-Total-Count holds the total number of matches.
 // Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 personnelRouter.get("/employees", async (req, res) => {
-    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    const hasPagingParams =
+        req.query.limit ||
+        req.query.offset ||
+        req.query.sort_by ||
+        req.query.search;
     if (hasPagingParams) {
         const query = parseOrThrow(listEmployeesQuerySchemaV2, req.query);
         const result = await listEmployeesWithQuery(query);

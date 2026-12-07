@@ -16,10 +16,7 @@ export interface AvailabilityRecordExtended extends Omit<
     [key: string]: string;
 }
 
-export default function useAvailability(
-    enabled = true,
-    emp_UUID?: string,
-) {
+export default function useAvailability(enabled = true, emp_UUID?: string) {
     const [version, set_version] = useState(0);
     const [result, set_result] = useState<{
         version: number;
@@ -62,9 +59,7 @@ export default function useAvailability(
         };
     }, [emp_UUID, enabled, version]);
     const current =
-        enabled &&
-        result?.version === version &&
-        result.emp_UUID === emp_UUID
+        enabled && result?.version === version && result.emp_UUID === emp_UUID
             ? result
             : undefined;
     return {

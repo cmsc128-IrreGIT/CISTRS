@@ -95,12 +95,10 @@ export default function AvailabilityPage() {
     const { user } = useAuth();
     const designated_admin = Boolean(
         user?.features.includes("Personnel") &&
-            user.features.includes("User Accounts"),
+        user.features.includes("User Accounts"),
     );
     const directory_access = designated_admin;
-    const can_record = Boolean(
-        is_pilot_or_captain(user) || designated_admin,
-    );
+    const can_record = Boolean(is_pilot_or_captain(user) || designated_admin);
     // The Availability tab is for recording. All other staff can see the
     // current status in the read-only Personnel directory.
     if (!can_record) return <Navigate to="/personnel" replace />;
