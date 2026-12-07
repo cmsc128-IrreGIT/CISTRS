@@ -33,10 +33,11 @@ export default function useDashboardSummary(
     const personnel_state = usePersonnel(
         Boolean(user?.features.includes("Personnel")),
     );
-    const availability_enabled = Boolean(
-        employee_id && user?.features.includes("Personnel"),
+    const availability_enabled = Boolean(employee_id);
+    const availability = useAvailability(
+        availability_enabled,
+        employee_id,
     );
-    const availability = useAvailability();
     const availability_state = {
         ...availability,
         enabled: availability_enabled,

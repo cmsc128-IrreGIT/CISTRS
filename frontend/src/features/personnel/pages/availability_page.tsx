@@ -19,6 +19,7 @@ import useAvailability from "../hooks/use_availability";
 import { availability_service } from "../services/personnel_service";
 import { availability_statuses } from "../types/availability_types";
 import type { AvailabilityValues } from "../types/availability_types";
+import { is_pilot_or_captain } from "../../../shared/components/navigation/workspace";
 import { usePersonnelRecords } from "../hooks/use_personnel_directory";
 import { personnel_date } from "../utils/personnel_records";
 import { button_styles } from "../../../shared/styles/button_styles";
@@ -92,8 +93,14 @@ function local_today() {
 
 export default function AvailabilityPage() {
     const { user } = useAuth();
-    const directory_access = Boolean(user?.features.includes("Personnel"));
-    const can_record = Boolean(user?.features.includes("Availability"));
+    const designated_admin = Boolean(
+        user?.features.includes("Personnel") &&
+            user.features.includes("User Accounts"),
+    );
+    const directory_access = designated_admin;
+    const can_record = Boolean(
+        is_pilot_or_captain(user) || designated_admin,
+    );
     // The Availability tab is for recording. All other staff can see the
     // current status in the read-only Personnel directory.
     if (!can_record) return <Navigate to="/personnel" replace />;
@@ -102,6 +109,7 @@ export default function AvailabilityPage() {
         <AvailabilityRegister
             key={user?.account_UUID}
             account_id={user?.account_UUID}
+            employee_id={user?.emp_UUID}
             directory_access={directory_access}
             can_record={can_record}
         />
@@ -110,10 +118,12 @@ export default function AvailabilityPage() {
 
 function AvailabilityRegister({
     account_id,
+    employee_id,
     directory_access,
     can_record,
 }: {
     account_id?: string;
+    employee_id?: string;
     directory_access: boolean;
     can_record: boolean;
 }) {
@@ -135,11 +145,9 @@ function AvailabilityRegister({
         Boolean(account_id),
         directory_access,
     );
-    const personnel = directory.rows.map(({ id, name, position }) => ({
-        id,
-        name,
-        position,
-    }));
+    const personnel = directory.rows
+        .filter((row) => directory_access || row.id === employee_id)
+        .map(({ id, name, position }) => ({ id, name, position }));
     const {
         records,
         loading: availLoading,

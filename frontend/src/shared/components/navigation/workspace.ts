@@ -9,6 +9,14 @@ export type Workspace =
     | "pilot_mechanic"
     | "default";
 
+export function is_pilot_or_captain(user: SessionUser | null) {
+    const labels = [
+        ...(user?.roles ?? []),
+        user?.position?.position_name ?? "",
+    ];
+    return /\b(pilot|captain)\b/i.test(labels.join(" "));
+}
+
 export function get_workspace(user: SessionUser | null): Workspace {
     const roles = user?.roles ?? [];
     const identify = (labels: string[]) => {

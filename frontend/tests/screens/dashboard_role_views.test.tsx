@@ -18,6 +18,8 @@ vi.mock(
     }),
 );
 import { aircraft_document_service } from "../../src/features/aircraft/services/aircraft_document_service";
+import { get_dashboard_config } from "../../src/features/dashboard/config/dashboard_config";
+import { is_pilot_or_captain } from "../../src/shared/components/navigation/workspace";
 vi.mock(
     "../../src/features/aircraft/services/aircraft_document_service",
     () => ({
@@ -482,6 +484,45 @@ it("keeps pilot navigation usable and retries failed records", async () => {
     }
 });
 
+it("loads a Captain's own availability with Logbook access", async () => {
+    state.position = "Captain";
+    state.features = ["Dashboard", "Logbook"];
+    const { availability_service } =
+        await import("../../src/features/personnel/services/personnel_service");
+    const list = vi
+        .spyOn(availability_service, "list")
+        .mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
+
+    try {
+        expect(
+            is_pilot_or_captain({
+                account_UUID: "account-1",
+                emp_UUID: "e",
+                username: "captain",
+                position: { position_UUID: "position-1", position_name: "Captain" },
+                features: ["Logbook"],
+            }),
+        ).toBe(true);
+        const dashboard = get_dashboard_config(
+            "default",
+            ["Logbook"],
+            false,
+            true,
+        );
+        expect(dashboard.panels).toContain("availability");
+
+        show();
+        expect(
+            await screen.findByRole("heading", {
+                name: "My availability & reminders",
+            }),
+        ).toBeInTheDocument();
+        expect(list).toHaveBeenCalledWith({ emp_UUID: "e" });
+    } finally {
+        list.mockRestore();
+    }
+});
+
 it("excludes decommissioned parts from the Inventory count and stock alerts", async () => {
     state.features = ["Dashboard", "Inventory"];
     state.position = "Inventory Staff";
@@ -512,8 +553,9 @@ it("shows today beside Overview and summarizes the mechanic’s workspace", asyn
 });
 
 it.each([
-    [["Dashboard", "Personnel"], true],
-    [["Dashboard", "Availability"], true],
+    [["Dashboard", "Personnel", "User Accounts"], true],
+    [["Dashboard", "Personnel"], false],
+    [["Dashboard", "Availability"], false],
     [["Dashboard"], false],
 ] as const)(
     "shows the admin availability shortcut only with an allowed feature",

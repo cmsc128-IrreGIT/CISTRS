@@ -16,10 +16,14 @@ export interface AvailabilityRecordExtended extends Omit<
     [key: string]: string;
 }
 
-export default function useAvailability(enabled = true) {
+export default function useAvailability(
+    enabled = true,
+    emp_UUID?: string,
+) {
     const [version, set_version] = useState(0);
     const [result, set_result] = useState<{
         version: number;
+        emp_UUID?: string;
         records: AvailabilityRecordExtended[];
         error: string | null;
     }>();
@@ -27,7 +31,7 @@ export default function useAvailability(enabled = true) {
         if (!enabled) return;
         let active = true;
         availability_service
-            .list()
+            .list(emp_UUID ? { emp_UUID } : undefined)
             .then((response) => {
                 // Convert backend format to frontend format with all fields + aliases
                 // Ensure notes is string (not null) for index signature compatibility
@@ -38,12 +42,14 @@ export default function useAvailability(enabled = true) {
                     personnel_name: "", // Will be populated by the component
                     notes: item.notes ?? "",
                 }));
-                if (active) set_result({ version, records, error: null });
+                if (active)
+                    set_result({ version, emp_UUID, records, error: null });
             })
             .catch((err: unknown) => {
                 if (active)
                     set_result({
                         version,
+                        emp_UUID,
                         records: [],
                         error:
                             err instanceof Error
@@ -54,8 +60,13 @@ export default function useAvailability(enabled = true) {
         return () => {
             active = false;
         };
-    }, [enabled, version]);
-    const current = enabled && result?.version === version ? result : undefined;
+    }, [emp_UUID, enabled, version]);
+    const current =
+        enabled &&
+        result?.version === version &&
+        result.emp_UUID === emp_UUID
+            ? result
+            : undefined;
     return {
         records: current?.records ?? [],
         loading: enabled && !current,

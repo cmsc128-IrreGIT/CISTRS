@@ -18,6 +18,7 @@ import { logbookRouter } from "./routes/logbook.js";
 import { lookupsRouter } from "./routes/lookups.js";
 import { maintenanceRouter } from "./routes/maintenance.js";
 import { personnelRouter, profilePhotoFileRouter } from "./routes/personnel.js";
+import { personnelAvailabilityRouter } from "./routes/personnel_availability.js";
 import { staffDirectoryRouter } from "./routes/staff_directory.js";
 import { usersRouter } from "./routes/users.js";
 import { notificationsRouter } from "./routes/notifications.js";
@@ -65,6 +66,7 @@ app.use(
     requireFeature(FEATURE.Maintenance),
     maintenanceRouter,
 );
+app.use("/api/personnel/availability", personnelAvailabilityRouter);
 // Basic staff information is available to any authenticated account.
 // Full employee records remain protected by the Personnel feature.
 app.use("/api/personnel/directory", staffDirectoryRouter);
