@@ -1,17 +1,25 @@
 import { ApiConnectionError, ApiError } from "../../../shared/api/client";
 
 const account_access_messages = new Set([
-    "This account is not active. Contact an administrator.",
     "Employee record is inactive. Contact an administrator.",
     "Your assigned position is inactive. Contact an administrator.",
     "No system features are assigned to your position. Contact an administrator.",
 ]);
 
+// The inactive state is only returned for the exact, recognized HTTP 403 response.
+export const inactive_account_message =
+    "Your account is inactive and cannot sign in. Contact your administrator for help restoring access.";
+
 export function sign_in_error(cause: unknown) {
     if (cause instanceof ApiError) {
-        if (cause.status === 401)
-            return "Invalid username or password. Check both and try again.";
+        if (cause.status === 401) return "Invalid username or password.";
         if (cause.status === 403) {
+            if (
+                cause.message ===
+                "This account is not active. Contact an administrator."
+            ) {
+                return inactive_account_message;
+            }
             return account_access_messages.has(cause.message)
                 ? cause.message
                 : "Your account cannot sign in. Contact your administrator.";
