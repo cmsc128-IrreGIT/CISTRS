@@ -97,7 +97,7 @@ export default function InventoryUnitField({
                                     event.currentTarget.focus();
                                     set_open(!open);
                                 }}
-                                className={`${INVENTORY_FORM_INPUT} flex items-center justify-between gap-2 text-left`}
+                                className={`${INVENTORY_FORM_INPUT} flex items-center justify-between gap-2 pr-3.5 text-left`}
                             >
                                 <span
                                     className={`min-w-0 wrap-anywhere ${unit ? "" : "text-slate-500"}`}

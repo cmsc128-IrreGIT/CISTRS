@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { ApiError } from "../../../shared/api/client";
@@ -168,7 +169,7 @@ export default function LogbookExportDialog({
                                 error={field_errors.aircraft}
                             >
                                 {(props) => (
-                                    <select
+                                    <FormSelect
                                         {...props}
                                         className={input_style}
                                         value={settings.aircraft}
@@ -198,7 +199,7 @@ export default function LogbookExportDialog({
                                                 </option>
                                             ),
                                         )}
-                                    </select>
+                                    </FormSelect>
                                 )}
                             </FormField>
                             <FormField

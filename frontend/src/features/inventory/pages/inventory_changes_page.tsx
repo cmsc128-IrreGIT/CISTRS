@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useEffect, useId, useState } from "react";
 import DatePicker from "../../../shared/components/forms/date_picker";
 import Button from "../../../shared/components/ui/button";
@@ -202,7 +203,7 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
                 </div>
                 <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
                     Action
-                    <select
+                    <FormSelect
                         className={INVENTORY_FILTER_SELECT}
                         value={action}
                         onChange={(event) => {
@@ -220,7 +221,7 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
                                 {action_labels[value]}
                             </option>
                         ))}
-                    </select>
+                    </FormSelect>
                 </label>
                 <div className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
                     <label htmlFor={`${date_filter_id}_from`}>From</label>

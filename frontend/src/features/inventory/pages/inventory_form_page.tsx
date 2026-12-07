@@ -82,7 +82,7 @@ export default function InventoryFormPage() {
                 else await update_inventory_item(item_id, values);
 
                 toast.success("Inventory item updated.", {
-                    position: "bottom-right",
+                    position: "top-right",
                 });
             } else {
                 const data = {
@@ -93,7 +93,7 @@ export default function InventoryFormPage() {
                 else await create_inventory_item(data);
 
                 toast.success("Inventory item added.", {
-                    position: "bottom-right",
+                    position: "top-right",
                 });
             }
 

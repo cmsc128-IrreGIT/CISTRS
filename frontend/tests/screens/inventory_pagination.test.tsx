@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import {
     cleanup,
     render,
@@ -71,6 +72,13 @@ it("shows five rows by default, preserves pagination and resets when the page si
         screen.queryByRole("combobox", { name: "Sort by" }),
     ).not.toBeInTheDocument();
     const table = screen.getByRole("table");
+    expect(table).toHaveClass("table-fixed");
+    const column_widths = Array.from(
+        table.querySelectorAll("col"),
+        (col) => col.style.width,
+    );
+    expect(column_widths.length).toBeGreaterThan(0);
+    expect(column_widths.every(Boolean)).toBe(true);
     expect(within(table).getAllByRole("row")).toHaveLength(6);
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–5 of 12 items",
@@ -82,9 +90,38 @@ it("shows five rows by default, preserves pagination and resets when the page si
     await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
     await user.click(screen.getByRole("option", { name: "10" }));
     expect(within(table).getAllByRole("row")).toHaveLength(11);
+    expect(
+        Array.from(table.querySelectorAll("col"), (col) => col.style.width),
+    ).toEqual(column_widths);
+    await user.type(
+        screen.getByRole("searchbox", { name: "Search inventory" }),
+        "Part 01",
+    );
+    expect(
+        Array.from(
+            screen.getByRole("table").querySelectorAll("col"),
+            (col) => col.style.width,
+        ),
+    ).toEqual(column_widths);
+    expect(screen.getByRole("status")).toHaveTextContent("1 item");
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
+        2,
+    );
+    await user.clear(
+        screen.getByRole("searchbox", { name: "Search inventory" }),
+    );
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–10 of 12 items",
     );
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
+        11,
+    );
+    expect(
+        Array.from(
+            screen.getByRole("table").querySelectorAll("col"),
+            (col) => col.style.width,
+        ),
+    ).toEqual(column_widths);
 });
 
 it("uses a dash placeholder only when the expiry date is missing", () => {
@@ -113,9 +150,9 @@ it("filters low and out-of-stock items and recovers after an unmatched search", 
             <InventoryPage />
         </MemoryRouter>,
     );
-    expect(screen.getByRole("combobox", { name: "Stock status" })).toHaveValue(
-        "alerts",
-    );
+    expect(
+        screen.getByRole("combobox", { name: "Stock status" }),
+    ).toHaveAttribute("data-value", "alerts");
     expect(screen.getByRole("cell", { name: "Low stock" })).toBeInTheDocument();
     expect(
         screen.getByRole("cell", { name: "Out of stock" }),
@@ -164,7 +201,8 @@ it("shows all locations and only shows the Category controls when data exists", 
     expect(
         screen.getByRole("columnheader", { name: "Category" }),
     ).toBeInTheDocument();
-    await user.selectOptions(
+    await choose_option(
+        user,
         screen.getByRole("combobox", { name: "Category" }),
         "Consumables",
     );

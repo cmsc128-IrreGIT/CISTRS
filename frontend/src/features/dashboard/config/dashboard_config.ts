@@ -2,6 +2,7 @@ import {
     has_availability_access,
     has_availability_management,
 } from "../../personnel/config/availability_access";
+import { get_administration_tabs } from "../../../shared/components/navigation/administration";
 import type { Workspace } from "../../../shared/components/navigation/workspace";
 
 export const dashboard_list_limit = 2;
@@ -18,7 +19,8 @@ type Metric =
     | "staff_availability"
     | "checklists"
     | "logbook"
-    | "personnel";
+    | "personnel"
+    | "management";
 type Panel =
     | "stock"
     | "aircraft"
@@ -37,10 +39,10 @@ type DashboardConfig = {
 const administrator: DashboardConfig = {
     metrics: [
         "inventory",
-        "stock",
-        "aircraft",
-        "pending",
+        "due",
+        "personnel",
         "staff_availability",
+        "management",
     ],
     panels: ["stock", "aircraft", "maintenance"],
     activity: "inventory",
@@ -49,12 +51,12 @@ const administrator: DashboardConfig = {
 const dashboards: Record<Workspace, DashboardConfig> = {
     administrator,
     inventory: {
-        metrics: ["inventory", "stock", "requests"],
-        panels: ["stock", "requests"],
+        metrics: ["inventory", "requests"],
+        panels: ["stock"],
         activity: "inventory",
     },
     mechanic: {
-        metrics: ["aircraft", "due", "work"],
+        metrics: ["due", "work"],
         panels: ["work", "aircraft", "maintenance"],
         activity: "maintenance",
     },
@@ -65,10 +67,10 @@ const dashboards: Record<Workspace, DashboardConfig> = {
     },
     inventory_mechanic: {
         ...administrator,
-        metrics: ["inventory", "stock", "aircraft", "due"],
+        metrics: ["inventory", "due", "requests"],
     },
     pilot_mechanic: {
-        metrics: ["aircraft", "due", "availability"],
+        metrics: ["due", "availability", "checklists", "logbook"],
         panels: ["availability", "aircraft", "maintenance"],
         activity: "logbook",
     },
@@ -114,6 +116,7 @@ export function get_dashboard_config(
     const inventory_dashboard = inventory && config.panels.includes("stock");
     const metric_access: Record<Metric, boolean> = {
         inventory,
+        management: get_administration_tabs(features).length > 0,
         stock: inventory,
         requests: can_manage_inventory,
         aircraft,
@@ -122,8 +125,12 @@ export function get_dashboard_config(
         work: maintenance,
         checklists: pilot && logbook,
         staff_availability: manages_availability,
-        logbook: logbook && !inventory_dashboard,
-        personnel: personnel && !inventory_dashboard && !logbook,
+        logbook:
+            logbook && (workspace === "administrator" || !inventory_dashboard),
+        personnel:
+            personnel &&
+            (workspace === "administrator" ||
+                (!inventory_dashboard && !logbook)),
         availability: availability && !manages_availability,
     };
     const panel_access: Record<Panel, boolean> = {
@@ -149,7 +156,13 @@ export function get_dashboard_config(
           : maintenance
             ? "maintenance"
             : "inventory";
-    const metrics = config.metrics.filter((metric) => metric_access[metric]);
+    const panels = config.panels.filter((panel) => panel_access[panel]);
+    const metrics = config.metrics.filter(
+        (metric) =>
+            metric_access[metric] &&
+            !(metric === "stock" && panels.includes("stock")) &&
+            !(metric === "aircraft" && panels.includes("aircraft")),
+    );
     // Keep existing layouts, adding only the availability card the account can use.
     if (manages_availability && !metrics.includes("staff_availability"))
         metrics.push("staff_availability");
@@ -161,7 +174,7 @@ export function get_dashboard_config(
         metrics.push("availability");
     return {
         metrics,
-        panels: config.panels.filter((panel) => panel_access[panel]),
+        panels,
         activity,
     };
 }

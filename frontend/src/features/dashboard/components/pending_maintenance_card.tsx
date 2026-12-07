@@ -13,11 +13,13 @@ export default function PendingMaintenanceCard({
     loading = false,
     error = "",
     on_retry,
+    show_count = false,
 }: {
     maintenance: MaintenanceSummaryRecord[];
     loading?: boolean;
     error?: string;
     on_retry?: () => void;
+    show_count?: boolean;
 }) {
     const sorted = [...maintenance].sort(
         (first, second) =>
@@ -27,6 +29,13 @@ export default function PendingMaintenanceCard({
     return (
         <DashboardPanel
             title="Pending Maintenance"
+            header_end={
+                show_count && !loading && !error ? (
+                    <span className="text-xs font-semibold tabular-nums text-slate-600">
+                        {maintenance.length} pending
+                    </span>
+                ) : undefined
+            }
             footer={{
                 label: "View records",
                 to: pending_tasks_path,

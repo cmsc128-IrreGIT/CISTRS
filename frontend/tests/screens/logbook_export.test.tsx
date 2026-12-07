@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import {
     cleanup,
     fireEvent,
@@ -58,7 +59,8 @@ async function open_export() {
             <LogbookPage />
         </MemoryRouter>,
     );
-    await user.selectOptions(
+    await choose_option(
+        user,
         screen.getByRole("combobox", { name: "Aircraft" }),
         "RP-C1738",
     );
@@ -66,7 +68,10 @@ async function open_export() {
     const dialog = screen.getByRole("dialog", {
         name: "Export logbook records",
     });
-    expect(within(dialog).getByLabelText("Aircraft")).toHaveValue("RP-C1738");
+    expect(within(dialog).getByLabelText("Aircraft")).toHaveAttribute(
+        "data-value",
+        "RP-C1738",
+    );
     return { user, dialog };
 }
 function choose_october_date(dialog: HTMLElement, label: string, date: string) {

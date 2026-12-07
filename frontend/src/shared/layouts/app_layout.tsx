@@ -45,7 +45,7 @@ export default function AppLayout() {
         : "";
     return (
         <div
-            className={`grid min-h-dvh grid-cols-[minmax(0,1fr)] ${sidebar_position === "right" ? "md:grid-cols-[minmax(0,1fr)_auto]" : "md:grid-cols-[auto_minmax(0,1fr)]"} ${workspace_background ? "bg-linear-to-br from-[#f3f6f9] via-[#f6f8fa] to-[#edf0f3]" : "bg-[#f4f6f9]"} ${report_print_style}`}
+            className={`grid min-h-dvh grid-cols-[minmax(0,1fr)] ${sidebar_position === "right" ? "md:grid-cols-[minmax(0,1fr)_auto]" : "md:grid-cols-[auto_minmax(0,1fr)]"} ${workspace_background ? "bg-linear-to-br from-[#e8edf3] via-[#edf1f5] to-[#e2e8f0]" : "bg-[#e8edf3]"} ${report_print_style}`}
         >
             <a
                 href="#main_content"

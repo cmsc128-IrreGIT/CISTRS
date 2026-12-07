@@ -8,6 +8,7 @@ export type TableColumn<T> = {
     header_content?: ReactNode;
     render: (row: T) => ReactNode;
     cell_class_name?: string;
+    width?: number;
 };
 
 export type TableRowHighlight = {
@@ -49,6 +50,14 @@ export default function DataTable<T>({
     render_row_footer,
     highlight_row,
 }: DataTableProps<T>) {
+    const fixed_width =
+        !mobile_cards &&
+        !responsive_personnel &&
+        columns.length > 0 &&
+        columns.every((column) => column.width !== undefined);
+    const min_width = fixed_width
+        ? columns.reduce((total, column) => total + (column.width ?? 0), 0)
+        : undefined;
     return (
         <div
             data-personnel-table={responsive_personnel}
@@ -66,9 +75,20 @@ export default function DataTable<T>({
         >
             <table
                 role={mobile_cards ? "table" : undefined}
-                className="w-full text-left text-sm"
+                className={`w-full text-left text-sm ${fixed_width ? "table-fixed" : ""}`}
+                style={fixed_width ? { minWidth: min_width } : undefined}
             >
                 <caption className="sr-only">{caption}</caption>
+                {fixed_width && (
+                    <colgroup>
+                        {columns.map((column) => (
+                            <col
+                                key={column.id}
+                                style={{ width: column.width }}
+                            />
+                        ))}
+                    </colgroup>
+                )}
 
                 <thead
                     role={mobile_cards ? "rowgroup" : undefined}
@@ -174,7 +194,7 @@ export default function DataTable<T>({
                                                         ? ""
                                                         : undefined
                                                 }
-                                                className={`px-3 ${inventory ? "py-4 text-[#0b2238]" : "py-2 text-slate-700"} ${index === 0 || column.id === "action" || column.id === "actions" ? "font-semibold" : "font-medium"} [&_a]:font-semibold [&_button]:font-semibold ${column.cell_class_name ?? ""}`}
+                                                className={`px-3 ${inventory ? "py-4 text-[#0b2238]" : "py-2 text-slate-700"} ${index === 0 || column.id === "action" || column.id === "actions" ? "font-semibold" : "font-medium"} [&_a]:font-semibold [&_button]:font-semibold ${fixed_width ? "wrap-anywhere" : ""} ${column.cell_class_name ?? ""}`}
                                             >
                                                 {column.render(row)}
                                             </td>

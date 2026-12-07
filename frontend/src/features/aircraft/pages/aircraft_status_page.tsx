@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -72,7 +73,7 @@ export default function AircraftStatusPage() {
         try {
             await aircraft_service.update_status(record.id, values);
             toast.success("Aircraft status updated", {
-                position: "bottom-right",
+                position: "top-right",
             });
             void navigate(destination);
         } catch (cause) {
@@ -126,7 +127,7 @@ export default function AircraftStatusPage() {
                                 </legend>
                                 <FormField label="Status" required>
                                     {(props) => (
-                                        <select
+                                        <FormSelect
                                             {...props}
                                             required
                                             name="aircraft_status_UUID"
@@ -147,7 +148,7 @@ export default function AircraftStatusPage() {
                                                     {row.status_name}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </FormSelect>
                                     )}
                                 </FormField>
                                 <FormField

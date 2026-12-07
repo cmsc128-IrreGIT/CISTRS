@@ -4,10 +4,23 @@ import type { InventoryItem } from "../../inventory/types/inventory_types";
 import DashboardPanel from "./dashboard_panel";
 import DashboardTable from "./dashboard_table";
 
-export default function StockAlertsCard({ items }: { items: InventoryItem[] }) {
+export default function StockAlertsCard({
+    items,
+    show_count = false,
+}: {
+    items: InventoryItem[];
+    show_count?: boolean;
+}) {
     return (
         <DashboardPanel
             title="Stock alerts"
+            header_end={
+                show_count ? (
+                    <span className="text-xs font-semibold tabular-nums text-slate-600">
+                        {items.length} {items.length === 1 ? "alert" : "alerts"}
+                    </span>
+                ) : undefined
+            }
             footer={{ label: "View inventory", to: "/inventory" }}
         >
             <DashboardTable

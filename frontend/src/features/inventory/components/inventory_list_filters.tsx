@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import type { ReactNode } from "react";
 import FormField from "../../../shared/components/forms/form_field";
 import SearchInput from "../../../shared/components/forms/search_input";
@@ -48,7 +49,7 @@ export default function InventoryListFilters({
                 <div className="filter-toolbar-field">
                     <FormField id="inventory_category" label="Category">
                         {(props) => (
-                            <select
+                            <FormSelect
                                 {...props}
                                 className={INVENTORY_FILTER_SELECT}
                                 value={filters.category}
@@ -62,7 +63,7 @@ export default function InventoryListFilters({
                                 {filters.categories.map((category) => (
                                     <option key={category}>{category}</option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )}
                     </FormField>
                 </div>
@@ -70,7 +71,7 @@ export default function InventoryListFilters({
             <div className="filter-toolbar-field">
                 <FormField id="inventory_location" label="Location">
                     {(props) => (
-                        <select
+                        <FormSelect
                             {...props}
                             className={INVENTORY_FILTER_SELECT}
                             value={filters.location}
@@ -84,14 +85,14 @@ export default function InventoryListFilters({
                                     {label}
                                 </option>
                             ))}
-                        </select>
+                        </FormSelect>
                     )}
                 </FormField>
             </div>
             <div className="filter-toolbar-field">
                 <FormField id="stock_filter" label="Stock status">
                     {(props) => (
-                        <select
+                        <FormSelect
                             {...props}
                             className={INVENTORY_FILTER_SELECT}
                             value={filters.stock_filter}
@@ -109,7 +110,7 @@ export default function InventoryListFilters({
                                     </option>
                                 ),
                             )}
-                        </select>
+                        </FormSelect>
                     )}
                 </FormField>
             </div>

@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import GuideDialog from "../components/feedback/guide_dialog";
 import Card from "../components/ui/card";
+import WorkspaceBreadcrumbs from "../components/navigation/workspace_breadcrumbs";
 import {
     feature_guide_ids,
     help_guides,
@@ -51,11 +52,13 @@ export default function HelpPage() {
 
     return (
         <section aria-labelledby="page_title" className="space-y-4">
+            <WorkspaceBreadcrumbs current="Help & guides" />
             <h1 id="page_title" className="sr-only">
                 Help &amp; guides
             </h1>
             <p className="text-sm text-slate-600">
-                Choose a guide for a feature or common task.
+                Choose a guide for a feature or common task. Available actions
+                depend on your assigned permissions.
             </p>
             <Card>{guide_cards(feature_guide_ids)}</Card>
             <Card>

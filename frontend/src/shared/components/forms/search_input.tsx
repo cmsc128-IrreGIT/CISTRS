@@ -36,7 +36,7 @@ export default function SearchInput({
                 value={value}
                 onChange={(event) => on_change(event.currentTarget.value)}
                 placeholder={placeholder}
-                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-2 focus:outline-red-600 [&::-webkit-search-cancel-button]:appearance-none"
+                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-2 focus:outline-[#1d4ed8] [&::-webkit-search-cancel-button]:appearance-none"
             />
 
             {value && (
@@ -47,7 +47,7 @@ export default function SearchInput({
                         document.getElementById(input_id)?.focus();
                     }}
                     aria-label={`Clear ${label.toLowerCase()}`}
-                    className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-red-600"
+                    className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
                 >
                     <X size={16} aria-hidden="true" />
                 </button>

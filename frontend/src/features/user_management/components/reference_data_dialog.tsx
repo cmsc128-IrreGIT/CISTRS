@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState, type SubmitEvent } from "react";
 import { toast } from "sonner";
 import { api } from "../../../shared/api/client";
@@ -83,7 +84,7 @@ export default function ReferenceDataDialog({
             });
             clear();
             toast.success(`${kinds[kind].label} added`, {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_close();
         } catch (cause) {
@@ -124,7 +125,7 @@ export default function ReferenceDataDialog({
                     <legend className="sr-only">Reference data</legend>
                     <FormField label="Entry type">
                         {(props) => (
-                            <select
+                            <FormSelect
                                 {...props}
                                 value={kind}
                                 className={account_field_style}
@@ -143,7 +144,7 @@ export default function ReferenceDataDialog({
                                         {item.label}
                                     </option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )}
                     </FormField>
                     {error && (

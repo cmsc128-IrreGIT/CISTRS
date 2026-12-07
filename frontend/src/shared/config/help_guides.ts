@@ -5,6 +5,9 @@ import {
     ClipboardCheck,
     Download,
     LayoutDashboard,
+    Database,
+    Settings,
+    Menu,
     Package,
     Plane,
     ShieldCheck,
@@ -35,7 +38,7 @@ export const help_guides = {
         steps: [
             {
                 title: "Find a part",
-                text: "In Parts & Supplies, search by part name or number. Use the location and stock status filters to narrow the list.",
+                text: "In Parts & Supplies, search by part name or number. Filter by location, category when available, and stock status.",
             },
             {
                 title: "Review stock and movements",
@@ -43,7 +46,7 @@ export const help_guides = {
             },
             {
                 title: "Record a stock change",
-                text: "From item details, choose Receive stock or Issue stock. Enter the location, quantity, and reference, then review the entry.",
+                text: "From item details, choose Receive stock, Issue stock, or the available stock action. Complete required fields, correct any inline errors, then review and confirm.",
             },
         ],
         note: "Stock availability reflects quantity. Aircraft-use approval follows a separate process.",
@@ -52,7 +55,8 @@ export const help_guides = {
         label: "Personnel",
         title: "Personnel: quick guide",
         icon: UsersRound,
-        description: "Find staff, review documents, and record availability.",
+        description:
+            "Find staff, review permitted profiles and documents, and record availability.",
         steps: [
             {
                 title: "Find a person",
@@ -60,17 +64,17 @@ export const help_guides = {
             },
             {
                 title: "Record availability",
-                text: "Open Availability. If you have recording access, choose the employee, date, and status, then save.",
+                text: "Open Availability or My Availability. Authorized managers can record staff availability; pilots can record their own dates or eligible date ranges.",
             },
             {
                 title: "Review documents",
-                text: "Open a staff profile and choose Documents. Use the tabs to find licenses, training, medical records, and company IDs.",
+                text: "Open a staff profile and choose Documents or the relevant qualification tab. Available records and actions depend on your access.",
             },
         ],
-        note: "Availability changes and newly added documents stay in the current browser session. Verify qualifications separately.",
+        note: "Saved availability and documents are stored in the system. Availability is not a substitute for qualification or licence checks.",
     },
     aircraft: {
-        label: "Aircraft & airworthiness",
+        label: "Aircraft",
         title: "Aircraft records: quick guide",
         icon: Plane,
         description: "Review aircraft status, tasks, and compliance records.",
@@ -81,11 +85,11 @@ export const help_guides = {
             },
             {
                 title: "Review its records",
-                text: "Open the related maintenance sections to review work history, CPCP tasks, and AD compliance records.",
+                text: "Open Maintenance, Status History, Compliance or Documents to view the selected aircraft’s records. Assigned parts are available with the relevant permission.",
             },
             {
                 title: "Record a status update",
-                text: "Choose Update status when available and enter the recorded condition and any notes.",
+                text: "Choose Update status when available. Select the recorded status and enter current aircraft hours. Status changes are recorded automatically in Status History.",
             },
         ],
         note: "A recorded status or maintenance entry does not certify an aircraft for flight.",
@@ -94,22 +98,23 @@ export const help_guides = {
         label: "Logbook",
         title: "Logbook: quick guide",
         icon: BookOpen,
-        description: "Find entries, record observations, and prepare reports.",
+        description:
+            "Find flight entries, record flight sectors, and export reports.",
         steps: [
             {
                 title: "Find a logbook entry",
-                text: "Search by reference or remarks, or filter by aircraft and entry date.",
+                text: "Search the logbook and filter by aircraft and flight date.",
             },
             {
                 title: "Add or edit an entry",
-                text: "Record the date, time, and observed condition. Add a maintenance reference when relevant.",
+                text: "Choose Add flight. Complete the flight, aircraft, crew and required sector details, then review before saving.",
             },
             {
                 title: "Prepare a report",
-                text: "Use Export records to pick the aircraft and date range. Review the report preview before printing.",
+                text: "Choose Export records, select an aircraft and date range, and prepare the CSV for download.",
             },
         ],
-        note: "Logbook entries document observed conditions. Follow your maintenance process for reported defects.",
+        note: "Check flight information before saving. Follow the appropriate operational process for reported defects.",
     },
     notifications: {
         label: "Notifications",
@@ -131,7 +136,7 @@ export const help_guides = {
                 text: "Select the alert title to open the linked table. Use the row icon to mark the alert as read or unread.",
             },
         ],
-        note: "Read status applies to the inbox. The current delivery preferences are a browser-session preview.",
+        note: "Read status is saved in the system. In Settings → Notifications you can choose the default inbox view for this browser. Delivery remains organization-managed.",
     },
     accounts: {
         label: "User Accounts",
@@ -142,18 +147,18 @@ export const help_guides = {
         steps: [
             {
                 title: "Create an account",
-                text: "Choose Add account and select an active employee without an existing login. Enter a username and temporary password.",
+                text: "Open System Management → User Accounts. Choose Add account, select an eligible employee, then enter the required account information.",
             },
             {
                 title: "Review access",
                 text: "Open Manage to review the linked employee, position, and account status. Live access follows the position.",
             },
             {
-                title: "Preview access changes",
-                text: "Use Change permissions or Deactivate account to review how the account would look in the current browser session.",
+                title: "Manage access",
+                text: "Use Change permissions or the account status action when available. Review and confirm changes before saving.",
             },
         ],
-        note: "Permission and deactivation previews do not change server access.",
+        note: "Saved permission and account-status changes affect live access. Only authorized users may manage accounts.",
     },
     audit: {
         label: "Activity Log",
@@ -171,7 +176,7 @@ export const help_guides = {
                 text: "Each entry shows when the change occurred, what record was affected, and who performed it.",
             },
         ],
-        note: "Activity Log is read-only. Access depends on your assigned Activity Log permission.",
+        note: "Open System Management → Activity Log. The log is read-only and requires the assigned Audit Trail permission.",
     },
     dashboard: {
         label: "Dashboard",
@@ -198,22 +203,107 @@ export const help_guides = {
         label: "Maintenance",
         title: "Maintenance: quick guide",
         icon: Wrench,
-        description: "Find work records and review maintenance tasks.",
+        description:
+            "Find Airworthiness Directive records and CPCP tasks, and review due status.",
         steps: [
             {
-                title: "Find a work record",
-                text: "Search by work order or work performed. Filter by aircraft or date.",
+                title: "Find a maintenance record",
+                text: "Choose Overview, AD Records or CPCP Tasks. Filter by aircraft, due status, or the available search fields.",
             },
             {
-                title: "Record completed work",
-                text: "Choose Add work record. Enter the aircraft, work order, date performed, technician, and work description.",
+                title: "Add or edit a record",
+                text: "Choose Add AD record or Add CPCP task. Select the aircraft and responsible employee, complete required details, then save.",
             },
             {
                 title: "Review related records",
-                text: "Open a saved record to review its details and any linked stock issues.",
+                text: "Open View details to review the selected record, scheduled dates and hours, and its due status.",
             },
         ],
-        note: "A recorded work entry is separate from approval to return an aircraft to service.",
+        note: "A recorded maintenance entry is separate from approval to return an aircraft to service.",
+    },
+    system_management: {
+        label: "System Management",
+        title: "System Management: quick guide",
+        icon: ShieldCheck,
+        description:
+            "Manage accounts, reference data and activity records according to your permissions.",
+        steps: [
+            {
+                title: "Open the workspace",
+                text: "Choose System Management in the sidebar, Manage in the mobile bar, or System Management in More. Only permitted sections are available.",
+            },
+            {
+                title: "Choose a section",
+                text: "User Accounts manages sign-in access. Reference data manages approved values in forms. Activity Log shows recorded system changes.",
+            },
+            {
+                title: "Return to your workspace",
+                text: "Use Back to Dashboard from the first section, or select another permitted section.",
+            },
+        ],
+    },
+    reference_data: {
+        label: "Reference data",
+        title: "Reference data: quick guide",
+        icon: Database,
+        description:
+            "Manage approved categories, units, locations and other operational choices.",
+        steps: [
+            {
+                title: "Find a catalog",
+                text: "Open System Management → Reference data and choose a module or catalog.",
+            },
+            {
+                title: "Manage a value",
+                text: "Use the add action or Enable and Disable controls where available. Review the value before confirming.",
+            },
+            {
+                title: "Keep historical records",
+                text: "Disabled values stay in existing records but are unavailable for new selections. Protected system values cannot be disabled.",
+            },
+        ],
+    },
+    settings: {
+        label: "Settings",
+        title: "Settings: quick guide",
+        icon: Settings,
+        description:
+            "Review your account and personalize the workspace on this browser.",
+        steps: [
+            {
+                title: "Account",
+                text: "Review your account information and request password assistance if needed.",
+            },
+            {
+                title: "Display",
+                text: "Choose an expanded or collapsed sidebar, its left or right placement, and the Back button position for mobile and tablet. Back defaults to Right; desktop breadcrumbs are unchanged.",
+            },
+            {
+                title: "Notifications",
+                text: "If you have Notifications access, choose All notifications or Unread only as the default inbox view. Delivery is managed by the organization.",
+            },
+        ],
+        note: "Display and inbox-view preferences are saved in this browser.",
+    },
+    navigation: {
+        label: "Mobile and tablet navigation",
+        title: "Mobile and tablet navigation: quick guide",
+        icon: Menu,
+        description: "Find role-relevant shortcuts and return to parent pages.",
+        steps: [
+            {
+                title: "Mobile shortcuts",
+                text: "The bottom bar prioritizes permitted modules for your position. Open More for other permitted modules, Settings and Help & guides.",
+            },
+            {
+                title: "Tablet navigation",
+                text: "Use the sidebar and the Back button above the workspace. Back uses the nearest parent page, rather than browser history.",
+            },
+            {
+                title: "Choose your preferred side",
+                text: "Open Settings → Display → Back button position to choose Left or Right.",
+            },
+        ],
     },
     export: {
         label: "Export stock movements",
@@ -241,9 +331,12 @@ export const feature_guide_ids = [
     "aircraft",
     "logbook",
     "notifications",
+    "system_management",
     "accounts",
+    "reference_data",
     "audit",
+    "settings",
     "dashboard",
     "maintenance",
 ] as const;
-export const task_guide_ids = ["export", "required"] as const;
+export const task_guide_ids = ["navigation", "export", "required"] as const;

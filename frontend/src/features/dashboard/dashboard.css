@@ -95,7 +95,7 @@
 }
 
 .dashboard-activity table {
-    min-width: 26rem;
+    min-width: 42rem;
 }
 
 .dashboard-activity th:first-child {
@@ -103,9 +103,20 @@
 }
 
 .dashboard-activity th:nth-child(2) {
-    width: 38%;
+    width: 16%;
+}
+
+.dashboard-activity th:nth-child(3) {
+    width: 34%;
 }
 
 .dashboard-activity th:last-child {
-    width: 26%;
+    width: 22%;
+}
+
+/* Keep the panels balanced without forcing a tall empty tablet layout. */
+@container (width < 57rem) {
+    .dashboard-grid > section {
+        min-height: 0;
+    }
 }

@@ -7,7 +7,6 @@ import PersonnelCorrectionRequest from "../components/personnel_correction_reque
 import { OwnPersonnelDocuments } from "./personnel_documents_page";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import {
-    ArrowLeft,
     Activity,
     Clock3,
     FileText,
@@ -89,7 +88,7 @@ function PersonnelPhoto({
         try {
             await upload_personnel_photo(emp_UUID, file);
             toast.success("Profile photo updated", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch (cause) {
@@ -98,7 +97,7 @@ function PersonnelPhoto({
                     ? cause.message
                     : "Could not upload the profile photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
             if (input_ref.current) input_ref.current.value = "";
@@ -112,7 +111,7 @@ function PersonnelPhoto({
         try {
             await remove_personnel_photo(emp_UUID);
             toast.success("Profile photo removed", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch (cause) {
@@ -121,7 +120,7 @@ function PersonnelPhoto({
                     ? cause.message
                     : "Could not remove the profile photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
         }
@@ -403,45 +402,29 @@ export default function PersonnelDetailsPage() {
             aria-labelledby="page_title"
             className="w-full min-w-0 space-y-4"
         >
-            <>
-                {/* CISTRS compact profile navigation */}
-                <div className="hidden lg:block">
-                    <WorkspaceBreadcrumbs
-                        parents={
-                            overview
-                                ? parents
-                                : [
-                                      ...parents,
-                                      {
-                                          label:
-                                              record.name ||
-                                              record.employee_number,
-                                          to: profile_path,
-                                      },
-                                  ]
-                        }
-                        current={
-                            overview
-                                ? record.name || record.employee_number
-                                : active_tab.label
-                        }
-                    />
-                </div>
-                <nav
-                    aria-label="Back navigation"
-                    className="flex justify-end lg:hidden"
-                >
-                    <Link
-                        to={overview ? "/personnel" : profile_path}
-                        className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-[#526273] transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0b2238] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
-                    >
-                        <ArrowLeft size={16} aria-hidden="true" />
-                        {overview
-                            ? "Back to Personnel Directory"
-                            : "Back to Overview"}
-                    </Link>
-                </nav>
-            </>
+            <WorkspaceBreadcrumbs
+                parents={
+                    overview
+                        ? parents
+                        : [
+                              ...parents,
+                              {
+                                  label: record.name || record.employee_number,
+                                  to: profile_path,
+                              },
+                          ]
+                }
+                current={
+                    overview
+                        ? record.name || record.employee_number
+                        : active_tab.label
+                }
+                back={
+                    overview
+                        ? { to: "/personnel", label: "Personnel Directory" }
+                        : { to: profile_path, label: "Overview" }
+                }
+            />
             <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1

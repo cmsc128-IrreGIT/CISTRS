@@ -77,7 +77,7 @@ export default function InventoryOrganizationField({
                         aria-expanded={open}
                         aria-controls={options_id}
                         onClick={() => set_open(!open)}
-                        className={`${INVENTORY_FORM_INPUT} flex items-center justify-between gap-2 text-left`}
+                        className={`${INVENTORY_FORM_INPUT} flex items-center justify-between gap-2 pr-3.5 text-left`}
                     >
                         <span
                             className={`min-w-0 truncate ${summary ? "" : "text-slate-500"}`}

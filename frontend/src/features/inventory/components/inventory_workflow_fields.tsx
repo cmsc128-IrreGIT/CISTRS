@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import DatePicker from "../../../shared/components/forms/date_picker";
@@ -19,6 +19,7 @@ export function WorkflowInput({
     min = 1,
     rows = 2,
     unavailable = false,
+    error,
 }: {
     name: string;
     label: string;
@@ -30,9 +31,14 @@ export function WorkflowInput({
     min?: number;
     rows?: number;
     unavailable?: boolean;
+    error?: string;
 }) {
     return (
-        <FormField label={label} required={required && !unavailable}>
+        <FormField
+            label={label}
+            required={required && !unavailable}
+            error={error}
+        >
             {(props) =>
                 multiline ? (
                     <textarea
@@ -78,17 +84,20 @@ export function WorkflowDateField({
     default_value,
     min_date,
     required = false,
+    error,
+    on_change,
 }: {
     name: string;
     label: string;
     default_value: string;
     min_date?: string;
     required?: boolean;
+    error?: string;
+    on_change?: (value: string) => void;
 }) {
     const [value, set_value] = useState(default_value);
-
     return (
-        <FormField label={label} required={required}>
+        <FormField label={label} required={required} error={error}>
             {(props) => (
                 <DatePicker
                     {...props}
@@ -98,7 +107,10 @@ export function WorkflowDateField({
                     min_date={min_date}
                     clearable={!required}
                     className={INVENTORY_FORM_INPUT}
-                    on_change={set_value}
+                    on_change={(date) => {
+                        set_value(date);
+                        on_change?.(date);
+                    }}
                 />
             )}
         </FormField>
@@ -112,6 +124,7 @@ export function WorkflowSelect({
     default_value,
     value,
     on_change,
+    error,
     children,
 }: {
     label: string;
@@ -120,13 +133,14 @@ export function WorkflowSelect({
     default_value?: string;
     value?: string;
     on_change?: (value: string) => void;
+    error?: string;
     children: ReactNode;
 }) {
     return (
-        <FormField label={label} required={required}>
+        <FormField label={label} required={required} error={error}>
             {(props) => (
                 <div className="relative">
-                    <select
+                    <FormSelect
                         {...props}
                         name={name}
                         defaultValue={default_value}
@@ -135,15 +149,10 @@ export function WorkflowSelect({
                             on_change &&
                             ((event) => on_change(event.currentTarget.value))
                         }
-                        className={`${INVENTORY_FORM_INPUT} appearance-none pr-9`}
+                        className={`${INVENTORY_FORM_INPUT} appearance-none pr-10`}
                     >
                         {children}
-                    </select>
-                    <ChevronDown
-                        size={16}
-                        aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-600"
-                    />
+                    </FormSelect>
                 </div>
             )}
         </FormField>

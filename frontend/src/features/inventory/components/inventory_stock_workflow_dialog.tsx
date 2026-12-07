@@ -1,4 +1,6 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState } from "react";
+import { changedFormField } from "../../../shared/hooks/use_persist_forms";
 import type { SubmitEvent } from "react";
 import { toast } from "sonner";
 import DetailsList from "../../../shared/components/ui/details_list";
@@ -37,6 +39,15 @@ import {
 } from "./inventory_workflow_fields";
 
 type Mode = keyof typeof STOCK_WORKFLOW_TITLES;
+type StockField =
+    | "location"
+    | "quantity"
+    | "aircraft"
+    | "remarks"
+    | "movement_date"
+    | "reference"
+    | "contact";
+type StockErrors = Partial<Record<StockField, string>>;
 type Draft = {
     quantity: number;
     aircraft: string;
@@ -61,6 +72,7 @@ export default function InventoryStockWorkflowDialog({
     const saving = useRef(false);
     const [save_error, set_save_error] = useState<string | null>(null);
     const [location_id, set_location_id] = useState("");
+    const [field_errors, set_field_errors] = useState<StockErrors>({});
     const [draft, set_draft] = useState<Draft>();
     const [counted, set_counted] = useState("");
     const [step, set_step] = useState<"form" | "review">("form");
@@ -83,6 +95,20 @@ export default function InventoryStockWorkflowDialog({
         (locations.length === 1 ? locations[0] : undefined);
     const balance = selected ? quantity_at(selected.location_UUID) : 0;
 
+    function clear_field_error(name: string) {
+        set_field_errors((current) => {
+            const balance_error =
+                name === "location" &&
+                current.quantity &&
+                current.quantity !== "Enter a valid whole quantity.";
+            if (!current[name as StockField] && !balance_error) return current;
+            const next = { ...current };
+            delete next[name as StockField];
+            if (balance_error) delete next.quantity;
+            return next;
+        });
+    }
+
     function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -95,47 +121,48 @@ export default function InventoryStockWorkflowDialog({
             contact: text("contact"),
             reference: text("reference"),
         };
+        const errors: StockErrors = {};
+        if (!selected) errors.location = "Select a location.";
+        if ((issue || correction) && !values.remarks)
+            errors.remarks = issue
+                ? "Enter a purpose for this issue."
+                : "Enter a reason for this correction.";
+        if (values.remarks.length > 500)
+            errors.remarks = "Use at most 500 characters.";
+        if (mode === "receive" && !values.movement_date)
+            errors.movement_date = "Select the date received.";
+        if (values.reference.length > 120)
+            errors.reference = "Use at most 120 characters for the reference.";
+        if (issue && values.contact.length > 150)
+            errors.contact = "Use at most 150 characters for the recipient.";
         if (
-            !selected ||
-            ((issue || correction) && !values.remarks) ||
-            (mode === "receive" && !values.movement_date)
-        ) {
-            set_save_error("Complete all required fields before continuing.");
-        } else if (
-            values.reference.length > 120 ||
-            (issue && values.contact.length > 150)
-        ) {
-            set_save_error(
-                "Use at most 120 characters for the reference and 150 for the recipient.",
-            );
-        } else if (
+            !text("quantity") ||
             !Number.isSafeInteger(values.quantity) ||
             values.quantity < (correction ? 0 : 1) ||
             values.quantity > MAX_LOCATION_QUANTITY
         ) {
-            set_save_error("Enter a valid whole quantity.");
+            errors.quantity = "Enter a valid whole quantity.";
+        } else if (selected && issue && values.quantity > balance) {
+            errors.quantity = `Only ${balance} ${unit} are available at this location.`;
+        } else if (selected && correction && values.quantity === balance) {
+            errors.quantity =
+                "The counted quantity already matches recorded stock.";
         } else if (
-            issue &&
-            !aircraft.some((row) => row.id === values.aircraft)
+            selected &&
+            correction &&
+            decommissioned &&
+            values.quantity > balance
         ) {
-            set_save_error("Select the aircraft receiving this stock.");
-        } else if (issue && values.quantity > balance) {
-            set_save_error(
-                `Only ${balance} ${unit} are available at this location.`,
-            );
-        } else if (correction && values.quantity === balance) {
-            set_save_error(
-                "The counted quantity already matches recorded stock.",
-            );
-        } else if (correction && decommissioned && values.quantity > balance) {
-            set_save_error(
-                "Stock for a decommissioned part can only be reduced.",
-            );
-        } else {
-            set_draft(values);
-            set_save_error(null);
-            set_step("review");
+            errors.quantity =
+                "Stock for a decommissioned part can only be reduced.";
         }
+        if (issue && !aircraft.some((row) => row.id === values.aircraft))
+            errors.aircraft = "Select the aircraft receiving this stock.";
+        set_field_errors(errors);
+        set_save_error(null);
+        if (Object.keys(errors).length) return;
+        set_draft(values);
+        set_step("review");
     }
 
     async function save() {
@@ -206,7 +233,7 @@ export default function InventoryStockWorkflowDialog({
                     : correction
                       ? "Stock corrected."
                       : "Stock received.",
-                { position: "bottom-right" },
+                { position: "top-right" },
             );
             on_saved();
             on_close();
@@ -392,12 +419,26 @@ export default function InventoryStockWorkflowDialog({
                     </p>
                 </div>
             ) : (
-                <form onSubmit={submit}>
+                <form
+                    onSubmit={submit}
+                    noValidate
+                    onChange={(event) => {
+                        const field = changedFormField(event);
+                        if (field) clear_field_error(field.name);
+                    }}
+                >
                     <fieldset
                         disabled={is_saving}
                         className={STOCK_WORKFLOW_DIALOG_CONTENT}
                     >
-                        <WorkflowError message={save_error} />
+                        <WorkflowError
+                            message={
+                                save_error ??
+                                (Object.keys(field_errors).length
+                                    ? "Check the highlighted fields before continuing."
+                                    : null)
+                            }
+                        />
                         {issue && aircraft_state.loading && (
                             <p className="text-sm text-slate-600">
                                 Loading aircraft...
@@ -437,10 +478,12 @@ export default function InventoryStockWorkflowDialog({
                                 <FormField
                                     label="Location / Storage area"
                                     required
+                                    error={field_errors.location}
                                 >
                                     {(props) => (
-                                        <select
+                                        <FormSelect
                                             {...props}
+                                            name="location"
                                             value={
                                                 selected?.location_UUID ?? ""
                                             }
@@ -471,12 +514,13 @@ export default function InventoryStockWorkflowDialog({
                                                     {unit}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </FormSelect>
                                     )}
                                 </FormField>
                             </div>
                             <InventoryQuantityField
                                 name="quantity"
+                                error={field_errors.quantity}
                                 label={
                                     correction
                                         ? "Counted quantity"
@@ -501,14 +545,16 @@ export default function InventoryStockWorkflowDialog({
                                         ? Number(counted)
                                         : undefined)
                                 }
-                                on_value_change={
-                                    correction ? set_counted : undefined
-                                }
+                                on_value_change={(value) => {
+                                    if (correction) set_counted(value);
+                                    clear_field_error("quantity");
+                                }}
                             />
                             {issue && (
                                 <WorkflowSelect
                                     label="Aircraft"
                                     name="aircraft"
+                                    error={field_errors.aircraft}
                                     required
                                     default_value={draft?.aircraft ?? ""}
                                 >
@@ -527,6 +573,10 @@ export default function InventoryStockWorkflowDialog({
                             {!correction && (
                                 <WorkflowDateField
                                     name="movement_date"
+                                    error={field_errors.movement_date}
+                                    on_change={() =>
+                                        clear_field_error("movement_date")
+                                    }
                                     label={
                                         issue ? "Issue date" : "Date received"
                                     }
@@ -540,6 +590,7 @@ export default function InventoryStockWorkflowDialog({
                             {issue && (
                                 <WorkflowInput
                                     name="contact"
+                                    error={field_errors.contact}
                                     label="Recipient"
                                     placeholder="Enter recipient name"
                                     default_value={draft?.contact}
@@ -565,6 +616,7 @@ export default function InventoryStockWorkflowDialog({
                             {correction && (
                                 <WorkflowInput
                                     name="remarks"
+                                    error={field_errors.remarks}
                                     label="Reason"
                                     placeholder="Explain why the count differs"
                                     required
@@ -573,6 +625,7 @@ export default function InventoryStockWorkflowDialog({
                             )}
                             <WorkflowInput
                                 name="reference"
+                                error={field_errors.reference}
                                 label={
                                     correction
                                         ? "Supporting reference"
@@ -593,6 +646,7 @@ export default function InventoryStockWorkflowDialog({
                                 <div className="sm:col-span-2">
                                     <WorkflowInput
                                         name="remarks"
+                                        error={field_errors.remarks}
                                         label={issue ? "Purpose" : "Remarks"}
                                         placeholder={
                                             issue

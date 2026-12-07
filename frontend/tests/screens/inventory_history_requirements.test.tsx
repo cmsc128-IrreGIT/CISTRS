@@ -164,6 +164,13 @@ it("shares the row-size and range controls with the Inventory list", async () =>
     state.history = Array.from({ length: 12 }, (_, index) => ({
         ...record,
         transaction_UUID: `movement-${index}`,
+        status: {
+            ...record.status,
+            part: {
+                ...record.status.part,
+                part_name: index === 0 ? "Unique part" : "Test part",
+            },
+        },
     }));
     render(
         <MemoryRouter>
@@ -171,6 +178,14 @@ it("shares the row-size and range controls with the Inventory list", async () =>
         </MemoryRouter>,
     );
     const user = userEvent.setup();
+    const table = screen.getByRole("table", { name: "Stock movements" });
+    expect(table).toHaveClass("table-fixed");
+    const widths = Array.from(
+        table.querySelectorAll("col"),
+        (col) => col.style.width,
+    );
+    expect(widths.length).toBeGreaterThan(0);
+    expect(widths.every(Boolean)).toBe(true);
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–10 of 12 movements",
     );
@@ -180,12 +195,37 @@ it("shares the row-size and range controls with the Inventory list", async () =>
     );
     await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
     await user.click(screen.getByRole("option", { name: "5" }));
+    expect(
+        Array.from(
+            screen
+                .getByRole("table", { name: "Stock movements" })
+                .querySelectorAll("col"),
+            (col) => col.style.width,
+        ),
+    ).toEqual(widths);
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–5 of 12 movements",
     );
     expect(
         screen.getByRole("button", { name: "Previous page" }),
     ).toBeDisabled();
+    await user.type(
+        screen.getByRole("searchbox", { name: "Search inventory history" }),
+        "Unique part",
+    );
+    expect(
+        within(
+            screen.getByRole("table", { name: "Stock movements" }),
+        ).getAllByRole("row"),
+    ).toHaveLength(2);
+    expect(
+        Array.from(
+            screen
+                .getByRole("table", { name: "Stock movements" })
+                .querySelectorAll("col"),
+            (col) => col.style.width,
+        ),
+    ).toEqual(widths);
 });
 
 it("uses movement pills and colors signed quantities separately from units", () => {

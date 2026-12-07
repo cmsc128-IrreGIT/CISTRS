@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../../../shared/api/client";
@@ -164,7 +165,7 @@ export default function LogbookFuelDialog({
                         error={field_errors.issued_to}
                     >
                         {(props) => (
-                            <select
+                            <FormSelect
                                 {...props}
                                 required
                                 value={values.issued_to}
@@ -190,7 +191,7 @@ export default function LogbookFuelDialog({
                                         {employee_name(row)} ({row.emp_number})
                                     </option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )}
                     </FormField>
                     <FormField

@@ -1,3 +1,5 @@
+import { choose_option } from "../fixtures/select_option";
+import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -125,7 +127,11 @@ it("shows inline maintenance validation and keeps raw save errors out of the dia
     const dialog = within(
         screen.getByRole("dialog", { name: "Add CPCP task" }),
     );
-    await dialog.findByRole("option", { name: /Pat/ });
+    await waitFor(() =>
+        expect(
+            dialog.getByRole("combobox", { name: /Assigned to/ }),
+        ).toBeEnabled(),
+    );
     const save = dialog.getByRole("button", { name: "Save" });
     const aircraft = dialog.getByRole("combobox", { name: /Aircraft/ });
     const assignee = dialog.getByRole("combobox", { name: /Assigned to/ });
@@ -136,8 +142,8 @@ it("shows inline maintenance validation and keeps raw save errors out of the dia
     expect(assignee).toHaveAccessibleDescription("Select an assignee.");
     expect(task).toHaveAccessibleDescription("Enter task reference.");
 
-    await user.selectOptions(aircraft, "aircraft-1");
-    await user.selectOptions(assignee, "employee-1");
+    await choose_option(user, aircraft, "aircraft-1");
+    await choose_option(user, assignee, "employee-1");
     await user.type(task, "cpcp-001");
     await user.click(save);
     expect(task).toHaveAccessibleDescription(

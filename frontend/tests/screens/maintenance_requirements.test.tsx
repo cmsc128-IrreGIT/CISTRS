@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { maintenance_store } from "../../src/features/maintenance/data/maintenance_store";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -27,7 +28,8 @@ it("shows maintenance only for the selected aircraft and supports an empty selec
         </MemoryRouter>,
     );
     expect(await screen.findByText("100-hour inspection")).toBeInTheDocument();
-    await user.selectOptions(
+    await choose_option(
+        user,
         screen.getByRole("combobox", { name: "Aircraft" }),
         "RP-C1738",
     );

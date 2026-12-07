@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { afterEach, expect, it, vi } from "vitest";
 import {
     cleanup,
@@ -58,7 +59,8 @@ it("opens the selected flight sector and filters by date and aircraft", async ()
     );
     expect(screen.getByText("No matching entries")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    await user.selectOptions(
+    await choose_option(
+        user,
         screen.getByRole("combobox", { name: "Aircraft" }),
         "RP-C1738",
     );

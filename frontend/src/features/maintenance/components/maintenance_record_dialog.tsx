@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import {
     changedFormField,
@@ -176,7 +177,7 @@ export default function MaintenanceRecordDialog({
             );
             clear();
             toast.success("Maintenance record saved", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch {
@@ -430,7 +431,7 @@ export default function MaintenanceRecordDialog({
                                             className={INVENTORY_FORM_INPUT}
                                         />
                                     ) : (
-                                        <select
+                                        <FormSelect
                                             {...props}
                                             required
                                             name="aircraft_UUID"
@@ -454,7 +455,7 @@ export default function MaintenanceRecordDialog({
                                                     {row.registration}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </FormSelect>
                                     )
                                 }
                             </FormField>
@@ -466,7 +467,7 @@ export default function MaintenanceRecordDialog({
                                 error={field_errors.employee}
                             >
                                 {(props) => (
-                                    <select
+                                    <FormSelect
                                         {...props}
                                         required
                                         disabled={loading}
@@ -498,7 +499,7 @@ export default function MaintenanceRecordDialog({
                                                 {row.emp_number})
                                             </option>
                                         ))}
-                                    </select>
+                                    </FormSelect>
                                 )}
                             </FormField>
                             {fields.filter(main_form_field).map(field_control)}

@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import FeatureHelp from "../../../shared/components/feedback/feature_help";
@@ -128,7 +129,7 @@ export default function InventoryHistoryPage() {
                             </div>
                             <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
                                 Movement
-                                <select
+                                <FormSelect
                                     className={INVENTORY_FILTER_SELECT}
                                     value={action}
                                     onChange={(event) =>
@@ -139,11 +140,11 @@ export default function InventoryHistoryPage() {
                                     {types.map((value) => (
                                         <option key={value}>{value}</option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             </label>
                             <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
                                 Date range
-                                <select
+                                <FormSelect
                                     className={INVENTORY_FILTER_SELECT}
                                     value={days}
                                     onChange={(event) =>
@@ -156,7 +157,7 @@ export default function InventoryHistoryPage() {
                                             Last {days} days
                                         </option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             </label>
                             <div className="filter-toolbar-actions">
                                 <Button

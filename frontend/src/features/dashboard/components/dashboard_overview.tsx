@@ -1,7 +1,6 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import DashboardOverflowText from "./dashboard_overflow_text";
 import DashboardPanel from "./dashboard_panel";
 
 export type DashboardSummary = {
@@ -46,7 +45,7 @@ export default function DashboardOverview({
                 </time>
             }
         >
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
                 {summaries.map(
                     ({
                         label,
@@ -57,7 +56,7 @@ export default function DashboardOverview({
                         hint,
                         inline_value,
                     }) => {
-                        const className = `flex min-h-16 min-w-0 flex-col justify-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium ${tones[tone ?? "neutral"]}`;
+                        const className = `flex min-h-16 min-w-0 flex-col justify-center gap-1 rounded-lg border px-3 py-2 text-xs font-medium ${tones[tone ?? "neutral"]}`;
                         const has_count = typeof value === "number";
                         const content = (
                             <>
@@ -67,10 +66,9 @@ export default function DashboardOverview({
                                     >
                                         <Icon size={16} aria-hidden="true" />
                                     </span>
-                                    <DashboardOverflowText
-                                        text={label}
-                                        className="min-w-0 flex-1"
-                                    />
+                                    <span className="min-w-0 flex-1 wrap-anywhere">
+                                        {label}
+                                    </span>
                                     {has_count && (
                                         <span className="shrink-0 text-2xl leading-none font-bold tabular-nums">
                                             {value}

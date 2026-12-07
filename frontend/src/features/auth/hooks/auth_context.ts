@@ -4,6 +4,7 @@ export type SessionUser = {
     emp_UUID: string;
     username: string;
     full_name?: string;
+    photo_url?: string | null;
     roles?: string[];
     position: {
         position_UUID: string;

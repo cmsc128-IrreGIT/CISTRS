@@ -47,6 +47,7 @@ export function StockMovementTable({
     const columns: TableColumn<InventoryTransaction>[] = [
         {
             id: "date",
+            width: 150,
             header: "Date",
             render: (row) => {
                 if (row.movement_date) {
@@ -68,6 +69,7 @@ export function StockMovementTable({
         },
         {
             id: "item",
+            width: 205,
             header: "Item",
             render: (row) => (
                 <Link
@@ -80,6 +82,7 @@ export function StockMovementTable({
         },
         {
             id: "movement",
+            width: 125,
             header: "Movement",
             render: (row) => {
                 const label = format_movement(row);
@@ -94,6 +97,7 @@ export function StockMovementTable({
         },
         {
             id: "quantity",
+            width: 105,
             header: "Quantity",
             render: (row) => {
                 const quantity = row.quantity_change;
@@ -121,6 +125,7 @@ export function StockMovementTable({
         },
         {
             id: "reference",
+            width: 210,
             header: "Reference / recipient",
             render: (row) => {
                 if (is_restock_request_movement(row)) return "—";
@@ -142,16 +147,19 @@ export function StockMovementTable({
         },
         {
             id: "aircraft",
+            width: 125,
             header: "Aircraft",
             render: (row) => row.aircraft || "—",
         },
         {
             id: "employee",
+            width: 155,
             header: "Recorded by",
             render: (row) => employee_name(row.updater) || "Not recorded",
         },
         {
             id: "action",
+            width: 128,
             header: "Action",
             render: (row) => (
                 <button

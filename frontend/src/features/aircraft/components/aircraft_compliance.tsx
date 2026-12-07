@@ -1,4 +1,5 @@
-﻿import {
+import FormSelect from "../../../shared/components/ui/form_select";
+import {
     useContext,
     useEffect,
     useId,
@@ -389,7 +390,7 @@ function ComplianceDialog({
                 record
                     ? "Compliance record updated"
                     : "Compliance record added",
-                { position: "bottom-right" },
+                { position: "top-right" },
             );
             on_saved(saved);
         } catch (cause) {
@@ -422,7 +423,7 @@ function ComplianceDialog({
                                 readOnly
                             />
                         ) : (
-                            <select
+                            <FormSelect
                                 {...props}
                                 className={INVENTORY_FORM_INPUT}
                                 value={requirement}
@@ -442,7 +443,7 @@ function ComplianceDialog({
                                         {item.name}
                                     </option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )
                     }
                 </FormField>

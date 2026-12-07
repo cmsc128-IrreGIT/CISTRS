@@ -211,7 +211,7 @@ function AvailabilityRegister({
             await availability_service.delete(id);
             refresh();
             toast.success("Availability record deleted", {
-                position: "bottom-right",
+                position: "top-right",
             });
         } catch (cause) {
             toast.error(
@@ -295,7 +295,7 @@ function AvailabilityRegister({
                 set_editing(null);
                 toast.success(
                     `${result.count} ${result.count === 1 ? "date" : "dates"} recorded`,
-                    { position: "bottom-right" },
+                    { position: "top-right" },
                 );
             } catch (error) {
                 refresh();
@@ -384,7 +384,7 @@ function AvailabilityRegister({
                 set_position("");
             set_is_open(false);
             set_editing(null);
-            toast.success("Availability updated", { position: "bottom-right" });
+            toast.success("Availability updated", { position: "top-right" });
         } catch (err) {
             toast.error(
                 err instanceof Error

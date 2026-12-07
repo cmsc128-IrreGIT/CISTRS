@@ -3,13 +3,18 @@ import type { FeatureName } from "../config/permissions.js";
 import { isRevoked } from "../lib/tokenBlacklist.js";
 import { prisma } from "../lib/prisma.js";
 import { employeeFullName } from "../lib/employeeName.js";
-import { collectAccess, verifyToken } from "../services/auth.service.js";
+import {
+    collectAccess,
+    sessionPhotoUrl,
+    verifyToken,
+} from "../services/auth.service.js";
 
 export interface AuthUser {
     account_UUID: string;
     emp_UUID: string;
     username: string;
     full_name: string;
+    photo_url?: string | null;
     position: {
         position_UUID: string;
         position_name: string;
@@ -74,6 +79,7 @@ export async function requireAuth(
                         m_name: true,
                         l_name: true,
                         suffix: true,
+                        photo: true,
                         position: {
                             select: {
                                 position_UUID: true,
@@ -128,6 +134,7 @@ export async function requireAuth(
             emp_UUID: account.emp_UUID,
             username: account.username,
             full_name: employeeFullName(account.employee),
+            photo_url: sessionPhotoUrl(account.employee.photo),
             position: {
                 position_UUID: position.position_UUID,
                 position_name: position.position_name,

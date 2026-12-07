@@ -1,3 +1,5 @@
+import { choose_option } from "../fixtures/select_option";
+import userEvent from "@testing-library/user-event";
 import {
     fireEvent,
     render,
@@ -111,9 +113,11 @@ describe("inventory change history", () => {
             }),
             { target: { value: "oil filter" } },
         );
-        fireEvent.change(screen.getByLabelText("Action"), {
-            target: { value: "UPDATE" },
-        });
+        await choose_option(
+            userEvent.setup(),
+            screen.getByLabelText("Action"),
+            "UPDATE",
+        );
         choose_date("From", "2026-03-01");
         choose_date("To", "2026-03-31");
 

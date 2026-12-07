@@ -10,6 +10,7 @@ import {
     Package,
     Plane,
     TriangleAlert,
+    ShieldCheck,
     Wrench,
     Users,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import { INVENTORY_REQUESTS_PATH } from "../../inventory/constants/inventory_con
 import { useInventoryRequestPreviews } from "../../inventory/hooks/use_inventory_request_previews";
 import AircraftStatusCard from "../components/aircraft_status_card";
 import DashboardDate from "../components/dashboard_date";
+import dashboard_quick_access from "../components/dashboard_quick_access";
 import DashboardOverview, {
     type DashboardSummary,
 } from "../components/dashboard_overview";
@@ -163,8 +165,14 @@ export default function DashboardPage() {
           )
         : Number.NaN;
     const metrics = {
+        management: {
+            label: "System Management",
+            icon: ShieldCheck,
+            to: "/administration",
+        },
         inventory: {
             label: "Inventory items",
+            hint: "Active parts and supplies",
             value: inventory.is_loading
                 ? "Loading…"
                 : inventory.error
@@ -264,7 +272,7 @@ export default function DashboardPage() {
             ) : summary.availability_state.error ? (
                 "Unable to load"
             ) : (
-                <div className="inline-flex flex-nowrap items-center gap-2 whitespace-nowrap text-xs">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                     <span className="font-medium text-emerald-700">
                         {summary.staff_availability_counts.available} available
                     </span>
@@ -286,6 +294,7 @@ export default function DashboardPage() {
         },
         personnel: {
             label: "Personnel",
+            hint: "Personnel directory records",
             value: summary.personnel_state.loading
                 ? "Loading..."
                 : summary.personnel_state.error
@@ -296,6 +305,7 @@ export default function DashboardPage() {
         },
         logbook: {
             label: "Logbook entries",
+            hint: "Recorded flight sectors",
             value: summary.logbook_state.is_loading
                 ? "Loading..."
                 : summary.logbook_state.error
@@ -306,6 +316,21 @@ export default function DashboardPage() {
         },
     } satisfies Record<(typeof config.metrics)[number], DashboardSummary>;
 
+    const panel_paths = {
+        stock: "/inventory",
+        aircraft: "/aircraft",
+        maintenance: "/maintenance",
+        requests: INVENTORY_REQUESTS_PATH,
+        work: "/maintenance",
+        availability: "/personnel/availability",
+        logbook: "/logbook",
+    };
+    const covered_paths = [
+        ...config.metrics
+            .map((key) => (metrics[key] as DashboardSummary).to)
+            .filter((to): to is string => Boolean(to)),
+        ...config.panels.map((key) => panel_paths[key]),
+    ];
     const panels = {
         stock: inventory.is_loading ? (
             <DashboardPanel title="Stock alerts">
@@ -327,7 +352,7 @@ export default function DashboardPage() {
                 </div>
             </DashboardPanel>
         ) : (
-            <StockAlertsCard items={summary.stock_alerts} />
+            <StockAlertsCard items={summary.stock_alerts} show_count />
         ),
         logbook: (
             <DashboardPanel
@@ -388,6 +413,7 @@ export default function DashboardPage() {
         maintenance: (
             <PendingMaintenanceCard
                 maintenance={summary.pending_maintenance}
+                show_count
                 loading={summary.maintenance_state.loading}
                 error={summary.maintenance_state.error}
                 on_retry={summary.maintenance_state.reload}
@@ -547,6 +573,7 @@ export default function DashboardPage() {
                           stock_actions[type] ?? row.transaction_type;
                       return {
                           id: row.transaction_UUID,
+                          source: "Inventory" as const,
                           date: row.created_at,
                           activity: (
                               <Link
@@ -557,7 +584,7 @@ export default function DashboardPage() {
                                   {part.part_name}
                               </Link>
                           ),
-                          reference: part.part_number || row.transaction_UUID,
+                          reference: part.part_number || "—",
                           processed_by: row.updater
                               ? employee_name(row.updater)
                               : undefined,
@@ -569,6 +596,7 @@ export default function DashboardPage() {
             to: "/maintenance",
             rows: summary.completed_work.map((row) => ({
                 id: row.id,
+                source: "Maintenance" as const,
                 date: row.accomplished_date,
                 activity: (
                     <Link to={`/maintenance/${row.id}`} className="text-link">
@@ -583,6 +611,7 @@ export default function DashboardPage() {
             to: "/logbook",
             rows: summary.recent_logbook.map((row) => ({
                 id: row.sector_UUID,
+                source: "Logbook" as const,
                 date: row.flight_date,
                 activity: `Logbook flight ${row.route}`,
                 reference: row.aircraft.registration,
@@ -594,6 +623,7 @@ export default function DashboardPage() {
         ...activity.rows,
         ...compliance_activity.rows.map((row) => ({
             id: `aircraft-compliance-${row.audit_UUID}`,
+            source: "Aircraft" as const,
             date: row.changed_at,
             activity: (
                 <Link
@@ -609,6 +639,7 @@ export default function DashboardPage() {
         })),
         ...document_activity.rows.map((row) => ({
             id: `aircraft-document-${row.audit_UUID}`,
+            source: "Aircraft" as const,
             date: row.changed_at,
             activity: (
                 <Link
@@ -656,9 +687,16 @@ export default function DashboardPage() {
             <h1 id="page_title" className="sr-only">
                 Dashboard
             </h1>
-            {config.metrics.length > 0 && (
+            {(config.metrics.length > 0 || user) && (
                 <DashboardOverview
-                    summaries={config.metrics.map((key) => metrics[key])}
+                    summaries={[
+                        ...config.metrics.map((key) => metrics[key]),
+                        ...dashboard_quick_access(
+                            user,
+                            covered_paths,
+                            Math.max(0, 5 - config.metrics.length),
+                        ),
+                    ]}
                     today={summary.today}
                 />
             )}

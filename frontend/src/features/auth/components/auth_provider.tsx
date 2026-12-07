@@ -15,6 +15,10 @@ import { get_personnel } from "../../personnel/services/personnel_service";
 import { list_accounts } from "../../user_management/services/user_account_service";
 import { employee_name } from "../../../shared/utils/employee_name";
 import { AuthContext, type SessionUser } from "../hooks/auth_context";
+import {
+    ACCOUNT_PHOTO_CHANGED,
+    type AccountPhotoChange,
+} from "../utils/account_photo";
 const AUTH_REQUEST_TIMEOUT_MS = 15_000;
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
@@ -69,6 +73,20 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
             window.removeEventListener("cistrs:session-expired", expired);
         };
     }, [restore]);
+    useEffect(() => {
+        const photo_changed = (event: Event) => {
+            const detail = (event as CustomEvent<AccountPhotoChange>).detail;
+            if (!detail) return;
+            set_user((current) =>
+                current?.emp_UUID === detail.employee_id
+                    ? { ...current, photo_url: detail.photo_url }
+                    : current,
+            );
+        };
+        window.addEventListener(ACCOUNT_PHOTO_CHANGED, photo_changed);
+        return () =>
+            window.removeEventListener(ACCOUNT_PHOTO_CHANGED, photo_changed);
+    }, []);
     const employee_id = user?.emp_UUID;
     const account_id = user?.account_UUID;
     const may_read_personnel = user?.features.includes("Personnel") ?? false;

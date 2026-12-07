@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { Plus } from "lucide-react";
 import { useContext, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -93,7 +94,7 @@ export default function AircraftPage() {
                     </div>
                     <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         Status
-                        <select
+                        <FormSelect
                             value={status}
                             onChange={(event) => {
                                 set_status(event.target.value);
@@ -107,7 +108,7 @@ export default function AircraftPage() {
                                     {value}
                                 </option>
                             ))}
-                        </select>
+                        </FormSelect>
                     </label>
                     {can_create && (
                         <div className="filter-toolbar-actions">

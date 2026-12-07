@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import {
     changedFormField,
     usePersistedForm,
@@ -295,10 +296,10 @@ export default function InventoryForm({
                         <FormField
                             id="category"
                             label="Category"
-                            help="Manage available categories in Administration → Reference data."
+                            help="Manage available categories in System Management → Reference data."
                         >
                             {(props) => (
-                                <select
+                                <FormSelect
                                     {...props}
                                     name="category"
                                     value={category}
@@ -316,7 +317,7 @@ export default function InventoryForm({
                                             {name}
                                         </option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             )}
                         </FormField>
                         <FormField
@@ -388,7 +389,7 @@ export default function InventoryForm({
                                     error={errors.initial_stock_location}
                                 >
                                     {(props) => (
-                                        <select
+                                        <FormSelect
                                             {...props}
                                             name="initial_stock_location"
                                             value={location_name}
@@ -412,7 +413,7 @@ export default function InventoryForm({
                                                     {name}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </FormSelect>
                                     )}
                                 </FormField>
                                 <FormField
@@ -422,7 +423,7 @@ export default function InventoryForm({
                                     error={errors.initial_stock_area}
                                 >
                                     {(props) => (
-                                        <select
+                                        <FormSelect
                                             {...props}
                                             name="initial_stock_area"
                                             value={selected_area}
@@ -454,7 +455,7 @@ export default function InventoryForm({
                                                     </option>
                                                 ),
                                             )}
-                                        </select>
+                                        </FormSelect>
                                     )}
                                 </FormField>
                                 <InventoryQuantityField

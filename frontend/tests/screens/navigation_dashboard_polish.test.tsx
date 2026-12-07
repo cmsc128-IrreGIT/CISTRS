@@ -158,6 +158,7 @@ it("keeps all supplied recent activity rows in the scrollable table", () => {
                 rows={[1, 2, 3, 4, 5, 6].map((id) => ({
                     id: String(id),
                     date: "2026-10-01",
+                    source: "Inventory" as const,
                     activity: `Movement ${id}`,
                     reference: `REF-${id}`,
                 }))}
@@ -169,6 +170,7 @@ it("keeps all supplied recent activity rows in the scrollable table", () => {
     expect(within(list).getAllByRole("row")).toHaveLength(7);
     const row = within(within(list).getByRole("row", { name: /Movement 1/ }));
     expect(row.getByRole("cell", { name: "—" })).toBeInTheDocument();
+    expect(row.getByRole("cell", { name: "Inventory" })).toBeInTheDocument();
 });
 
 it("opens the selected maintenance record from the dashboard", async () => {

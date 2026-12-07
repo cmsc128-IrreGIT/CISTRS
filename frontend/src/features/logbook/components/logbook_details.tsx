@@ -276,7 +276,7 @@ export default function LogbookDetails({ entry }: { entry: LogbookEntry }) {
                     on_saved={() => {
                         set_fuel_editor(null);
                         toast.success("Fuel transaction saved", {
-                            position: "bottom-right",
+                            position: "top-right",
                         });
                     }}
                 />

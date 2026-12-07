@@ -415,7 +415,7 @@ function DocumentForm({
                 record
                     ? "Aircraft document updated"
                     : "Aircraft document added",
-                { position: "bottom-right" },
+                { position: "top-right" },
             );
             on_saved();
         } catch (cause) {
@@ -583,7 +583,7 @@ function RemoveDocument({
                 record.document_UUID,
             );
             toast.success("Aircraft document removed", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_removed();
         } catch (cause) {

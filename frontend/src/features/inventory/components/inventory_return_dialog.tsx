@@ -76,7 +76,7 @@ export default function InventoryReturnDialog({
                 draft.quantity,
                 draft.remarks || undefined,
             );
-            toast.success("Stock returned.", { position: "bottom-right" });
+            toast.success("Stock returned.", { position: "top-right" });
             on_saved();
             on_close();
         } catch (cause) {

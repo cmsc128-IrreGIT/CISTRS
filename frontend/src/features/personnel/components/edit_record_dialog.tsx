@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import type { EmployeeLicense } from "../../../shared/api/client";
 import ErrorState from "../../../shared/components/feedback/error_state";
@@ -193,7 +194,7 @@ export default function PersonnelRecordEditDialog({
                                             required
                                         >
                                             {(props) => (
-                                                <select
+                                                <FormSelect
                                                     {...props}
                                                     name="license_type_UUID"
                                                     defaultValue={
@@ -217,7 +218,7 @@ export default function PersonnelRecordEditDialog({
                                                             </option>
                                                         ),
                                                     )}
-                                                </select>
+                                                </FormSelect>
                                             )}
                                         </FormField>
                                         <FormField
@@ -230,7 +231,7 @@ export default function PersonnelRecordEditDialog({
                                             }
                                         >
                                             {(props) => (
-                                                <select
+                                                <FormSelect
                                                     {...props}
                                                     name="renewal_status_UUID"
                                                     defaultValue={
@@ -254,7 +255,7 @@ export default function PersonnelRecordEditDialog({
                                                             </option>
                                                         ),
                                                     )}
-                                                </select>
+                                                </FormSelect>
                                             )}
                                         </FormField>
                                         <RecordInput

@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useMemo, useState } from "react";
 import { Link, Outlet } from "react-router";
 import { Download, Plus } from "lucide-react";
@@ -107,7 +108,7 @@ export default function LogbookPage() {
                     </div>
                     <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         Aircraft
-                        <select
+                        <FormSelect
                             className={filter_style}
                             value={aircraft}
                             onChange={(event) =>
@@ -123,7 +124,7 @@ export default function LogbookPage() {
                                     {row.registration}
                                 </option>
                             ))}
-                        </select>
+                        </FormSelect>
                     </label>
                     <div className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         <label htmlFor="logbook_from_date">From date</label>

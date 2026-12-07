@@ -130,7 +130,7 @@ function CreateAccountDialog({ on_close }: { on_close: () => void }) {
         try {
             await create_account({ emp_UUID: person.id, username, password });
             clear();
-            toast.success("Account created", { position: "bottom-right" });
+            toast.success("Account created", { position: "top-right" });
             workspace.reload();
             on_close();
         } catch (cause) {
@@ -431,7 +431,7 @@ function EditAccessDialog({
             if (next_feature_access_changed)
                 await replace_position_features(position_uuid, feature_uuids);
             toast.success("Account access updated", {
-                position: "bottom-right",
+                position: "top-right",
             });
             workspace.reload();
             on_close();

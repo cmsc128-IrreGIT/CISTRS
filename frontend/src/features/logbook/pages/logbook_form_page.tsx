@@ -126,7 +126,7 @@ export default function LogbookFormPage() {
             ? await logbook_service.update_entry(entry_id, values)
             : await logbook_service.create_entry(values);
         void navigate(`/logbook/${saved.sector_UUID}`, { replace: true });
-        toast.success("Logbook entry saved", { position: "bottom-right" });
+        toast.success("Logbook entry saved", { position: "top-right" });
     }
 
     return (

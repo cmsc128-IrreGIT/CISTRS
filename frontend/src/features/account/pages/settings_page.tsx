@@ -17,6 +17,7 @@ import { useAuth } from "../../auth/hooks/auth_context";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import Card from "../../../shared/components/ui/card";
+import AccountAvatar from "../../../shared/components/ui/account_avatar";
 import { FieldHelp } from "../../../shared/components/forms/form_field";
 import StatusBadge from "../../../shared/components/ui/status_badge";
 import StyledSelect from "../../../shared/components/ui/styled_select";
@@ -25,6 +26,8 @@ import useSidebarPreference, {
     set_sidebar_collapsed,
     useSidebarPosition,
     set_sidebar_position,
+    useBackButtonPosition,
+    set_back_button_position,
 } from "../../../shared/hooks/use_sidebar_preference";
 import { workspace_tab_style } from "../../../shared/styles/tab_styles";
 
@@ -179,6 +182,7 @@ export default function SettingsPage() {
     const { user } = useAuth();
     const collapsed = useSidebarPreference();
     const sidebar_position = useSidebarPosition();
+    const back_position = useBackButtonPosition();
     const can_manage_reference_data =
         user?.features.includes("User Accounts") ?? false;
     const visible_tabs = tabs;
@@ -237,12 +241,16 @@ export default function SettingsPage() {
                             >
                                 <div className="grid min-w-0 grid-cols-1 items-center gap-3 @lg/settings:grid-cols-[minmax(0,1fr)_auto]">
                                     <div className="flex min-w-0 items-center gap-3">
-                                        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#0b2238]">
-                                            <UserRound
-                                                size={22}
-                                                aria-hidden="true"
-                                            />
-                                        </span>
+                                        <AccountAvatar
+                                            photo_url={user.photo_url}
+                                            fallback={
+                                                <UserRound
+                                                    size={22}
+                                                    aria-hidden="true"
+                                                />
+                                            }
+                                            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#0b2238]"
+                                        />
                                         <div className="min-w-0">
                                             <h3 className="wrap-anywhere font-semibold text-[#0b2238]">
                                                 {user.full_name?.trim() ||
@@ -394,6 +402,41 @@ export default function SettingsPage() {
                                     on_change={(next) =>
                                         set_sidebar_position(
                                             next === "right" ? "right" : "left",
+                                        )
+                                    }
+                                    className="min-h-11"
+                                />
+                            </div>
+                        </div>
+                        <div className="mt-4 grid min-w-0 grid-cols-1 items-center gap-3 @lg/settings:grid-cols-[minmax(0,1fr)_10rem] border-t border-slate-200 pt-4">
+                            <div>
+                                <label
+                                    htmlFor="back_button_position"
+                                    className="text-sm font-semibold text-[#0b2238]"
+                                >
+                                    Back button position
+                                </label>
+                                <p
+                                    id="back_button_position_note"
+                                    className="mt-1 text-sm text-slate-600"
+                                >
+                                    Choose which side displays the Back button
+                                    on mobile and tablet. Desktop breadcrumbs
+                                    are unchanged.
+                                </p>
+                            </div>
+                            <div className="w-full min-w-0">
+                                <StyledSelect
+                                    id="back_button_position"
+                                    aria-describedby="back_button_position_note"
+                                    value={back_position}
+                                    options={[
+                                        { value: "right", label: "Right" },
+                                        { value: "left", label: "Left" },
+                                    ]}
+                                    on_change={(next) =>
+                                        set_back_button_position(
+                                            next === "left" ? "left" : "right",
                                         )
                                     }
                                     className="min-h-11"

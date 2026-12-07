@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 vi.mock("../../src/features/auth/hooks/auth_context", () => ({
     useAuth: () => ({
         user: {
@@ -167,7 +168,7 @@ describe("preview records", () => {
             </MemoryRouter>,
         );
         await user.type(screen.getByLabelText(/Name/), "   ");
-        await user.selectOptions(screen.getByLabelText(/Person/), "person-1");
+        await choose_option(user, screen.getByLabelText(/Person/), "person-1");
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect(submit).not.toHaveBeenCalled();
         await user.clear(screen.getByLabelText(/Name/));

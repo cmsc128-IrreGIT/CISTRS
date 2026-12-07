@@ -8,6 +8,7 @@ import FormField from "../../../shared/components/forms/form_field";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
+import AccountAvatar from "../../../shared/components/ui/account_avatar";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import StatusBadge from "../../../shared/components/ui/status_badge";
 
@@ -112,12 +113,11 @@ function Profile({ user }: { user: SessionUser }) {
             <Card>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                        <span
-                            aria-hidden="true"
-                            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-50 font-semibold text-[#0b2238]"
-                        >
-                            {initials}
-                        </span>
+                        <AccountAvatar
+                            photo_url={user.photo_url}
+                            fallback={initials}
+                            className="flex size-16 shrink-0 items-center justify-center rounded-full bg-blue-50 font-semibold text-[#0b2238]"
+                        />
                         <h2 className="wrap-anywhere text-lg font-semibold text-[#0b2238]">
                             {name}
                         </h2>

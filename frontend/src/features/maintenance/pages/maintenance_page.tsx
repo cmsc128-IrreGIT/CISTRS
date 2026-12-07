@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import {
     CircleAlert,
     ClipboardCheck,
@@ -242,7 +243,7 @@ export default function MaintenancePage({
                     </div>
                     <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         Aircraft
-                        <select
+                        <FormSelect
                             value={registration}
                             onChange={(event) =>
                                 choose_aircraft(event.currentTarget.value)
@@ -255,11 +256,11 @@ export default function MaintenancePage({
                                     {row.registration}
                                 </option>
                             ))}
-                        </select>
+                        </FormSelect>
                     </label>
                     <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         Due status
-                        <select
+                        <FormSelect
                             value={status}
                             onChange={(event) =>
                                 set_status(event.currentTarget.value)
@@ -272,7 +273,7 @@ export default function MaintenancePage({
                                     <option key={value}>{value}</option>
                                 ),
                             )}
-                        </select>
+                        </FormSelect>
                     </label>
                     <div className="filter-toolbar-actions">
                         {(search || status || registration) && (

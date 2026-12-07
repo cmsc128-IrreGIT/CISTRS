@@ -33,13 +33,19 @@ export default function AdministrationWorkspace() {
         <div className="min-w-0 max-w-full space-y-4">
             <WorkspaceBreadcrumbs
                 parents={[
-                    { label: "Administration", to: "/administration" },
+                    { label: "System Management", to: "/administration" },
                     ...(detail ? [{ label: active.label, to: active.to }] : []),
                 ]}
                 current={detail ? "Account details" : active.label}
+                back={
+                    !detail &&
+                    (active.to === "/users" || active.to === tabs[0].to)
+                        ? { to: "/dashboard", label: "Dashboard" }
+                        : undefined
+                }
             />
             <Card compact className="min-w-0 max-w-full">
-                <WorkspaceTabs label="Administration sections">
+                <WorkspaceTabs label="System Management sections">
                     {tabs.map(({ to, label }) => {
                         const Icon = tab_icons[to];
                         return (

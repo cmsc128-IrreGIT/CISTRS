@@ -1,5 +1,6 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { usePersistedForm } from "../../../shared/hooks/use_persist_forms";
-import { ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
@@ -456,7 +457,7 @@ export default function LogbookForm({
     ) => (
         <FormField label={label} required={required} error={field_errors[name]}>
             {(props) => (
-                <select
+                <FormSelect
                     {...props}
                     name={name}
                     required={required}
@@ -487,7 +488,7 @@ export default function LogbookForm({
                                 {employee_name(row)} ({row.emp_number})
                             </option>
                         ))}
-                </select>
+                </FormSelect>
             )}
         </FormField>
     );
@@ -501,7 +502,7 @@ export default function LogbookForm({
         <FormField label={label} required={required} error={field_errors[name]}>
             {(props) => (
                 <div className="relative">
-                    <select
+                    <FormSelect
                         {...props}
                         name={name}
                         required={required}
@@ -509,7 +510,7 @@ export default function LogbookForm({
                         onChange={(event) =>
                             set_value(name, event.currentTarget.value)
                         }
-                        className={`${INVENTORY_FORM_INPUT} appearance-none pr-9`}
+                        className={`${INVENTORY_FORM_INPUT} appearance-none pr-10`}
                     >
                         <option value="">Select {label.toLowerCase()}</option>
                         {options.map((option) => (
@@ -517,12 +518,7 @@ export default function LogbookForm({
                                 {option.name}
                             </option>
                         ))}
-                    </select>
-                    <ChevronDown
-                        size={16}
-                        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-600"
-                        aria-hidden="true"
-                    />
+                    </FormSelect>
                 </div>
             )}
         </FormField>
@@ -788,7 +784,7 @@ export default function LogbookForm({
                         error={field_errors.aircraft_UUID}
                     >
                         {(props) => (
-                            <select
+                            <FormSelect
                                 {...props}
                                 name="aircraft_UUID"
                                 required
@@ -810,7 +806,7 @@ export default function LogbookForm({
                                         {row.registration}
                                     </option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )}
                     </FormField>
                     <FormField
@@ -865,7 +861,7 @@ export default function LogbookForm({
                     )}
                     <FormField label="Day or night">
                         {(props) => (
-                            <select
+                            <FormSelect
                                 {...props}
                                 name="day_night"
                                 value={values.day_night}
@@ -880,7 +876,7 @@ export default function LogbookForm({
                                 <option value="">Not recorded</option>
                                 <option value="Day">Day</option>
                                 <option value="Night">Night</option>
-                            </select>
+                            </FormSelect>
                         )}
                     </FormField>
                     {flight_datetime_control("std", "Scheduled departure")}
@@ -967,7 +963,7 @@ export default function LogbookForm({
                                                 }
                                             >
                                                 {(props) => (
-                                                    <select
+                                                    <FormSelect
                                                         {...props}
                                                         name={`fuel_${index}_issued_to`}
                                                         required
@@ -1017,7 +1013,7 @@ export default function LogbookForm({
                                                                 </option>
                                                             ),
                                                         )}
-                                                    </select>
+                                                    </FormSelect>
                                                 )}
                                             </FormField>
                                             <FormField

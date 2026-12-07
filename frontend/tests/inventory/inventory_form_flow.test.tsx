@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
@@ -141,7 +142,7 @@ it("keeps the add form and optional details open after a failed save, then refre
     );
     const description = screen.getByLabelText("Description");
     await user.type(description, "Replacement hose");
-    await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
+    await choose_option(user, screen.getByLabelText(/^Location/), "Store");
     const save = screen.getByRole("button", { name: "Save" });
     await user.click(save);
     const alert = await screen.findByRole("alert");
@@ -171,7 +172,7 @@ it("keeps the add form and optional details open after a failed save, then refre
     );
     expect(refresh).toHaveBeenCalledOnce();
     expect(success).toHaveBeenCalledWith("Inventory item added.", {
-        position: "bottom-right",
+        position: "top-right",
     });
 });
 
@@ -185,7 +186,10 @@ it("prefills edit fields and returns to the item after saving supported fields",
     const { user, refresh } = render_route("/inventory/part-1/edit");
     const name = screen.getByLabelText("Item name *");
     expect(name).toHaveValue(item.part_name);
-    expect(screen.getByLabelText("Category")).toHaveValue("Hydraulic");
+    expect(screen.getByLabelText("Category")).toHaveAttribute(
+        "data-value",
+        "Hydraulic",
+    );
     expect(screen.getByLabelText("Category")).toBeEnabled();
     expect(screen.getByLabelText("Current quantity")).toHaveValue("3");
     await user.clear(name);
@@ -204,6 +208,6 @@ it("prefills edit fields and returns to the item after saving supported fields",
     expect(screen.getByRole("heading", { name: item.part_name })).toBeVisible();
     expect(refresh).toHaveBeenCalledOnce();
     expect(success).toHaveBeenCalledWith("Inventory item updated.", {
-        position: "bottom-right",
+        position: "top-right",
     });
 });

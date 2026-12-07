@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -131,7 +132,7 @@ export default function AircraftCreateDialog({
             });
             clear();
             set_photo(null);
-            toast.success("Aircraft added", { position: "bottom-right" });
+            toast.success("Aircraft added", { position: "top-right" });
             on_close();
             void navigate(`/aircraft/${encodeURIComponent(aircraft.id)}`);
         } catch (cause) {
@@ -222,7 +223,7 @@ export default function AircraftCreateDialog({
                             error={field_errors.aircraft_type_UUID}
                         >
                             {(props) => (
-                                <select
+                                <FormSelect
                                     {...props}
                                     name="aircraft_type_UUID"
                                     required
@@ -248,7 +249,7 @@ export default function AircraftCreateDialog({
                                             {type.type_name}
                                         </option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             )}
                         </FormField>
                         <FormField
@@ -257,7 +258,7 @@ export default function AircraftCreateDialog({
                             error={field_errors.aircraft_status_UUID}
                         >
                             {(props) => (
-                                <select
+                                <FormSelect
                                     {...props}
                                     name="aircraft_status_UUID"
                                     required
@@ -283,7 +284,7 @@ export default function AircraftCreateDialog({
                                             {status.status_name}
                                         </option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             )}
                         </FormField>
                         <FormField

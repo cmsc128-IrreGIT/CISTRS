@@ -375,7 +375,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                 : await save(save_values, record?.id);
             clear();
             toast.success(record ? "Personnel updated." : "Personnel added.", {
-                position: "bottom-right",
+                position: "top-right",
             });
             void navigate(
                 record ? destination : `/personnel/${encodeURIComponent(id)}`,

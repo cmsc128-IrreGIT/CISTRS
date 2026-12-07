@@ -1,3 +1,4 @@
+import FormSelect from "../ui/form_select";
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 import { Link } from "react-router";
@@ -56,7 +57,7 @@ export default function RecordForm({
                     >
                         {(props) =>
                             field.type === "select" ? (
-                                <select
+                                <FormSelect
                                     {...props}
                                     name={field.key}
                                     defaultValue={
@@ -80,7 +81,7 @@ export default function RecordForm({
                                             </option>
                                         );
                                     })}
-                                </select>
+                                </FormSelect>
                             ) : field.type === "textarea" ? (
                                 <textarea
                                     {...props}

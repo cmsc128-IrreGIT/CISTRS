@@ -16,6 +16,7 @@ import { format_inventory_expiry } from "../utils/inventory_dates";
 
 const location: TableColumn<InventoryItem> = {
     id: "location",
+    width: 220,
     header: "Location / Storage Area",
     render: ({ locations }) =>
         locations?.length ? (
@@ -41,12 +42,14 @@ const location: TableColumn<InventoryItem> = {
 
 const expiry_column: TableColumn<InventoryItem> = {
     id: "expiry",
+    width: 136,
     header: "Expiry",
     render: (item) => format_inventory_expiry(item, "--"),
 };
 const columns: TableColumn<InventoryItem>[] = [
     {
         id: "item",
+        width: 210,
         header: "Item / part number",
         render: (row) => (
             <>
@@ -57,18 +60,21 @@ const columns: TableColumn<InventoryItem>[] = [
     },
     {
         id: "category",
+        width: 138,
         header: "Category",
         render: (row) => row.category?.trim() || "—",
     },
     location,
     {
         id: "quantity",
+        width: 100,
         header: "Quantity",
         render: (row) => row.total_quantity,
         cell_class_name: "tabular-nums font-semibold",
     },
     {
         id: "status",
+        width: 138,
         header: "Stock status",
         render: (row) => {
             const status = get_stock_status(row);
@@ -84,6 +90,7 @@ const columns: TableColumn<InventoryItem>[] = [
     expiry_column,
     {
         id: "actions",
+        width: 128,
         header: "Action",
         render: (row) => (
             <Link
@@ -98,15 +105,17 @@ const columns: TableColumn<InventoryItem>[] = [
 ];
 
 const lookup_columns: TableColumn<InventoryItem>[] = [
-    { id: "name", header: "Item", render: (row) => row.part_name },
+    { id: "name", width: 210, header: "Item", render: (row) => row.part_name },
     {
         id: "part_number",
+        width: 145,
         header: "Part number",
         render: (row) => row.part_number,
     },
     location,
     {
         id: "available",
+        width: 112,
         header: "Available",
         render: (row) => `${row.total_quantity} ${row.unit_of_measure}`,
     },

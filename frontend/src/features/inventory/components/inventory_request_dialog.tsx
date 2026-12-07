@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { CheckCircle2 } from "lucide-react";
@@ -123,7 +124,7 @@ export function RequestStockDialog({
                     <div className="grid gap-3 sm:grid-cols-2">
                         <FormField label="Item" required>
                             {(props) => (
-                                <select
+                                <FormSelect
                                     {...props}
                                     name="part_UUID"
                                     defaultValue=""
@@ -139,7 +140,7 @@ export function RequestStockDialog({
                                             {item.part_number}
                                         </option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             )}
                         </FormField>
                         <WorkflowInput
