@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { FEATURE as EMPLOYEE_CONTACT_FEATURE } from "../config/permissions.js";
 import {
     createImageFileRouter,
     discardUploadedImage,
@@ -33,16 +34,6 @@ import {
 } from "../services/personnel.service.js";
 import { formatPagedResponse, setTotalCountHeader } from "../lib/query.js";
 import {
-    createAvailability,
-    createAvailabilitySchema,
-    deleteAvailability,
-    getAvailability,
-    listAvailability,
-    listAvailabilityQuerySchema,
-    updateAvailability,
-    updateAvailabilitySchema,
-} from "../services/personnel/availability.service.js";
-import {
     createDocument,
     createDocumentSchema,
     createDocumentWithFile,
@@ -66,10 +57,20 @@ export const personnelRouter = Router();
 export const profilePhotoFileRouter = createImageFileRouter("profile");
 const profile_photo_upload = imageUpload("profile");
 
+function canManageEmployeeContactFields(features: string[]) {
+    return [
+        EMPLOYEE_CONTACT_FEATURE.Personnel,
+        EMPLOYEE_CONTACT_FEATURE.Availability,
+        EMPLOYEE_CONTACT_FEATURE.UserAccounts,
+    ].every((feature) => features.includes(feature));
+}
+
 function normalizeEmployeeBody(body: unknown) {
     if (!body || typeof body !== "object") return body;
     const values = { ...(body as Record<string, unknown>) };
     for (const field of [
+        "work_email",
+        "contact_number",
         "m_name",
         "suffix",
         "blood_type",
@@ -105,10 +106,23 @@ personnelRouter.post(
             discardUploadedImage(req.file);
             throw error;
         }
+        if (
+            (input.emp_number === undefined ||
+                input.work_email !== undefined ||
+                input.contact_number !== undefined) &&
+            !canManageEmployeeContactFields(req.user?.features ?? [])
+        ) {
+            discardUploadedImage(req.file);
+            res.status(403).json({
+                message: "Personnel management permission required",
+            });
+            return;
+        }
         const employee = await createEmployee(
             input,
             req.user!.emp_UUID,
             req.file,
+            canManageEmployeeContactFields(req.user?.features ?? []),
         );
         await recordAuditEvent(req.user!, {
             record_type: "Employee",
@@ -177,11 +191,23 @@ personnelRouter.patch(
             discardUploadedImage(req.file);
             throw error;
         }
+        if (
+            (input.work_email !== undefined ||
+                input.contact_number !== undefined) &&
+            !canManageEmployeeContactFields(req.user?.features ?? [])
+        ) {
+            discardUploadedImage(req.file);
+            res.status(403).json({
+                message: "Personnel management permission required",
+            });
+            return;
+        }
         const employee = await updateEmployee(
             emp_UUID,
             input,
             req.user!.emp_UUID,
             req.file,
+            canManageEmployeeContactFields(req.user?.features ?? []),
         );
         await recordAuditEvent(req.user!, {
             record_type: "Employee",
@@ -306,80 +332,6 @@ personnelRouter.delete("/licenses/:emp_license_UUID", async (req, res) => {
         record_id: emp_license_UUID,
         action: "DELETE",
         summary: `Deleted license record ${emp_license_UUID}`,
-    });
-    res.json(result);
-});
-
-// -----------------------------------------------------------------------------
-// Availability (EmployeeAvailability)
-
-// POST /api/personnel/availability
-// body: { emp_UUID, date, status, notes? }
-personnelRouter.post("/availability", async (req, res) => {
-    const input = parseOrThrow(createAvailabilitySchema, req.body);
-    const record = await createAvailability(input, req.user!.emp_UUID);
-    await recordAuditEvent(req.user!, {
-        record_type: "EmployeeAvailability",
-        record_id: record.availability_UUID,
-        action: "CREATE",
-        summary: `Created availability record for employee ${record.emp_UUID}`,
-    });
-    res.status(201).json(record);
-});
-
-// GET /api/personnel/availability?emp_UUID=&from=&to=&limit=&offset=
-personnelRouter.get("/availability", async (req, res) => {
-    const query = parseOrThrow(listAvailabilityQuerySchema, req.query);
-    const { total, records } = await listAvailability(query);
-    res.set("X-Total-Count", String(total)).json(records);
-});
-
-// GET /api/personnel/availability/:availability_UUID
-personnelRouter.get("/availability/:availability_UUID", async (req, res) => {
-    const availability_UUID = parseUuid(
-        req.params.availability_UUID,
-        "availability ID",
-    );
-    res.json(await getAvailability(availability_UUID));
-});
-
-// PATCH /api/personnel/availability/:availability_UUID
-// body: { status?, notes? }
-personnelRouter.patch("/availability/:availability_UUID", async (req, res) => {
-    const availability_UUID = parseUuid(
-        req.params.availability_UUID,
-        "availability ID",
-    );
-    const input = parseOrThrow(updateAvailabilitySchema, req.body);
-    const record = await updateAvailability(
-        availability_UUID,
-        input,
-        req.user!.emp_UUID,
-    );
-    await recordAuditEvent(req.user!, {
-        record_type: "EmployeeAvailability",
-        record_id: availability_UUID,
-        action: "UPDATE",
-        summary: `Updated availability record ${availability_UUID}`,
-    });
-    res.json(record);
-});
-
-// DELETE /api/personnel/availability/:availability_UUID
-personnelRouter.delete("/availability/:availability_UUID", async (req, res) => {
-    const availability_UUID = parseUuid(
-        req.params.availability_UUID,
-        "availability ID",
-    );
-    const result = await deleteAvailability(
-        availability_UUID,
-        req.user!.emp_UUID,
-    );
-    await recordAuditEvent(req.user!, {
-        record_type: "EmployeeAvailability",
-        record_id: availability_UUID,
-        action: "DELETE",
-        summary: `Deleted availability record ${availability_UUID}`,
     });
     res.json(result);
 });

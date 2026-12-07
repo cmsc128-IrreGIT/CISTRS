@@ -1,3 +1,7 @@
+import {
+    find_personnel_route_record,
+    personnel_profile_path,
+} from "../utils/personnel_routes";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -9,7 +13,12 @@ import {
     useSearchParams,
 } from "react-router";
 import { toast } from "sonner";
-import { API_BASE_URL, api_fetch } from "../../../shared/api/client";
+import {
+    API_BASE_URL,
+    api_fetch,
+    api,
+    type PersonalDocument,
+} from "../../../shared/api/client";
 import EmptyState from "../../../shared/components/feedback/empty_state";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import Button from "../../../shared/components/ui/button";
@@ -55,7 +64,7 @@ const preview_types = new Set([
     "text/plain",
 ]);
 
-async function viewUploadedFile(file_path: string) {
+async function viewUploadedFile(file_path: string, owned_endpoint?: string) {
     const tab = window.open("about:blank", "_blank");
     if (!tab) {
         toast.error("Allow pop-ups to view the document.");
@@ -76,7 +85,7 @@ async function viewUploadedFile(file_path: string) {
             throw new Error("The uploaded file address is invalid.");
         }
         const response = await api_fetch(
-            `${API_BASE_URL}/personnel/documents/file/${encodeURIComponent(filename)}`,
+            `${API_BASE_URL}${owned_endpoint ?? `/personnel/documents/file/${encodeURIComponent(filename)}`}`,
         );
         if (!response.ok) {
             throw new Error(
@@ -117,7 +126,26 @@ async function viewUploadedFile(file_path: string) {
 export default function PersonnelDocumentsPage() {
     const directory = usePersonnelDirectory();
     const { personnel_id } = useParams();
-    const person = directory.rows.find(({ id }) => id === personnel_id);
+    const person = find_personnel_route_record(
+        directory.rows,
+        personnel_id,
+        directory.employee_id,
+    );
+
+    if (
+        person &&
+        !directory.can_manage &&
+        directory.full_access &&
+        person.id === directory.employee_id
+    ) {
+        return (
+            <Navigate
+                replace
+                to={`${personnel_profile_path(person, directory)}?tab=documents`}
+            />
+        );
+    }
+    if (!directory.can_manage) return <Navigate to="/403" replace />;
 
     if (!directory.full_access) return <Navigate to="/403" replace />;
 
@@ -151,12 +179,37 @@ export default function PersonnelDocumentsPage() {
     );
 }
 
-function PersonnelDocuments({
+export function OwnPersonnelDocuments({
     person,
     directory,
 }: {
     person: ReturnType<typeof usePersonnelDirectory>["rows"][number];
     directory: ReturnType<typeof usePersonnelDirectory>;
+}) {
+    if (
+        directory.can_manage ||
+        !directory.full_access ||
+        person.id !== directory.employee_id
+    )
+        return null;
+    return (
+        <PersonnelDocuments
+            key={person.id}
+            person={person}
+            directory={directory}
+            embedded
+        />
+    );
+}
+
+function PersonnelDocuments({
+    person,
+    directory,
+    embedded = false,
+}: {
+    person: ReturnType<typeof usePersonnelDirectory>["rows"][number];
+    directory: ReturnType<typeof usePersonnelDirectory>;
+    embedded?: boolean;
 }) {
     const [params] = useSearchParams();
     const navigate = useNavigate();
@@ -168,8 +221,10 @@ function PersonnelDocuments({
     const [loading, set_loading] = useState(true);
     const [error, set_error] = useState<string | null>(null);
     const latest_request = useRef(0);
-    const active_tab =
-        document_tabs.find(({ id }) => id === params.get("type"))?.id ?? "all";
+    const active_tab = embedded
+        ? "all"
+        : (document_tabs.find(({ id }) => id === params.get("type"))?.id ??
+          "all");
 
     const loadDocuments = useCallback(
         (signal?: AbortSignal) => {
@@ -177,8 +232,14 @@ function PersonnelDocuments({
             const isCurrent = () =>
                 !signal?.aborted && request === latest_request.current;
 
-            return documents_service
-                .list({ emp_UUID: person.id })
+            // Non-admins read documents through the ownership-checked endpoint.
+            const list = directory.can_manage
+                ? documents_service.list({ emp_UUID: person.id })
+                : api<PersonalDocument[]>(
+                      `/personnel/record-view/${encodeURIComponent(person.id)}/documents`,
+                      { signal },
+                  ).then((items) => ({ items }));
+            return list
                 .then((response) => {
                     if (!isCurrent()) return;
                     set_documents(
@@ -208,7 +269,7 @@ function PersonnelDocuments({
                     if (isCurrent()) set_loading(false);
                 });
         },
-        [person.id],
+        [person.id, directory.can_manage],
     );
 
     useEffect(() => {
@@ -223,8 +284,10 @@ function PersonnelDocuments({
         return loadDocuments();
     }
 
-    const profile_path = `/personnel/${encodeURIComponent(person.id)}`;
-    const documents_path = `${profile_path}/documents`;
+    const profile_path = personnel_profile_path(person, directory);
+    const documents_path = embedded
+        ? `${profile_path}?tab=documents`
+        : `${profile_path}/documents`;
 
     // Combine backend documents with licenses from personnel record
     const license_docs = person.licenses.map(license_document).map((doc) => ({
@@ -342,79 +405,92 @@ function PersonnelDocuments({
             (active_tab !== "all" && active_tab !== draft.kind)
         ) {
             void navigate(
-                `/personnel/${encodeURIComponent(draft.personnel_id)}/documents`,
+                `${personnel_profile_path(directory.rows.find((row) => row.id === draft.personnel_id) ?? { id: draft.personnel_id, employee_number: "" }, directory)}/documents`,
             );
         }
         toast.success("Document saved", { position: "bottom-right" });
     }
 
+    const ContentCard = embedded ? "div" : Card;
     return (
         <section
-            aria-labelledby="page_title"
+            aria-labelledby={embedded ? undefined : "page_title"}
+            aria-label={embedded ? "Own personnel documents" : undefined}
             className="w-full min-w-0 space-y-4"
         >
-            <WorkspaceBreadcrumbs
-                parents={[
-                    { label: "Personnel", to: "/personnel" },
-                    { label: person.name, to: profile_path },
-                ]}
-                current="Documents"
-            />
-            <h1
-                id="page_title"
-                className="text-2xl font-semibold text-[#0b2238]"
-            >
-                Personnel documents
-            </h1>
-            <Card>
-                <WorkspaceTabs label="Document types">
-                    {document_tabs.map(({ id, label, icon: Icon }) => (
-                        <Link
-                            key={id}
-                            to={
-                                id === "all"
-                                    ? documents_path
-                                    : `${documents_path}?type=${encodeURIComponent(id)}`
-                            }
-                            aria-current={
-                                id === active_tab ? "page" : undefined
-                            }
-                            className={workspace_tab_style(id === active_tab)}
-                        >
-                            <Icon size={16} aria-hidden="true" /> {label}
-                        </Link>
-                    ))}
-                </WorkspaceTabs>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-semibold text-[#0b2238]">
-                        Documents / {person.name}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-2">
-                        {directory.can_manage &&
-                            (active_tab === "all" ||
-                                active_tab === "License") && (
+            {!embedded && (
+                <>
+                    <WorkspaceBreadcrumbs
+                        parents={[
+                            { label: "Personnel", to: "/personnel" },
+                            { label: person.name, to: profile_path },
+                        ]}
+                        current="Documents"
+                    />
+                    <Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <h1
+                                    id="page_title"
+                                    className="break-words text-2xl font-semibold text-[#0b2238]"
+                                >
+                                    {person.name}
+                                </h1>
+                                <p className="mt-1 text-sm text-slate-500">
+                                    Personnel documents
+                                    {person.employee_number && (
+                                        <>
+                                            <span
+                                                aria-hidden="true"
+                                                className="mx-2 text-slate-300"
+                                            >
+                                                &#183;
+                                            </span>
+                                            <span className="sr-only">
+                                                Employee ID:{" "}
+                                            </span>
+                                            {person.employee_number}
+                                        </>
+                                    )}
+                                </p>
+                            </div>
+                            {directory.can_manage && (
                                 <Button
                                     variant="secondary"
                                     disabled={removing}
-                                    onClick={() =>
-                                        set_edit({ kind: "license" })
-                                    }
+                                    onClick={() => set_is_open(true)}
                                 >
                                     <Plus size={16} aria-hidden="true" /> Add
-                                    license
+                                    document
                                 </Button>
                             )}
-                        {directory.can_manage && (
-                            <Button
-                                className="bg-[#0b2238]! hover:bg-[#193951]!"
-                                onClick={() => set_is_open(true)}
+                        </div>
+                    </Card>
+                </>
+            )}
+            <ContentCard>
+                {!embedded && (
+                    <WorkspaceTabs label="Document types">
+                        {document_tabs.map(({ id, label, icon: Icon }) => (
+                            <Link
+                                key={id}
+                                to={
+                                    id === "all"
+                                        ? documents_path
+                                        : `${documents_path}?type=${encodeURIComponent(id)}`
+                                }
+                                aria-current={
+                                    id === active_tab ? "page" : undefined
+                                }
+                                className={workspace_tab_style(
+                                    id === active_tab,
+                                )}
                             >
-                                <Plus size={16} aria-hidden="true" /> Add
-                                document
-                            </Button>
-                        )}
-                    </div>
-                </div>
+                                <Icon size={16} aria-hidden="true" /> {label}
+                            </Link>
+                        ))}
+                    </WorkspaceTabs>
+                )}
                 {error && (
                     <p role="alert" className="text-sm text-red-700 mb-3">
                         {error}{" "}
@@ -432,157 +508,204 @@ function PersonnelDocuments({
                         Loading documents…
                     </div>
                 ) : (
-                    <DataTable
-                        inventory
-                        bounded
-                        caption="Personnel documents"
-                        columns={[
-                            {
-                                id: "type",
-                                header: "Type",
-                                render: (row) => row.kind,
-                            },
-                            {
-                                id: "document",
-                                header: "Document",
-                                render: (row) => (
-                                    <>
-                                        {row.name}
-                                        {row.reference &&
-                                            row.reference !== row.name && (
-                                                <span className="block text-xs text-slate-600">
-                                                    {row.reference}
-                                                </span>
-                                            )}
-                                    </>
-                                ),
-                            },
-                            {
-                                id: "issued",
-                                header: "Issued",
-                                render: (row) => personnel_date(row.issued),
-                            },
-                            {
-                                id: "expires",
-                                header: "Expires",
-                                render: (row) => personnel_date(row.expires),
-                            },
-                            {
-                                id: "status",
-                                header: "Status",
-                                render: (row) => {
-                                    const status = document_validity(
-                                        row.expires,
-                                    );
-                                    return (
-                                        <StatusBadge tone={status.tone}>
-                                            {status.label}
-                                        </StatusBadge>
-                                    );
+                    <div className="mt-4 min-w-0">
+                        <DataTable
+                            responsive_personnel="documents"
+                            inventory
+                            bounded
+                            caption="Personnel documents"
+                            columns={[
+                                {
+                                    id: "type",
+                                    header: "Type",
+                                    cell_class_name: "whitespace-nowrap",
+                                    render: (row) => row.kind,
                                 },
-                            },
-                            {
-                                id: "renewal",
-                                header: "Renewal",
-                                render: (row) =>
-                                    row.renewal_status ||
-                                    row.renewal_date ||
-                                    "Not recorded",
-                            },
-                            {
-                                id: "file",
-                                header: "File",
-                                render: ({ file_path }) => {
-                                    if (!file_path) return "No file";
-                                    if (
-                                        file_path.startsWith(
-                                            uploaded_file_prefix,
-                                        )
-                                    ) {
+                                {
+                                    id: "document",
+                                    header: "Document",
+                                    cell_class_name: "break-words",
+                                    render: (row) => (
+                                        <>
+                                            <span className="block font-semibold leading-snug">
+                                                {row.name}
+                                            </span>
+                                            {row.reference &&
+                                                row.reference !== row.name && (
+                                                    <span className="mt-1 block break-all text-xs font-normal text-slate-500">
+                                                        {row.reference}
+                                                    </span>
+                                                )}
+                                        </>
+                                    ),
+                                },
+                                {
+                                    id: "issued",
+                                    header: "Issued",
+                                    cell_class_name: "whitespace-nowrap",
+                                    render: (row) =>
+                                        row.issued ? (
+                                            personnel_date(row.issued)
+                                        ) : (
+                                            <span className="font-normal text-slate-500">
+                                                Not recorded
+                                            </span>
+                                        ),
+                                },
+                                {
+                                    id: "expires",
+                                    header: "Expires",
+                                    cell_class_name: "whitespace-nowrap",
+                                    render: (row) =>
+                                        row.expires ? (
+                                            personnel_date(row.expires)
+                                        ) : (
+                                            <span className="font-normal text-slate-500">
+                                                Not recorded
+                                            </span>
+                                        ),
+                                },
+                                {
+                                    id: "status",
+                                    header: "Status",
+                                    cell_class_name: "whitespace-nowrap",
+                                    render: (row) => {
+                                        const status = document_validity(
+                                            row.expires,
+                                        );
+                                        if (status.tone === "neutral")
+                                            return (
+                                                <span className="text-xs font-normal text-slate-500">
+                                                    {status.label}
+                                                </span>
+                                            );
                                         return (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    void viewUploadedFile(
-                                                        file_path,
-                                                    )
-                                                }
+                                            <StatusBadge tone={status.tone}>
+                                                {status.label}
+                                            </StatusBadge>
+                                        );
+                                    },
+                                },
+                                {
+                                    id: "renewal",
+                                    header: "Renewal",
+                                    cell_class_name: "min-w-[8rem]",
+                                    render: (row) =>
+                                        row.renewal_status ||
+                                        (row.renewal_date ? (
+                                            personnel_date(row.renewal_date)
+                                        ) : (
+                                            <span className="font-normal text-slate-500">
+                                                Not recorded
+                                            </span>
+                                        )),
+                                },
+                                {
+                                    id: "file",
+                                    header: "File",
+                                    cell_class_name: "whitespace-nowrap",
+                                    render: ({ file_path, id }) => {
+                                        if (!file_path)
+                                            return (
+                                                <span className="font-normal text-slate-500">
+                                                    No file
+                                                </span>
+                                            );
+                                        if (
+                                            file_path.startsWith(
+                                                uploaded_file_prefix,
+                                            )
+                                        ) {
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        void viewUploadedFile(
+                                                            file_path,
+                                                            directory.can_manage
+                                                                ? undefined
+                                                                : `/personnel/record-view/${encodeURIComponent(person.id)}/documents/${encodeURIComponent(id)}/file`,
+                                                        )
+                                                    }
+                                                    className="whitespace-nowrap text-link"
+                                                >
+                                                    View file
+                                                </button>
+                                            );
+                                        }
+                                        return (
+                                            <a
+                                                href={file_path}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
                                                 className="whitespace-nowrap text-link"
                                             >
                                                 View file
-                                            </button>
+                                            </a>
                                         );
-                                    }
-                                    return (
-                                        <a
-                                            href={file_path}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="whitespace-nowrap text-link"
-                                        >
-                                            View file
-                                        </a>
-                                    );
+                                    },
                                 },
-                            },
-                            ...(directory.can_manage
-                                ? [
-                                      {
-                                          id: "actions",
-                                          header: "Actions",
-                                          render: (row: DocumentRow) => (
-                                              <div className="flex gap-1">
-                                                  <Button
-                                                      variant="ghost"
-                                                      className="px-2"
-                                                      disabled={removing}
-                                                      aria-label={`Edit ${row.name}`}
-                                                      onClick={() =>
-                                                          set_edit(
-                                                              row.license_id
-                                                                  ? {
-                                                                        kind: "license",
-                                                                        id: row.license_id,
-                                                                    }
-                                                                  : {
-                                                                        kind: "document",
-                                                                        document:
-                                                                            row,
-                                                                    },
-                                                          )
-                                                      }
-                                                  >
-                                                      <Pencil
-                                                          size={16}
-                                                          aria-hidden="true"
-                                                      />
-                                                  </Button>
-                                                  <Button
-                                                      variant="ghost"
-                                                      className="px-2 text-red-700"
-                                                      disabled={removing}
-                                                      aria-label={`Delete ${row.name}`}
-                                                      onClick={() =>
-                                                          set_deleting(row)
-                                                      }
-                                                  >
-                                                      <Trash2
-                                                          size={16}
-                                                          aria-hidden="true"
-                                                      />
-                                                  </Button>
-                                              </div>
-                                          ),
-                                      },
-                                  ]
-                                : []),
-                        ]}
-                        rows={rows}
-                        empty_title="No documents recorded"
-                        get_row_key={(row) => row.id}
-                    />
+                                ...(directory.can_manage
+                                    ? [
+                                          {
+                                              id: "actions",
+                                              header: "Actions",
+                                              cell_class_name:
+                                                  "whitespace-nowrap",
+                                              render: (row: DocumentRow) => (
+                                                  <div className="flex items-center gap-1 whitespace-nowrap">
+                                                      <Button
+                                                          variant="ghost"
+                                                          className="px-2"
+                                                          disabled={removing}
+                                                          aria-label={`Edit ${row.name}`}
+                                                          onClick={() =>
+                                                              set_edit(
+                                                                  row.license_id
+                                                                      ? {
+                                                                            kind: "license",
+                                                                            id: row.license_id,
+                                                                        }
+                                                                      : {
+                                                                            kind: "document",
+                                                                            document:
+                                                                                row,
+                                                                        },
+                                                              )
+                                                          }
+                                                      >
+                                                          <Pencil
+                                                              size={16}
+                                                              aria-hidden="true"
+                                                          />
+                                                      </Button>
+                                                      <Button
+                                                          variant="ghost"
+                                                          className="px-2 text-red-700"
+                                                          disabled={removing}
+                                                          aria-label={`Delete ${row.name}`}
+                                                          onClick={() =>
+                                                              set_deleting(row)
+                                                          }
+                                                      >
+                                                          <Trash2
+                                                              size={16}
+                                                              aria-hidden="true"
+                                                          />
+                                                      </Button>
+                                                  </div>
+                                              ),
+                                          },
+                                      ]
+                                    : []),
+                            ]}
+                            rows={rows}
+                            empty_title="No documents recorded"
+                            get_row_key={(row) => row.id}
+                        />
+                    </div>
                 )}
-            </Card>
+            </ContentCard>
             {is_open && directory.can_manage && (
                 <PersonnelDocumentDialog
                     person={person}

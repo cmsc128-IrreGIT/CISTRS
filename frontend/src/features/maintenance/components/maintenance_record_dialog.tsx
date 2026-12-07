@@ -91,7 +91,7 @@ export default function MaintenanceRecordDialog({
         if (!editing) return;
 
         const controller = new AbortController();
-        api<MaintenanceEmployee[]>("/personnel/directory", {
+        api<MaintenanceEmployee[]>("/personnel/staff-lookup", {
             signal: controller.signal,
         })
             .then((rows) => {

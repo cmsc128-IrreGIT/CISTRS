@@ -1,5 +1,6 @@
 // Event codes. They must match notification_type.event_code in the database.
 export const EVENT = {
+    PER_CORRECTION_REQUESTED: "PER_CORRECTION_REQUESTED",
     PER_LIC_EXPIRING: "PER_LIC_EXPIRING",
     PER_LIC_EXPIRED: "PER_LIC_EXPIRED",
     PER_MED_EXPIRING: "PER_MED_EXPIRING",
