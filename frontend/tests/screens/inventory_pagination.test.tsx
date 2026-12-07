@@ -79,10 +79,8 @@ it("shows five rows by default, preserves pagination and resets when the page si
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 6–10 of 12 items",
     );
-    await user.selectOptions(
-        screen.getByRole("combobox", { name: "Rows per page" }),
-        "10",
-    );
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
+    await user.click(screen.getByRole("option", { name: "10" }));
     expect(within(table).getAllByRole("row")).toHaveLength(11);
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–10 of 12 items",

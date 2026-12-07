@@ -1,6 +1,5 @@
 import {
     BookOpen,
-    ClipboardCheck,
     CircleHelp,
     LayoutDashboard,
     Package,
@@ -18,8 +17,7 @@ export const navigation_items = [
     { to: "/maintenance", label: "Maintenance", icon: Wrench },
     { to: "/logbook", label: "Logbook", icon: BookOpen },
     { to: "/personnel", label: "Personnel", icon: Users },
-    { to: "/users", label: "User Accounts", icon: ShieldCheck },
-    { to: "/audit", label: "Audit Trail", icon: ClipboardCheck },
+    { to: "/administration", label: "Administration", icon: ShieldCheck },
     { to: "/settings", label: "Settings", icon: Settings },
     { to: "/help", label: "Help & guides", icon: CircleHelp },
 ];

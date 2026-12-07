@@ -59,6 +59,8 @@ const MaintenanceFormPage = lazy(
 import NotificationPreferencesPage from "../features/notifications/pages/notification_preferences_page";
 import NotificationsPage from "../features/notifications/pages/notifications_page";
 
+import AdministrationWorkspace from "../features/administration/pages/administration_workspace";
+import ReferenceDataPage from "../features/administration/pages/reference_data_page";
 import AuditHistoryPage from "../features/audit/pages/audit_history_page";
 import AuditTrailWorkspace from "../features/audit/pages/audit_trail_workspace";
 import UserAccountsWorkspace from "../features/user_management/pages/user_accounts_workspace";
@@ -354,16 +356,26 @@ export default function AppRoutes() {
                     element={<NotificationPreferencesPage />}
                 />
 
-                <Route element={<AuditTrailWorkspace />}>
-                    <Route path="/audit" element={<AuditHistoryPage />} />
-                </Route>
-
-                <Route element={<UserAccountsWorkspace />}>
-                    <Route path="/users" element={<UsersPage />}>
-                        <Route path="new" element={<UserFormPage />} />
+                <Route element={<AdministrationWorkspace />}>
+                    <Route path="/administration" element={<></>} />
+                    <Route
+                        path="/administration/reference-data"
+                        element={<ReferenceDataPage />}
+                    />
+                    <Route element={<AuditTrailWorkspace />}>
+                        <Route path="/audit" element={<AuditHistoryPage />} />
                     </Route>
-                    <Route path="/users/:user_id" element={<UserDetailsPage />}>
-                        <Route path="edit" element={<UserFormPage />} />
+
+                    <Route element={<UserAccountsWorkspace />}>
+                        <Route path="/users" element={<UsersPage />}>
+                            <Route path="new" element={<UserFormPage />} />
+                        </Route>
+                        <Route
+                            path="/users/:user_id"
+                            element={<UserDetailsPage />}
+                        >
+                            <Route path="edit" element={<UserFormPage />} />
+                        </Route>
                     </Route>
                 </Route>
             </Route>

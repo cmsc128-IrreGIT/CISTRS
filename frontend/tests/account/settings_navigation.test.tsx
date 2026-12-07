@@ -7,9 +7,14 @@ import { AuthContext } from "../../src/features/auth/hooks/auth_context";
 import MobileNavbar from "../../src/shared/components/navigation/mobile_navbar";
 import Sidebar from "../../src/shared/components/navigation/sidebar";
 
-function mount(position_name: string, features: string[], children: ReactNode) {
+function mount(
+    position_name: string,
+    features: string[],
+    children: ReactNode,
+    entry = "/settings?tab=display",
+) {
     return render(
-        <MemoryRouter initialEntries={["/settings?tab=display"]}>
+        <MemoryRouter initialEntries={[entry]}>
             <AuthContext.Provider
                 value={{
                     user: {
@@ -127,4 +132,40 @@ it("includes Settings in the mobile More menu and closes it when selected", asyn
         if (close) Object.defineProperty(proto, "close", close);
         else Reflect.deleteProperty(proto, "close");
     }
+});
+
+it.each([
+    { features: ["User Accounts"] },
+    { features: ["Audit Trail"] },
+    { features: ["User Accounts", "Audit Trail"] },
+])("groups administrative navigation for $features", ({ features }) => {
+    mount("Staff", features, <Sidebar />);
+    expect(
+        screen.getByRole("link", { name: "Administration" }),
+    ).toHaveAttribute("href", "/administration");
+    expect(
+        screen.queryByRole("link", { name: "User Accounts" }),
+    ).not.toBeInTheDocument();
+    expect(
+        screen.queryByRole("link", { name: "Audit Trail" }),
+    ).not.toBeInTheDocument();
+});
+
+it("does not show administration without either permission", () => {
+    mount("Staff", ["Inventory"], <Sidebar />);
+    expect(
+        screen.queryByRole("link", { name: "Administration" }),
+    ).not.toBeInTheDocument();
+});
+
+it.each([
+    "/users",
+    "/users/account/edit",
+    "/audit",
+    "/administration/reference-data",
+])("keeps administration active at %s", (entry) => {
+    mount("Staff", ["User Accounts", "Audit Trail"], <Sidebar />, entry);
+    expect(
+        screen.getByRole("link", { name: "Administration" }),
+    ).toHaveAttribute("aria-current", "page");
 });

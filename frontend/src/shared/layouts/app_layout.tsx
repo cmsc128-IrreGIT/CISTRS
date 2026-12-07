@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { Outlet, useMatch } from "react-router";
+import { Outlet, useLocation, useMatch } from "react-router";
+import { administration_path_active } from "../components/navigation/administration";
 import ScreenLoading from "../components/feedback/screen_loading";
 import AppHeader from "../components/header/app_header";
 import MobileNavbar from "../components/navigation/mobile_navbar";
@@ -16,8 +17,9 @@ export default function AppLayout() {
     const is_logbook = Boolean(useMatch("/logbook/*"));
     const print_report = Boolean(useMatch("/logbook/report"));
     const is_personnel = Boolean(useMatch("/personnel/*"));
-    const is_user_accounts = Boolean(useMatch("/users/*"));
-    const is_audit_trail = Boolean(useMatch("/audit/*"));
+    const is_administration = administration_path_active(
+        useLocation().pathname,
+    );
     const is_notifications = Boolean(useMatch("/notifications/*"));
     const is_profile = Boolean(useMatch("/profile"));
     const is_settings = Boolean(useMatch("/settings"));
@@ -29,8 +31,7 @@ export default function AppLayout() {
         is_maintenance ||
         is_logbook ||
         is_personnel ||
-        is_user_accounts ||
-        is_audit_trail ||
+        is_administration ||
         is_profile ||
         is_settings ||
         is_notifications ||

@@ -78,7 +78,7 @@ export default function FormField({
     );
 }
 
-function FieldHelp({
+export function FieldHelp({
     id,
     label,
     text,

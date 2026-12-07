@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import { usePersistedForm } from "../../../shared/hooks/use_persist_forms";
 import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
@@ -7,6 +8,7 @@ import FormField from "../../../shared/components/forms/form_field";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
 import Button from "../../../shared/components/ui/button";
 import FormDialog from "../../../shared/components/ui/form_dialog";
+import StyledSelect from "../../../shared/components/ui/styled_select";
 import {
     account_action_style,
     account_field_style,
@@ -192,35 +194,34 @@ function CreateAccountDialog({ on_close }: { on_close: () => void }) {
                             >
                                 <FormField label="Existing employee" required>
                                     {(props) => (
-                                        <select
+                                        <StyledSelect
                                             {...props}
                                             value={selected}
-                                            className={account_field_style}
-                                            onChange={(event) =>
+                                            disabled={pending}
+                                            options={[
+                                                {
+                                                    value: "",
+                                                    label: "Select personnel",
+                                                },
+                                                ...eligible.map(
+                                                    ({
+                                                        id,
+                                                        name,
+                                                        employee_number,
+                                                    }) => ({
+                                                        value: id,
+                                                        label: `${name} · ${employee_number}`,
+                                                    }),
+                                                ),
+                                            ]}
+                                            className="min-h-11 rounded-lg"
+                                            on_change={(next) =>
                                                 set_draft({
-                                                    selected:
-                                                        event.currentTarget
-                                                            .value,
+                                                    selected: next,
                                                     username,
                                                 })
                                             }
-                                        >
-                                            <option value="">
-                                                Select personnel
-                                            </option>
-                                            {eligible.map(
-                                                ({
-                                                    id,
-                                                    name,
-                                                    employee_number,
-                                                }) => (
-                                                    <option key={id} value={id}>
-                                                        {name} ·{" "}
-                                                        {employee_number}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
+                                        />
                                     )}
                                 </FormField>
                                 <FormField label="Username" required>
@@ -453,18 +454,21 @@ function EditAccessDialog({
         <FormDialog
             title="Edit account access"
             compact
+            max_width="2xl"
             is_busy={pending}
             on_close={discard}
         >
             <form onSubmit={submit}>
-                <div className={form_body}>
-                    <p className="text-sm font-semibold">
-                        {account_name(account)} · {account.employee.emp_number}
-                    </p>
-                    <p className="rounded-lg bg-blue-50 p-3 text-sm text-slate-700">
-                        Feature permissions are assigned by position. Changing
-                        them affects everyone assigned to the selected position.
-                    </p>
+                <div className="@container/access min-w-0 space-y-5 px-4 py-5 sm:space-y-6 sm:px-5">
+                    <div className="border-b border-slate-200 pb-4">
+                        <p className="text-xs font-medium text-slate-600">
+                            Selected account
+                        </p>
+                        <p className="mt-1 wrap-anywhere text-sm font-semibold text-[#0b2238]">
+                            {account_name(account)} ·{" "}
+                            {account.employee.emp_number}
+                        </p>
+                    </div>
                     {load_error ? (
                         <p role="alert" className="text-sm text-red-700">
                             {load_error}
@@ -476,112 +480,172 @@ function EditAccessDialog({
                         />
                     ) : (
                         <>
-                            <FormField label="Username" required>
-                                {(props) => (
-                                    <input
-                                        {...props}
-                                        value={username}
-                                        onChange={(event) =>
-                                            set_username(
-                                                event.currentTarget.value,
-                                            )
-                                        }
-                                        minLength={3}
-                                        maxLength={50}
-                                        autoCapitalize="none"
-                                        autoComplete="off"
-                                        className={account_field_style}
-                                    />
-                                )}
-                            </FormField>
-                            <FormField label="Account status" required>
-                                {(props) => (
-                                    <select
-                                        {...props}
-                                        name="status"
-                                        value={status}
-                                        onChange={(event) =>
-                                            set_status(
-                                                event.currentTarget.value,
-                                            )
-                                        }
-                                        className={account_field_style}
-                                    >
-                                        {account_statuses.map((value) => (
-                                            <option key={value}>{value}</option>
-                                        ))}
-                                    </select>
-                                )}
-                            </FormField>
-                            <FormField label="Employee position" required>
-                                {(props) => (
-                                    <select
-                                        {...props}
-                                        value={position_uuid}
-                                        onChange={(event) => {
-                                            const next_uuid =
-                                                event.currentTarget.value;
-                                            set_position_uuid(next_uuid);
-                                            const position =
-                                                access.positions.find(
-                                                    (item) =>
-                                                        item.position_UUID ===
-                                                        next_uuid,
-                                                );
-                                            set_feature_uuids(
-                                                position?.features.map(
-                                                    (item) => item.feature_UUID,
-                                                ) ?? [],
-                                            );
-                                        }}
-                                        className={account_field_style}
-                                    >
-                                        {access.positions.map((position) => (
-                                            <option
-                                                key={position.position_UUID}
-                                                value={position.position_UUID}
-                                            >
-                                                {position.position_name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                )}
-                            </FormField>
-                            <fieldset className="space-y-2 text-sm">
-                                <legend className="mb-2 font-semibold text-[#0b2238]">
-                                    Feature permissions
-                                </legend>
-                                {access.features.map((feature) => (
-                                    <label
-                                        key={feature.feature_UUID}
-                                        className="flex min-h-10 items-center gap-3 rounded-md bg-slate-100 px-3"
-                                    >
+                            <div className="grid min-w-0 gap-x-4 gap-y-4 @min-[25rem]/access:grid-cols-2 @min-[36rem]/access:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.25fr)]">
+                                <FormField label="Username" required>
+                                    {(props) => (
                                         <input
-                                            type="checkbox"
-                                            value={feature.feature_UUID}
-                                            checked={feature_uuids.includes(
-                                                feature.feature_UUID,
-                                            )}
-                                            onChange={(event) => {
-                                                const { checked } =
-                                                    event.currentTarget;
-                                                set_feature_uuids((current) =>
-                                                    checked
-                                                        ? [
-                                                              ...current,
-                                                              feature.feature_UUID,
-                                                          ]
-                                                        : current.filter(
-                                                              (value) =>
-                                                                  value !==
-                                                                  feature.feature_UUID,
-                                                          ),
-                                                );
-                                            }}
+                                            {...props}
+                                            value={username}
+                                            onChange={(event) =>
+                                                set_username(
+                                                    event.currentTarget.value,
+                                                )
+                                            }
+                                            minLength={3}
+                                            maxLength={50}
+                                            autoCapitalize="none"
+                                            autoComplete="off"
+                                            className={account_field_style}
                                         />
-                                        {feature.feature_name}
-                                    </label>
-                                ))}
+                                    )}
+                                </FormField>
+                                <FormField label="Account status" required>
+                                    {(props) => (
+                                        <StyledSelect
+                                            {...props}
+                                            name="status"
+                                            value={status}
+                                            disabled={pending}
+                                            options={account_statuses}
+                                            on_change={set_status}
+                                            className="min-h-11 rounded-lg"
+                                        />
+                                    )}
+                                </FormField>
+                                <div className="min-w-0 @min-[25rem]/access:col-span-2 @min-[36rem]/access:col-span-1">
+                                    <FormField
+                                        label="Employee position"
+                                        required
+                                    >
+                                        {(props) => (
+                                            <StyledSelect
+                                                {...props}
+                                                value={position_uuid}
+                                                disabled={pending}
+                                                options={access.positions.map(
+                                                    (position) => ({
+                                                        value: position.position_UUID,
+                                                        label: position.position_name,
+                                                    }),
+                                                )}
+                                                on_change={(next_uuid) => {
+                                                    set_position_uuid(
+                                                        next_uuid,
+                                                    );
+                                                    const position =
+                                                        access.positions.find(
+                                                            (item) =>
+                                                                item.position_UUID ===
+                                                                next_uuid,
+                                                        );
+                                                    set_feature_uuids(
+                                                        position?.features.map(
+                                                            (item) =>
+                                                                item.feature_UUID,
+                                                        ) ?? [],
+                                                    );
+                                                }}
+                                                className="min-h-11 rounded-lg"
+                                            />
+                                        )}
+                                    </FormField>
+                                </div>
+                            </div>
+                            <div className="border-t border-slate-200 pt-5 sm:pt-6">
+                                <div
+                                    id="position_permission_warning"
+                                    className="flex min-w-0 items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 sm:p-4"
+                                >
+                                    <TriangleAlert
+                                        size={20}
+                                        className="mt-0.5 shrink-0 text-amber-700"
+                                        aria-hidden="true"
+                                    />
+                                    <div className="min-w-0 space-y-1">
+                                        <p className="font-semibold">
+                                            Shared position permissions
+                                        </p>
+                                        <p className="leading-6 wrap-anywhere">
+                                            Changes to feature permissions
+                                            affect everyone assigned to{" "}
+                                            <strong className="font-semibold">
+                                                {selected_position?.position_name ??
+                                                    "the selected position"}
+                                            </strong>
+                                            , not just this account.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            <fieldset
+                                disabled={pending}
+                                aria-labelledby="feature_permissions_label"
+                                aria-describedby="position_permission_warning"
+                                className="min-w-0 text-sm"
+                            >
+                                <legend className="mb-4 w-full">
+                                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                        <span
+                                            id="feature_permissions_label"
+                                            className="font-semibold text-[#0b2238]"
+                                        >
+                                            Feature permissions
+                                        </span>
+                                        <span
+                                            className="text-xs tabular-nums text-slate-600"
+                                            role="status"
+                                        >
+                                            {feature_uuids.length} of{" "}
+                                            {access.features.length} selected
+                                        </span>
+                                    </span>
+                                </legend>
+                                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                                    {access.features.map((feature) => {
+                                        const checked = feature_uuids.includes(
+                                            feature.feature_UUID,
+                                        );
+                                        return (
+                                            <label
+                                                key={feature.feature_UUID}
+                                                className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#1d4ed8] ${checked ? "border-blue-400 bg-blue-50 text-[#153c78]" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50"} ${pending ? "cursor-default opacity-60" : ""}`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    className="size-4 shrink-0 accent-[#1d4ed8]"
+                                                    value={feature.feature_UUID}
+                                                    checked={checked}
+                                                    onChange={(event) => {
+                                                        const next_checked =
+                                                            event.currentTarget
+                                                                .checked;
+                                                        set_feature_uuids(
+                                                            (current) =>
+                                                                next_checked
+                                                                    ? [
+                                                                          ...current,
+                                                                          feature.feature_UUID,
+                                                                      ]
+                                                                    : current.filter(
+                                                                          (
+                                                                              value,
+                                                                          ) =>
+                                                                              value !==
+                                                                              feature.feature_UUID,
+                                                                      ),
+                                                        );
+                                                    }}
+                                                />
+                                                <span className="min-w-0 wrap-anywhere font-medium">
+                                                    {feature.feature_name ===
+                                                    "Audit Trail"
+                                                        ? "Activity Log"
+                                                        : feature.feature_name}
+                                                </span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
                             </fieldset>
                         </>
                     )}

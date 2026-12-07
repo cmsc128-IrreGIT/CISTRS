@@ -5,6 +5,7 @@ import { Link, useLocation, useMatch } from "react-router";
 import { useAuth } from "../../../features/auth/hooks/auth_context";
 import { get_inventory_access, position_label } from "../navigation/workspace";
 import ProfileMenu from "./profile_menu";
+import { administration_path_active } from "../navigation/administration";
 import { WORKSPACE_CONTENT_WIDTH } from "../../styles/layout_styles";
 
 function SettingsDescription() {
@@ -83,6 +84,7 @@ export default function AppHeader() {
     );
     const user_accounts = Boolean(useMatch("/users/*"));
     const audit_trail = Boolean(useMatch("/audit/*"));
+    const administration = administration_path_active(pathname);
     const profile = Boolean(useMatch("/profile"));
     const settings = Boolean(useMatch("/settings"));
     const help = Boolean(useMatch("/help"));
@@ -93,44 +95,41 @@ export default function AppHeader() {
         maintenance ||
         logbook ||
         personnel ||
-        user_accounts ||
-        audit_trail ||
+        administration ||
         profile ||
         settings ||
         notifications ||
         help;
     const workspace_header = aligned_workspace;
-    const title = settings
-        ? "Settings"
-        : dashboard
-          ? "Dashboard"
-          : aircraft
-            ? "Aircraft"
-            : maintenance
-              ? "Maintenance"
-              : logbook
-                ? logbook_report
-                    ? "Logbook report preview"
-                    : "Aircraft Logbook"
-                : personnel
-                  ? availability
-                      ? "Personnel availability"
-                      : "Personnel"
-                  : user_accounts
-                    ? "User Accounts"
-                    : audit_trail
-                      ? "Audit Trail"
-                      : profile
-                        ? "My profile"
-                        : notifications
-                          ? notification_preferences
-                              ? "Notification preferences"
-                              : "Notifications"
-                          : help
-                            ? "Help & guides"
-                            : lookup
-                              ? "Stock availability"
-                              : "Inventory";
+    const title = administration
+        ? "Administration"
+        : settings
+          ? "Settings"
+          : dashboard
+            ? "Dashboard"
+            : aircraft
+              ? "Aircraft"
+              : maintenance
+                ? "Maintenance"
+                : logbook
+                  ? logbook_report
+                      ? "Logbook report preview"
+                      : "Aircraft Logbook"
+                  : personnel
+                    ? availability
+                        ? "Personnel availability"
+                        : "Personnel"
+                    : profile
+                      ? "My profile"
+                      : notifications
+                        ? notification_preferences
+                            ? "Notification preferences"
+                            : "Notifications"
+                        : help
+                          ? "Help & guides"
+                          : lookup
+                            ? "Stock availability"
+                            : "Inventory";
     const guide_id = (
         [
             [dashboard, "dashboard"],
@@ -147,20 +146,36 @@ export default function AppHeader() {
     return (
         <header className="sticky top-0 z-30 h-16 border-b border-slate-200 bg-white">
             <div
-                className={`flex h-full items-center justify-between gap-3 ${aligned_workspace ? WORKSPACE_CONTENT_WIDTH : "px-4 sm:px-6"}`}
+                className={`flex h-full items-center justify-between ${administration ? "gap-1 sm:gap-3" : "gap-3"} ${aligned_workspace ? WORKSPACE_CONTENT_WIDTH : "px-4 sm:px-6"}`}
             >
                 {workspace_header && (
-                    <div className="flex min-w-0 items-center gap-2">
-                        <span className="min-w-0 text-lg leading-tight font-bold text-[#0b2238] sm:text-[1.375rem]">
+                    <div
+                        className={`flex min-w-0 items-center ${administration ? "gap-0 sm:gap-2" : "gap-2"}`}
+                    >
+                        <span
+                            className={`min-w-0 leading-tight font-bold text-[#0b2238] sm:text-[1.375rem] ${administration ? "text-base" : "text-lg"}`}
+                        >
                             {title}
                         </span>
                         {settings && <SettingsDescription />}
+                        {administration && !guide_id && (
+                            <FeatureHelp
+                                title="Administration"
+                                text="Manage user accounts and reference data, or review activity log, depending on your assigned permissions."
+                            />
+                        )}
                         {guide_id &&
                             !notification_preferences &&
                             !lookup &&
                             pathname !== "/inventory/changes" && (
                                 <FeatureHelp
-                                    title={title}
+                                    title={
+                                        audit_trail
+                                            ? "Activity Log"
+                                            : user_accounts
+                                              ? "User Accounts"
+                                              : title
+                                    }
                                     guide_id={guide_id}
                                 />
                             )}

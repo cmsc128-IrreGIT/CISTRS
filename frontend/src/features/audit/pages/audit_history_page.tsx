@@ -4,12 +4,15 @@ import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
 import DataTable from "../../../shared/components/ui/data_table";
 import Pagination from "../../../shared/components/ui/pagination";
+import StatusBadge, {
+    type StatusTone,
+} from "../../../shared/components/ui/status_badge";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
 import SearchInput from "../../../shared/components/forms/search_input";
-import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import {
     list_audit_events,
     type AuditEventPage,
+    type AuditEvent,
 } from "../services/audit_service";
 
 const page_size_default = DEFAULT_TABLE_PAGE_SIZE;
@@ -18,8 +21,63 @@ const timestamp_format = new Intl.DateTimeFormat("en", {
     timeStyle: "short",
 });
 
+const action_labels: Record<string, string> = {
+    CREATE: "Added",
+    UPDATE: "Updated",
+    DEACTIVATE: "Deactivated",
+    REACTIVATE: "Reactivated",
+    DELETE: "Deleted",
+    ASSIGN: "Assigned",
+    RETURN: "Returned",
+    STATUS_CHANGE: "Status changed",
+};
+
+function is_reference_data(record_type: string) {
+    return (
+        record_type === "ReferenceCatalog" || record_type === "ReferenceOption"
+    );
+}
+
+function format_action(row: AuditEvent) {
+    if (is_reference_data(row.record_type) || row.record_type === "Base") {
+        if (row.action === "DEACTIVATE") return "Disabled";
+        if (row.action === "REACTIVATE") return "Enabled";
+    }
+    return action_labels[row.action] ?? row.action;
+}
+
+function action_tone(action: string): StatusTone {
+    switch (action) {
+        case "CREATE":
+        case "REACTIVATE":
+            return "success";
+        case "UPDATE":
+        case "STATUS_CHANGE":
+        case "ASSIGN":
+        case "RETURN":
+            return "info";
+        case "DELETE":
+            return "danger";
+        default:
+            return "neutral";
+    }
+}
+
 function format_record_type(record_type: string) {
+    if (is_reference_data(record_type)) return "Reference data";
     return record_type.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+}
+
+function format_summary(row: AuditEvent) {
+    if (!is_reference_data(row.record_type)) return row.summary;
+    // Catalog keys occur at the end of these generated reference-data messages.
+    return row.summary.replace(
+        /\b(in|to) ([a-z]+(?:[-_][a-z]+)+)$/,
+        (_, preposition: string, key: string) => {
+            const label = key.replace(/[-_]/g, " ").replace(/^ad /, "AD ");
+            return `${preposition} ${label[0].toUpperCase()}${label.slice(1)}`;
+        },
+    );
 }
 
 export default function AuditHistoryPage() {
@@ -49,7 +107,7 @@ export default function AuditHistoryPage() {
                     set_error(
                         cause instanceof Error
                             ? cause.message
-                            : "Unable to load audit history.",
+                            : "Unable to load activity log.",
                     );
             })
             .finally(() => {
@@ -60,31 +118,25 @@ export default function AuditHistoryPage() {
 
     return (
         <section aria-labelledby="page_title" className="min-w-0 space-y-4">
-            <WorkspaceBreadcrumbs current="Audit Trail" />
             <h1 id="page_title" className="sr-only">
-                Audit Trail
+                Activity Log
             </h1>
-            <p className="text-sm text-slate-600">
-                Review successful changes to system records and the users who
-                performed them.
-            </p>
-            <Card>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-semibold text-[#0b2238]">
-                        Audit events
-                    </h2>
-                </div>
+            <Card title="Activity records" className="min-w-0">
+                <p className="mb-4 text-sm text-slate-600">
+                    Review recorded changes to system records, including who
+                    made them and when.
+                </p>
                 <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
                     <div className="filter-toolbar-search grid gap-1.5">
                         <p
                             aria-hidden="true"
                             className="text-sm text-slate-700"
                         >
-                            Search audit history
+                            Search activity log
                         </p>
                         <SearchInput
-                            label="Search audit history"
-                            placeholder="Search action, record, summary, or user"
+                            label="Search activity log"
+                            placeholder="Search action, record, details, or user"
                             value={search}
                             on_change={(value) => {
                                 set_search(value);
@@ -112,7 +164,7 @@ export default function AuditHistoryPage() {
                         </Button>
                     </div>
                 ) : loading && !data ? (
-                    <ScreenLoading compact label="Loading audit history…" />
+                    <ScreenLoading compact label="Loading activity log…" />
                 ) : (
                     <>
                         {loading && (
@@ -120,20 +172,27 @@ export default function AuditHistoryPage() {
                                 role="status"
                                 className="mb-2 text-sm text-slate-500"
                             >
-                                Updating audit history…
+                                Updating activity log…
+                            </p>
+                        )}
+                        {!!data?.records.length && (
+                            <p className="mb-2 text-xs text-slate-500 @min-[52rem]/workspace:hidden">
+                                Scroll horizontally to see all columns.
                             </p>
                         )}
                         <DataTable
                             inventory
-                            caption="Audit history"
-                            empty_title="No audit events found"
+                            caption="Activity log"
+                            empty_title="No activity records found"
                             empty_description="Successful record changes will appear here."
                             get_row_key={(row) => row.audit_UUID}
                             rows={data?.records ?? []}
                             columns={[
                                 {
                                     id: "created_at",
-                                    header: "When",
+                                    header: "Date and time",
+                                    cell_class_name:
+                                        "min-w-[8rem] align-top py-2.5! @min-[52rem]/workspace:py-4!",
                                     render: (row) => {
                                         const timestamp = Date.parse(
                                             row.created_at,
@@ -146,11 +205,21 @@ export default function AuditHistoryPage() {
                                 {
                                     id: "action",
                                     header: "Action",
-                                    render: (row) => row.action,
+                                    cell_class_name:
+                                        "min-w-[6rem] align-top py-2.5! @min-[52rem]/workspace:py-4!",
+                                    render: (row) => (
+                                        <StatusBadge
+                                            tone={action_tone(row.action)}
+                                        >
+                                            {format_action(row)}
+                                        </StatusBadge>
+                                    ),
                                 },
                                 {
                                     id: "record",
-                                    header: "Affected record",
+                                    header: "Record",
+                                    cell_class_name:
+                                        "min-w-[8rem] align-top py-2.5! @min-[52rem]/workspace:py-4! wrap-anywhere",
                                     render: (row) => (
                                         <strong>
                                             {format_record_type(
@@ -161,12 +230,16 @@ export default function AuditHistoryPage() {
                                 },
                                 {
                                     id: "summary",
-                                    header: "Summary",
-                                    render: (row) => row.summary,
+                                    header: "Details",
+                                    cell_class_name:
+                                        "min-w-[13rem] align-top py-2.5! @min-[52rem]/workspace:py-4! wrap-anywhere",
+                                    render: (row) => format_summary(row),
                                 },
                                 {
                                     id: "actor",
-                                    header: "Performed by",
+                                    header: "Changed by",
+                                    cell_class_name:
+                                        "min-w-[10rem] align-top py-2.5! @min-[52rem]/workspace:py-4! wrap-anywhere",
                                     render: (row) => (
                                         <>
                                             <span className="block">
@@ -186,8 +259,8 @@ export default function AuditHistoryPage() {
                                 page_size={page_size}
                                 default_page_size={page_size_default}
                                 total_items={data.total}
-                                item_label="event"
-                                plural_label="events"
+                                item_label="record"
+                                plural_label="records"
                                 on_page_change={(next_page) => {
                                     set_page(next_page);
                                     set_loading(true);

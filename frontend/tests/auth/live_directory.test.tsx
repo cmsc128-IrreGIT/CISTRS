@@ -29,6 +29,18 @@ const session = {
     },
 };
 
+const inventory_feature = {
+    feature_UUID: "inventory-feature",
+    feature_name: "Inventory",
+    description: "Manage inventory.",
+};
+const personnel_feature = {
+    feature_UUID: "personnel-feature",
+    feature_name: "Personnel",
+    description: "View personnel.",
+};
+const features = [inventory_feature, personnel_feature];
+
 const account = {
     account_UUID: "existing",
     username: "saved.user",
@@ -40,7 +52,11 @@ const account = {
         f_name: "Saved",
         m_name: "Mario",
         l_name: "Employee",
-        position: { position_UUID: "p1", position_name: "Inventory Officer" },
+        position: {
+            position_UUID: "p1",
+            position_name: "Inventory Officer",
+            features: [{ feature: inventory_feature }],
+        },
     },
 };
 
@@ -49,7 +65,11 @@ const employee = {
     emp_number: "E-2",
     f_name: "New",
     l_name: "Employee",
-    position: { position_UUID: "p2", position_name: "Mechanic" },
+    position: {
+        position_UUID: "p2",
+        position_name: "Mechanic",
+        features: [{ feature: personnel_feature }],
+    },
     personnel_category: "Maintenance",
     record_status: "Active",
     licenses: [],
@@ -104,6 +124,59 @@ function mock_api() {
                     record_status: "Inactive",
                 },
             ]);
+        if (url.endsWith("/users/access"))
+            return Response.json({
+                positions: [
+                    accounts[0].employee.position,
+                    employee.position,
+                ].map(({ features: assigned, ...position }) => ({
+                    ...position,
+                    features: assigned.map(({ feature }) => ({
+                        feature_UUID: feature.feature_UUID,
+                    })),
+                })),
+                features,
+            });
+        if (
+            url.endsWith("/users/positions/p1/features") &&
+            request?.method === "PUT"
+        ) {
+            const { feature_UUIDs } = JSON.parse(String(request.body));
+            accounts = accounts.map((item) =>
+                item.employee.position.position_UUID === "p1"
+                    ? {
+                          ...item,
+                          employee: {
+                              ...item.employee,
+                              position: {
+                                  ...item.employee.position,
+                                  features: features
+                                      .filter((feature) =>
+                                          feature_UUIDs.includes(
+                                              feature.feature_UUID,
+                                          ),
+                                      )
+                                      .map((feature) => ({ feature })),
+                              },
+                          },
+                      }
+                    : item,
+            );
+            return Response.json({});
+        }
+        if (
+            url.endsWith("/users/existing/deactivate") &&
+            request?.method === "PATCH"
+        ) {
+            accounts = accounts.map((item) =>
+                item.account_UUID === "existing"
+                    ? { ...item, account_status: "Inactive" }
+                    : item,
+            );
+            return Response.json(accounts[0]);
+        }
+        if (url.endsWith("/users/eligible-employees"))
+            return Response.json([employee]);
         if (url.endsWith("/users") && request?.method === "POST") {
             const { emp_UUID, username } = JSON.parse(String(request.body));
             accounts = [
@@ -205,10 +278,8 @@ it("shows live positions, filters accounts, and opens the manage screen", async 
     await user.click(
         screen.getByRole("button", { name: "Clear search accounts" }),
     );
-    await user.selectOptions(
-        screen.getByLabelText("Position"),
-        "Inventory Officer",
-    );
+    await user.click(screen.getByRole("combobox", { name: "Position" }));
+    await user.click(screen.getByRole("option", { name: "Inventory Officer" }));
     await user.click(
         screen.getByRole("link", { name: "Manage Saved Mario Employee" }),
     );
@@ -262,14 +333,19 @@ it("creates a live account with the linked employee and refreshes the directory"
     const dialog = within(
         await screen.findByRole("dialog", { name: "Create user account" }),
     );
-    const personnel = await dialog.findByLabelText(/Existing employee/);
+    const personnel = await dialog.findByRole("combobox", {
+        name: /Existing employee/,
+    });
+    await user.click(personnel);
     expect(
         dialog.queryByRole("option", { name: "Saved Mario Employee · E-1" }),
     ).not.toBeInTheDocument();
     expect(
         dialog.queryByRole("option", { name: "New Employee · E-4" }),
     ).not.toBeInTheDocument();
-    await user.selectOptions(personnel, "employee-one");
+    await user.click(
+        dialog.getByRole("option", { name: "New Employee · E-2" }),
+    );
     expect(dialog.getByText("Mechanic")).toBeInTheDocument();
     await user.type(dialog.getByLabelText(/Username/), "New.Employee");
     await user.type(
@@ -292,19 +368,43 @@ it("creates a live account with the linked employee and refreshes the directory"
     );
 });
 
-it("previews permission edits and deactivation without writing to the server", async () => {
+it("persists position permissions and confirmed account deactivation", async () => {
     const fetcher = mock_api();
     mount("/users/existing");
     const user = userEvent.setup();
-    await user.click(
-        await screen.findByRole("link", { name: "Change permissions" }),
-    );
+    expect(
+        await screen.findByRole("list", {
+            name: "Current feature permissions",
+        }),
+    ).toHaveTextContent("Inventory");
+    await user.click(screen.getByRole("link", { name: "Change permissions" }));
     const edit = within(
         screen.getByRole("dialog", { name: "Edit account access" }),
     );
-    await user.click(edit.getByLabelText("Inventory"));
-    await user.click(edit.getByRole("button", { name: "Save preview" }));
-    expect(screen.getByText("Preview duties: Inventory")).toBeInTheDocument();
+    expect(
+        await edit.findByRole("checkbox", { name: "Inventory" }),
+    ).toBeChecked();
+    await user.click(edit.getByRole("checkbox", { name: "Personnel" }));
+    expect(
+        fetcher.mock.calls.every(
+            ([, init]) => !init?.method || init.method === "GET",
+        ),
+    ).toBe(true);
+    await user.click(edit.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+        expect(
+            screen.getByRole("list", { name: "Current feature permissions" }),
+        ).toHaveTextContent("Personnel");
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const permission_request = fetcher.mock.calls.find(
+        ([url, init]) =>
+            url.endsWith("/users/positions/p1/features") &&
+            init?.method === "PUT",
+    );
+    expect(JSON.parse(String(permission_request?.[1]?.body))).toEqual({
+        feature_UUIDs: ["inventory-feature", "personnel-feature"],
+    });
 
     await user.click(
         screen.getByRole("button", { name: "Deactivate account" }),
@@ -316,14 +416,30 @@ it("previews permission edits and deactivation without writing to the server", a
     );
     await user.click(confirmation.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+        fetcher.mock.calls.some(([, init]) => init?.method === "PATCH"),
+    ).toBe(false);
     await user.click(
         screen.getByRole("button", { name: "Deactivate account" }),
     );
     await user.click(
-        confirmation.getByRole("button", { name: "Deactivate account" }),
+        within(
+            screen.getByRole("dialog", {
+                name: "Deactivate Saved Mario Employee?",
+            }),
+        ).getByRole("button", { name: "Deactivate account" }),
     );
-    expect(screen.getByText("Inactive · Preview")).toBeInTheDocument();
-    expect(fetcher.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+    const row = await screen.findByRole("row", { name: /saved.user/ });
+    expect(
+        within(row).getByText("Inactive", { exact: true }),
+    ).toBeInTheDocument();
+    expect(
+        fetcher.mock.calls.filter(
+            ([url, init]) =>
+                url.endsWith("/users/existing/deactivate") &&
+                init?.method === "PATCH",
+        ),
+    ).toHaveLength(1);
 });
 
 it("uses only the signed-in employee on My Profile", async () => {

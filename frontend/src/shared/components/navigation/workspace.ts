@@ -57,16 +57,14 @@ export function workspace_access_label(user: SessionUser | null) {
     if (
         full_workspace_features.every((feature) => features.includes(feature))
     ) {
-        return features.includes(audit_trail_feature)
-            ? "Administrator · Full access · Audit Trail"
-            : "Administrator · Full access";
+        return "Administrator · Full access";
     }
 
     const assigned_features = core_workspace_features.filter((feature) =>
         features.includes(feature),
     );
     if (features.includes(audit_trail_feature))
-        assigned_features.push(audit_trail_feature);
+        assigned_features.push("Activity Log");
 
     return assigned_features.join(" · ") || "No core modules assigned";
 }

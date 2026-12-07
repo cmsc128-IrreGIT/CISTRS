@@ -93,6 +93,37 @@ afterEach(() => {
     localStorage.removeItem("cistrs.notifications.default-view.other");
 });
 
+it.each([
+    { features: ["User Accounts", "Notifications"] },
+    { features: ["Notifications"] },
+])(
+    "keeps all personal settings tabs inside the workspace card (%j)",
+    async ({ features }) => {
+        const user = userEvent.setup();
+        mount("/settings", features);
+        const tabs = screen.getByRole("navigation", {
+            name: "Settings sections",
+        });
+        const card = tabs.closest(".rounded-xl.border.bg-white");
+        expect(card).not.toBeNull();
+        expect(card).toContainElement(
+            screen.getByRole("heading", { name: "Account information" }),
+        );
+        expect(card).not.toContainElement(
+            screen.getByRole("navigation", { name: "Breadcrumb" }),
+        );
+
+        await user.click(screen.getByRole("link", { name: "Display" }));
+        expect(card).toContainElement(
+            screen.getByRole("heading", { name: "Workspace display" }),
+        );
+        await user.click(screen.getByRole("link", { name: "Notifications" }));
+        expect(card).toContainElement(
+            screen.getByRole("heading", { name: "Inbox preferences" }),
+        );
+    },
+);
+
 it("keeps sidebar preference in sync and persists it across remounts", async () => {
     const user = userEvent.setup();
     const view = mount("/settings?tab=display");
@@ -268,10 +299,10 @@ it("shows Settings help on focus and dismisses it with Escape", async () => {
     const account = screen.getByRole("link", { name: "Account" });
     const display = screen.getByRole("link", { name: "Display" });
     expect(account).toHaveAttribute("aria-current", "page");
-    expect(display).toHaveClass("border-slate-300");
+    expect(display).toHaveClass("bg-[#f3f6f9]");
     await user.click(display);
     expect(display).toHaveAttribute("aria-current", "page");
-    expect(account).toHaveClass("border-slate-300");
+    expect(account).toHaveClass("bg-[#f3f6f9]");
     expect(
         screen.getByRole("combobox", { name: "Sidebar position" }),
     ).toBeInTheDocument();
@@ -289,6 +320,35 @@ it("shows the signed-in account and links to existing password assistance", () =
     expect(
         screen.queryByRole("button", { name: "Change password" }),
     ).not.toBeInTheDocument();
+});
+
+it("distinguishes managed delivery from editable inbox preferences", async () => {
+    const user = userEvent.setup();
+    mount("/settings?tab=notifications", ["Notifications"]);
+    expect(
+        screen.getByRole("heading", { name: "Notification delivery" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Managed", { exact: true })).toHaveLength(2);
+    const help = screen.getByRole("button", {
+        name: "About notification delivery",
+    });
+    expect(help).toHaveAccessibleDescription(
+        "Personal delivery changes are not available. Required operational and compliance alerts are managed by the system.",
+    );
+    await user.click(help);
+    const tooltip = document.getElementById(
+        help.getAttribute("aria-describedby")!,
+    );
+    expect(tooltip).toHaveClass("group-focus-within/help:visible");
+    await user.keyboard("{Escape}");
+    expect(tooltip).not.toHaveClass("group-focus-within/help:visible");
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(
+        screen.getByRole("combobox", { name: "Default notification view" }),
+    ).toBeInTheDocument();
+    expect(
+        screen.getByRole("link", { name: "Open notifications" }),
+    ).toHaveAttribute("href", "/notifications");
 });
 
 it("saves the inbox default independently for each account", async () => {

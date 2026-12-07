@@ -176,10 +176,8 @@ it("shares the row-size and range controls with the Inventory list", async () =>
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 11–12 of 12 movements",
     );
-    await user.selectOptions(
-        screen.getByRole("combobox", { name: "Rows per page" }),
-        "5",
-    );
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
+    await user.click(screen.getByRole("option", { name: "5" }));
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–5 of 12 movements",
     );

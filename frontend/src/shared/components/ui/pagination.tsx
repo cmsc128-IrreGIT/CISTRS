@@ -1,9 +1,11 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useId } from "react";
 import {
     TABLE_PAGE_BUTTON_STYLE,
     TABLE_PAGE_SIZES,
 } from "../../constants/pagination_constants";
 import Button from "./button";
+import StyledSelect from "./styled_select";
 
 type PaginationProps = {
     page: number;
@@ -28,6 +30,7 @@ export default function Pagination({
     plural_label = `${item_label}s`,
     note,
 }: PaginationProps) {
+    const page_size_id = useId();
     if (!total_items)
         return note ? (
             <p className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">
@@ -46,22 +49,20 @@ export default function Pagination({
     return (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 pt-3">
             {show_page_size && (
-                <label className="flex items-center gap-2 text-sm text-slate-600">
-                    Rows per page
-                    <select
-                        value={page_size}
-                        onChange={(event) =>
-                            on_page_size_change(
-                                Number(event.currentTarget.value),
-                            )
-                        }
-                        className="min-h-10 rounded-md border border-slate-200 bg-white px-2"
-                    >
-                        {TABLE_PAGE_SIZES.map((size) => (
-                            <option key={size}>{size}</option>
-                        ))}
-                    </select>
-                </label>
+                <div className="flex items-center gap-2 text-sm text-slate-600">
+                    <label htmlFor={page_size_id}>Rows per page</label>
+                    <div className="w-[4.5rem] shrink-0">
+                        <StyledSelect
+                            id={page_size_id}
+                            className="px-2! gap-1!"
+                            value={String(page_size)}
+                            options={TABLE_PAGE_SIZES.map(String)}
+                            on_change={(value) =>
+                                on_page_size_change(Number(value))
+                            }
+                        />
+                    </div>
+                </div>
             )}
             {note && (
                 <p className="min-w-0 flex-1 basis-56 text-xs leading-5 text-slate-500">
