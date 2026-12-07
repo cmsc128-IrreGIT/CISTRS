@@ -1,94 +1,92 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import LogbookForm from "../../src/features/logbook/components/logbook_form";
+import { sector } from "../fixtures/logbook_sectors";
 
-afterEach(cleanup);
-function setup() {
-    const save = vi.fn();
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+async function setup() {
+    const save = vi.fn().mockResolvedValue(undefined);
     render(
         <MemoryRouter>
             <LogbookForm
-                aircraft_options={[
-                    { registration: "Demo Aircraft A", model: "Sample model" },
+                initial_values={sector}
+                aircraft_options={[sector.aircraft]}
+                flight_status_options={[
+                    {
+                        id: sector.flight_status.flight_status_UUID,
+                        name: sector.flight_status.status_name,
+                    },
                 ]}
+                flight_type_options={[
+                    {
+                        id: sector.flight_type.flight_type_UUID,
+                        name: sector.flight_type.type_name,
+                    },
+                ]}
+                delay_category_options={[]}
                 on_submit={save}
             />
         </MemoryRouter>,
     );
-    return { save, user: userEvent.setup() };
+    const user = userEvent.setup();
+    await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Next" })).toBeEnabled(),
+    );
+    return { save, user };
 }
-describe("technical logbook form", () => {
-    async function fill_identification(
-        user: ReturnType<typeof userEvent.setup>,
-    ) {
-        await user.selectOptions(
-            screen.getByLabelText(/Aircraft \*/),
-            "Demo Aircraft A",
-        );
-        fireEvent.change(screen.getByLabelText(/Entry date/), {
-            target: { value: "2026-10-08" },
-        });
-        fireEvent.change(screen.getByLabelText(/Entry time/), {
-            target: { value: "15:20" },
-        });
-        await user.selectOptions(
-            screen.getByLabelText(/Recorded condition/),
-            "No defect reported",
-        );
-    }
-
-    it("saves the explicit condition and trimmed remarks with optional fields collapsed", async () => {
-        const { save, user } = setup();
-        await fill_identification(user);
-        expect(
-            screen.getByText("Additional information").closest("details"),
-        ).not.toHaveAttribute("open");
-        await user.type(
-            screen.getByLabelText(/Observed condition/),
-            "  Check complete  ",
-        );
-        await user.click(screen.getByRole("button", { name: "Save" }));
+vi.mock("../../src/shared/api/client", async (original) => ({
+    ...(await original<typeof import("../../src/shared/api/client")>()),
+    api: vi.fn(async () => [
+        {
+            emp_UUID: "pilot-1",
+            emp_number: "EMP-01",
+            f_name: "Demo",
+            l_name: "Pilot",
+        },
+    ]),
+}));
+it("reviews and saves a trimmed flight route with its aircraft and crew IDs", async () => {
+    const { save, user } = await setup();
+    const route = screen.getByRole("textbox", { name: /Route/ });
+    await user.clear(route);
+    await user.type(route, " RPLL-RPVM updated ");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Review entry" }));
+    expect(save).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Update entry" }));
+    await waitFor(() =>
         expect(save).toHaveBeenCalledWith(
             expect.objectContaining({
-                aircraft: "Demo Aircraft A",
-                entry_date: "2026-10-08",
-                entry_time: "15:20",
-                recorded_condition: "No defect reported",
-                defects: "Check complete",
-                out_time: "",
-                action_taken: "",
-                fuel_total_uplift: "",
+                aircraft_UUID: sector.aircraft.aircraft_UUID,
+                pic_emp_UUID: sector.pic.emp_UUID,
+                flight_date: sector.flight_date,
+                route: "RPLL-RPVM updated",
             }),
-        );
-    });
-
-    it("shows an inline error for whitespace and preserves expanded optional fields", async () => {
-        const { save, user } = setup();
-        await fill_identification(user);
-        await user.click(screen.getByText("Additional information"));
-        const remarks = screen.getByLabelText(
-            "Maintenance remarks / reference",
-        );
-        await user.type(remarks, "Work order 42");
-        const defects = screen.getByLabelText(/Observed condition/);
-        await user.type(defects, "   ");
-        await user.click(screen.getByRole("button", { name: "Save" }));
-        expect(save).not.toHaveBeenCalled();
-        expect(defects).toHaveFocus();
-        expect(defects).toHaveAttribute("aria-invalid", "true");
-        expect(
-            screen.getByText("Describe the observed condition before saving."),
-        ).toBeInTheDocument();
-        expect(remarks).toHaveValue("Work order 42");
-        expect(remarks.closest("details")).toHaveAttribute("open");
-
-        await user.clear(defects);
-        await user.type(defects, "No observed defect");
-        await user.click(screen.getByRole("button", { name: "Save" }));
-        expect(save).toHaveBeenCalledWith(
-            expect.objectContaining({ action_taken: "Work order 42" }),
-        );
-    });
+        ),
+    );
+});
+it("rejects a whitespace route and preserves the other entered fields", async () => {
+    const { save, user } = await setup();
+    const route = screen.getByRole("textbox", { name: /Route/ });
+    await user.clear(route);
+    await user.type(route, "   ");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(route).toHaveAccessibleDescription("Enter a route.");
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox", { name: /Aircraft/ })).toHaveValue(
+        sector.aircraft.aircraft_UUID,
+    );
+    await user.clear(route);
+    await user.type(route, "Corrected route");
+    expect(route).not.toHaveAttribute("aria-invalid");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+        screen.getByRole("heading", { name: /Step 2 of 4/ }),
+    ).toBeInTheDocument();
 });

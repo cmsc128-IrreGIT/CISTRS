@@ -1,4 +1,8 @@
 import {
+    has_availability_access,
+    has_availability_read_access,
+} from "../../personnel/config/availability_access";
+import {
     BookOpen,
     CalendarDays,
     CircleAlert,
@@ -18,6 +22,7 @@ import { employee_name } from "../../../shared/utils/employee_name";
 import {
     get_inventory_access,
     get_workspace,
+    is_pilot_or_captain,
 } from "../../../shared/components/navigation/workspace";
 import { INVENTORY_REQUESTS_PATH } from "../../inventory/constants/inventory_constants";
 import { useInventoryRequestPreviews } from "../../inventory/hooks/use_inventory_request_previews";
@@ -55,12 +60,14 @@ const stock_actions: Record<string, string> = {
 export default function DashboardPage() {
     const { user } = useAuth();
     const workspace = get_workspace(user);
+    const pilot = is_pilot_or_captain(user);
     const features = user?.features ?? [];
     const can_manage_inventory = get_inventory_access(user) === "manage";
     const config = get_dashboard_config(
         workspace,
         features,
         can_manage_inventory,
+        pilot,
     );
     const show_aircraft_activity =
         workspace === "administrator" && features.includes("Aircraft");
@@ -76,11 +83,15 @@ export default function DashboardPage() {
     );
     const uses_inventory = config.panels.includes("stock");
     const uses_availability = config.panels.includes("availability");
-    const can_view_availability = features.includes("Availability");
-    const can_read_availability = features.includes("Personnel");
+    const can_view_availability = has_availability_access(features, pilot);
+    const can_read_availability = has_availability_read_access(features, pilot);
     const summary = useDashboardSummary(
         uses_inventory,
-        uses_availability && can_read_availability ? user?.emp_UUID : undefined,
+        (uses_availability || config.metrics.includes("availability")) &&
+            can_read_availability
+            ? user?.emp_UUID
+            : undefined,
+        config.metrics.includes("staff_availability"),
     );
     const reminders = usePilotReminders(
         (workspace === "pilot" || workspace === "pilot_mechanic") &&
@@ -224,6 +235,7 @@ export default function DashboardPage() {
         },
         availability: {
             label: "My availability",
+            inline_value: true,
             value: (
                 <StatusBadge
                     tone={
@@ -238,7 +250,7 @@ export default function DashboardPage() {
                         ? "Loading..."
                         : summary.availability_state.error ||
                             !summary.availability_state.enabled
-                          ? "Unavailable"
+                          ? "Unable to load"
                           : availability || "Not recorded"}
                 </StatusBadge>
             ),
@@ -247,6 +259,22 @@ export default function DashboardPage() {
         },
         staff_availability: {
             label: "Personnel availability",
+            value: summary.availability_state.loading ? (
+                "Loading…"
+            ) : summary.availability_state.error ? (
+                "Unable to load"
+            ) : (
+                <div className="inline-flex flex-nowrap items-center gap-2 whitespace-nowrap text-xs">
+                    <span className="font-medium text-emerald-700">
+                        {summary.staff_availability_counts.available} available
+                    </span>
+                    <span className="font-medium text-red-700">
+                        {summary.staff_availability_counts.unavailable}{" "}
+                        unavailable
+                    </span>
+                </div>
+            ),
+            hint: "Recorded today",
             icon: CalendarDays,
             to: "/personnel/availability",
         },

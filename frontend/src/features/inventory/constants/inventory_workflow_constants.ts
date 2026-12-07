@@ -9,8 +9,8 @@ export const INVENTORY_REQUEST_PAGE_COPY = {
         title: "Restock requests",
         quantity_header: "Requested quantity",
         destination_header: "Required by",
-        empty_title: "No restock previews yet",
-        empty_description: "Use Request stock to preview a request.",
+        empty_title: "No restock requests yet",
+        empty_description: "Use Request stock to submit a request.",
     },
     CORRECTION: {
         title: "Stock corrections",

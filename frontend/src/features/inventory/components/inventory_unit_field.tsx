@@ -22,7 +22,10 @@ export default function InventoryUnitField({
     const [open, set_open] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
-    const options = uniqueReferenceNames([initial_unit, ...units], inventoryUnitKey);
+    const options = uniqueReferenceNames(
+        [initial_unit, ...units],
+        inventoryUnitKey,
+    );
 
     useEffect(() => {
         if (!open) return;
@@ -96,10 +99,16 @@ export default function InventoryUnitField({
                                 }}
                                 className={`${INVENTORY_FORM_INPUT} flex items-center justify-between gap-2 text-left`}
                             >
-                                <span className={`min-w-0 wrap-anywhere ${unit ? "" : "text-slate-500"}`}>
+                                <span
+                                    className={`min-w-0 wrap-anywhere ${unit ? "" : "text-slate-500"}`}
+                                >
                                     {unit || "Select a unit"}
                                 </span>
-                                <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-slate-500" />
+                                <ChevronDown
+                                    size={16}
+                                    aria-hidden="true"
+                                    className="shrink-0 text-slate-500"
+                                />
                             </button>
                             <div
                                 id={options_id}
@@ -112,23 +121,23 @@ export default function InventoryUnitField({
                                     <button
                                         key={option}
                                         type="button"
-                                        aria-pressed={
-                                            unit === option
-                                        }
+                                        aria-pressed={unit === option}
                                         onClick={() => select(option)}
                                         className="block min-h-9 w-full wrap-anywhere rounded px-2 text-left text-sm text-[#0b2238] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#1d4ed8] aria-pressed:bg-slate-100"
                                     >
                                         {option}
                                     </button>
                                 ))}
-                                {!options.length && <p className="p-2 text-sm text-slate-500">No approved units available. Ask an administrator to manage units in Settings.</p>}
+                                {!options.length && (
+                                    <p className="p-2 text-sm text-slate-500">
+                                        No approved units available. Ask an
+                                        administrator to manage units in
+                                        Settings.
+                                    </p>
+                                )}
                             </div>
                         </div>
-                        <input
-                            type="hidden"
-                            name={field_name}
-                            value={unit}
-                        />
+                        <input type="hidden" name={field_name} value={unit} />
                     </div>
                 );
             }}

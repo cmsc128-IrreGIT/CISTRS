@@ -1,6 +1,8 @@
 import { Ban, CheckCircle, Lock, Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useSearchParams } from "react-router";
+import { usePersistedForm } from "../../../shared/hooks/use_persist_forms";
 import { toast } from "sonner";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
@@ -40,8 +42,20 @@ function AddReferenceDialog({
     on_close: () => void;
     on_saved: () => void;
 }) {
-    const [name, set_name] = useState("");
-    const [detail, set_detail] = useState("");
+    const [draft, set_draft, { clear }] = usePersistedForm(
+        `reference-data:create:${catalog.key}`,
+        { name: "", detail: "" },
+        { storage: "session" },
+    );
+    const { name, detail } = draft;
+    const set_name = (value: string) =>
+        set_draft((current) => ({ ...current, name: value }));
+    const set_detail = (value: string) =>
+        set_draft((current) => ({ ...current, detail: value }));
+    function discard() {
+        clear();
+        on_close();
+    }
     const [error, set_error] = useState("");
     const [busy, set_busy] = useState(false);
     const saving = useRef(false);
@@ -61,6 +75,7 @@ function AddReferenceDialog({
             toast.success(
                 `${catalog.singular.charAt(0).toUpperCase()}${catalog.singular.slice(1)} added.`,
             );
+            clear();
             on_saved();
         } catch (cause) {
             set_error(message(cause, "Could not add this reference value."));
@@ -73,7 +88,7 @@ function AddReferenceDialog({
     return (
         <FormDialog
             title={`Add ${catalog.singular}`}
-            on_close={on_close}
+            on_close={discard}
             max_width="xl"
             is_busy={busy}
         >
@@ -108,7 +123,10 @@ function AddReferenceDialog({
                         >
                             {catalog.detail_label}
                             {catalog.required_detail && (
-                                <span aria-hidden="true" className="text-red-600">
+                                <span
+                                    aria-hidden="true"
+                                    className="text-red-600"
+                                >
                                     {" "}
                                     *
                                 </span>
@@ -152,7 +170,7 @@ function AddReferenceDialog({
                 <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
                     <Button
                         variant="secondary"
-                        onClick={on_close}
+                        onClick={discard}
                         disabled={busy}
                     >
                         Cancel
@@ -167,9 +185,27 @@ function AddReferenceDialog({
 }
 
 export default function ReferenceDataPanel() {
-    const [kind, set_kind] = useState("flight_types");
+    const [params, set_params] = useSearchParams();
+    const kind = params.get("catalog") ?? "flight_types";
     const [search, set_search] = useState("");
-    const [adding, set_adding] = useState(false);
+    const adding =
+        params.get("form") === "add-reference-data" &&
+        reference_catalogs.some((item) => item.key === kind && item.endpoint);
+    function set_adding(open: boolean) {
+        set_params(
+            (previous) => {
+                const next = new URLSearchParams(previous);
+                if (open) {
+                    next.set("catalog", kind);
+                    next.set("form", "add-reference-data");
+                } else if (next.get("form") === "add-reference-data") {
+                    next.delete("form");
+                }
+                return next;
+            },
+            { replace: true },
+        );
+    }
     const [status_row, set_status_row] = useState<ReferenceRow>();
     const [status_busy, set_status_busy] = useState(false);
     const [status_error, set_status_error] = useState("");
@@ -210,33 +246,56 @@ export default function ReferenceDataPanel() {
             : undefined;
     const query = search.trim().toLowerCase();
     const rows = (current?.data ?? []).filter((row) =>
-        `${row.name} ${row.detail} ${row.enabled === undefined ? "" : row.enabled ? "enabled" : "disabled"}`.toLowerCase().includes(query),
+        `${row.name} ${row.detail} ${row.enabled === undefined ? "" : row.enabled ? "enabled" : "disabled"}`
+            .toLowerCase()
+            .includes(query),
     );
     const { visible_rows, footer } = useTablePagination(
         rows,
         JSON.stringify([catalog.key, query, attempt]),
     );
     async function change_status() {
-        if (!status_row || status_row.enabled === undefined || status_saving.current) return;
+        if (
+            !status_row ||
+            status_row.enabled === undefined ||
+            status_saving.current
+        )
+            return;
         status_saving.current = true;
         set_status_busy(true);
         set_status_error("");
         try {
-            await set_reference_enabled(catalog, status_row.id, !status_row.enabled);
-            toast.success(`${status_row.name} ${status_row.enabled ? "disabled" : "enabled"}.`);
+            await set_reference_enabled(
+                catalog,
+                status_row.id,
+                !status_row.enabled,
+            );
+            toast.success(
+                `${status_row.name} ${status_row.enabled ? "disabled" : "enabled"}.`,
+            );
             set_status_row(undefined);
             set_attempt((value) => value + 1);
         } catch (cause) {
-            set_status_error(message(cause, "Could not update this reference value."));
+            set_status_error(
+                message(cause, "Could not update this reference value."),
+            );
         } finally {
             status_saving.current = false;
             set_status_busy(false);
         }
     }
     function change_catalog(next: ReferenceCatalog) {
-        set_kind(next.key);
+        set_params(
+            (previous) => {
+                const updated = new URLSearchParams(previous);
+                updated.set("catalog", next.key);
+                if (updated.get("form") === "add-reference-data")
+                    updated.delete("form");
+                return updated;
+            },
+            { replace: true },
+        );
         set_search("");
-        set_adding(false);
         set_status_row(undefined);
         set_attempt((value) => value + 1);
     }
@@ -385,49 +444,86 @@ export default function ReferenceDataPanel() {
                                       },
                                   ]
                                 : []),
-                            ...(manages_reference_status(catalog) ? [
-                                {
-                                    id: "status",
-                                    header: "Status",
-                                    render: (row: ReferenceRow) => (
-                                        <StatusBadge tone={row.enabled ? "success" : "neutral"}>
-                                            {row.enabled ? "Enabled" : "Disabled"}
-                                        </StatusBadge>
-                                    ),
-                                },
-                                {
-                                    id: "actions",
-                                    header: "Action",
-                                    render: (row: ReferenceRow) => (
-                                        <div className="inline-flex flex-col items-start gap-1">
-                                            <span title={row.enabled ? row.disabled_reason : undefined}>
-                                                <Button
-                                                    variant="secondary"
-                                                    className="min-w-[7rem] whitespace-nowrap"
-                                                    disabled={row.enabled && row.can_disable === false}
-                                                    aria-label={`${row.enabled ? "Disable" : "Enable"} ${row.name}`}
-                                                    onClick={() => {
-                                                        set_status_error("");
-                                                        set_status_row(row);
-                                                    }}
-                                                >
-                                                    {row.enabled ? (
-                                                        <Ban size={16} aria-hidden="true" className="text-slate-500" />
-                                                    ) : (
-                                                        <CheckCircle size={16} aria-hidden="true" className="text-[#087443]" />
-                                                    )}
-                                                    {row.enabled ? "Disable" : "Enable"}
-                                                </Button>
-                                            </span>
-                                            {row.enabled && row.can_disable === false && (
-                                                <span className="max-w-48 text-xs text-slate-500">
-                                                    {row.disabled_reason || "Required value"}
-                                                </span>
-                                            )}
-                                        </div>
-                                    ),
-                                },
-                            ] : []),
+                            ...(manages_reference_status(catalog)
+                                ? [
+                                      {
+                                          id: "status",
+                                          header: "Status",
+                                          render: (row: ReferenceRow) => (
+                                              <StatusBadge
+                                                  tone={
+                                                      row.enabled
+                                                          ? "success"
+                                                          : "neutral"
+                                                  }
+                                              >
+                                                  {row.enabled
+                                                      ? "Enabled"
+                                                      : "Disabled"}
+                                              </StatusBadge>
+                                          ),
+                                      },
+                                      {
+                                          id: "actions",
+                                          header: "Action",
+                                          render: (row: ReferenceRow) => (
+                                              <div className="inline-flex flex-col items-start gap-1">
+                                                  <span
+                                                      title={
+                                                          row.enabled
+                                                              ? row.disabled_reason
+                                                              : undefined
+                                                      }
+                                                  >
+                                                      <Button
+                                                          variant="secondary"
+                                                          className="min-w-[7rem] whitespace-nowrap"
+                                                          disabled={
+                                                              row.enabled &&
+                                                              row.can_disable ===
+                                                                  false
+                                                          }
+                                                          aria-label={`${row.enabled ? "Disable" : "Enable"} ${row.name}`}
+                                                          onClick={() => {
+                                                              set_status_error(
+                                                                  "",
+                                                              );
+                                                              set_status_row(
+                                                                  row,
+                                                              );
+                                                          }}
+                                                      >
+                                                          {row.enabled ? (
+                                                              <Ban
+                                                                  size={16}
+                                                                  aria-hidden="true"
+                                                                  className="text-slate-500"
+                                                              />
+                                                          ) : (
+                                                              <CheckCircle
+                                                                  size={16}
+                                                                  aria-hidden="true"
+                                                                  className="text-[#087443]"
+                                                              />
+                                                          )}
+                                                          {row.enabled
+                                                              ? "Disable"
+                                                              : "Enable"}
+                                                      </Button>
+                                                  </span>
+                                                  {row.enabled &&
+                                                      row.can_disable ===
+                                                          false && (
+                                                          <span className="max-w-48 text-xs text-slate-500">
+                                                              {row.disabled_reason ||
+                                                                  "Required value"}
+                                                          </span>
+                                                      )}
+                                              </div>
+                                          ),
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                     <Pagination
@@ -439,20 +535,35 @@ export default function ReferenceDataPanel() {
             )}
             {manages_reference_status(catalog) && (
                 <p className="mt-4 text-xs leading-5 text-slate-500">
-                    Enable or disable values without removing historical records. Required workflow values are protected.
+                    Enable or disable values without removing historical
+                    records. Required workflow values are protected.
                 </p>
             )}
             {status_row && manages_reference_status(catalog) && (
-                <FormDialog title={`${status_row.enabled ? "Disable" : "Enable"} ${catalog.singular}`}
-                    max_width="xl" is_busy={status_busy} on_close={() => set_status_row(undefined)}>
+                <FormDialog
+                    title={`${status_row.enabled ? "Disable" : "Enable"} ${catalog.singular}`}
+                    max_width="xl"
+                    is_busy={status_busy}
+                    on_close={() => set_status_row(undefined)}
+                >
                     <p className="text-sm text-slate-700">
                         {status_row.enabled
                             ? `Disable ${status_row.name}? Existing records will retain this value, but it will no longer be available for new selections.`
                             : `Enable ${status_row.name}? It will be available for new selections again.`}
                     </p>
-                    {status_error && <p role="alert" className="mt-3 text-sm text-red-700">{status_error}</p>}
+                    {status_error && (
+                        <p role="alert" className="mt-3 text-sm text-red-700">
+                            {status_error}
+                        </p>
+                    )}
                     <div className="mt-5 flex justify-end gap-2">
-                        <Button variant="secondary" disabled={status_busy} onClick={() => set_status_row(undefined)}>Cancel</Button>
+                        <Button
+                            variant="secondary"
+                            disabled={status_busy}
+                            onClick={() => set_status_row(undefined)}
+                        >
+                            Cancel
+                        </Button>
                         <Button
                             variant={status_row.enabled ? "danger" : "primary"}
                             is_loading={status_busy}
@@ -463,8 +574,9 @@ export default function ReferenceDataPanel() {
                     </div>
                 </FormDialog>
             )}
-            {adding && catalog.endpoint && (
+            {adding && catalog.endpoint && current?.data && (
                 <AddReferenceDialog
+                    key={catalog.key}
                     catalog={catalog}
                     on_close={() => set_adding(false)}
                     on_saved={() => {

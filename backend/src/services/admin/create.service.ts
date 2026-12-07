@@ -28,9 +28,12 @@ function textField(label: string, max = 100) {
         .string(`${label} must be text`)
         .trim()
         .transform((value) => value.replace(/\s+/g, " "))
-        .pipe(z.string()
-        .min(1, `${label} is required`)
-        .max(max, `${label} must be at most ${max} characters`));
+        .pipe(
+            z
+                .string()
+                .min(1, `${label} is required`)
+                .max(max, `${label} must be at most ${max} characters`),
+        );
 }
 
 // description is NOT NULL in the database, so leaving it out stores "".

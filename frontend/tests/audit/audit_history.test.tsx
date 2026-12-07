@@ -15,14 +15,11 @@ const event_page = {
     total: 1,
     records: [
         {
-            audit_UUID: "audit-1",
+            event_key: 0,
             record_type: "PositionFeatureAccess",
-            record_id: "83000000-0000-4000-8000-000000000002",
             action: "UPDATE",
             summary:
                 "Updated feature permissions for position Accountable Manager",
-            actor_emp_UUID: "employee-1",
-            actor_account_UUID: "account-1",
             actor_username: "admin",
             actor_name: "System Admin",
             created_at: "2026-03-19T12:00:00.000Z",

@@ -228,7 +228,8 @@ export async function recordStockReceiptInTransaction(
     if (input.supplier_UUID && !supplier) {
         throw new HttpError(404, "Supplier not found");
     }
-    if (supplier && !supplier.is_active) throw new HttpError(409, "Supplier is disabled");
+    if (supplier && !supplier.is_active)
+        throw new HttpError(409, "Supplier is disabled");
 
     const row = await tx.inventoryStatus.findUnique({
         where: { part_UUID_location_UUID: { part_UUID, location_UUID } },

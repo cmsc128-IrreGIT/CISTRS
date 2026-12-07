@@ -8,7 +8,8 @@ import * as services from "../../src/features/inventory/services/inventory_servi
 import type { InventoryItem } from "../../src/features/inventory/types/inventory_types";
 
 vi.mock("../../src/shared/hooks/use_reference_options", () => ({
-    default: (catalog: string) => catalog === "inventory_units" ? ["pcs"] : ["Hydraulic"],
+    default: (catalog: string) =>
+        catalog === "inventory_units" ? ["pcs"] : ["Hydraulic"],
 }));
 
 const item: InventoryItem = {
@@ -53,7 +54,13 @@ afterEach(() => {
 });
 
 function render_route(path: string) {
-    vi.spyOn(services, "get_inventory_locations").mockResolvedValue([]);
+    vi.spyOn(services, "get_inventory_locations").mockResolvedValue([
+        {
+            location_UUID: "test-location",
+            location_name: "Store",
+            storage_area: null,
+        },
+    ]);
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
         configurable: true,
         value(this: HTMLDialogElement) {
@@ -134,6 +141,7 @@ it("keeps the add form and optional details open after a failed save, then refre
     );
     const description = screen.getByLabelText("Description");
     await user.type(description, "Replacement hose");
+    await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
     const save = screen.getByRole("button", { name: "Save" });
     await user.click(save);
     const alert = await screen.findByRole("alert");

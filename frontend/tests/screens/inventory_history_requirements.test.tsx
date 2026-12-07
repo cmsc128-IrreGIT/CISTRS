@@ -109,9 +109,11 @@ it("opens recorded movement details and links to the correct inventory item", as
         expect(details.getByText(value, { exact: true })).toBeInTheDocument();
     }
     expect(
-        details.getByText("Transaction ID", { exact: true }),
-    ).toBeInTheDocument();
-    expect(details.getByText("tx-1", { exact: true })).toBeInTheDocument();
+        details.queryByText("Transaction ID", { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(
+        details.queryByText("tx-1", { exact: true }),
+    ).not.toBeInTheDocument();
     await user.click(details.getByRole("button", { name: "Close form" }));
     await user.type(
         screen.getByRole("searchbox", { name: "Search inventory history" }),

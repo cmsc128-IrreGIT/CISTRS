@@ -78,8 +78,14 @@ export default function LogbookFormPage() {
             name: row.status_name,
         }));
         const current = entry?.flight_status;
-        if (current && !options.some((row) => row.id === current.flight_status_UUID))
-            options.push({ id: current.flight_status_UUID, name: current.status_name });
+        if (
+            current &&
+            !options.some((row) => row.id === current.flight_status_UUID)
+        )
+            options.push({
+                id: current.flight_status_UUID,
+                name: current.status_name,
+            });
         return options;
     }, [lookups, entry]);
     const flight_type_options = useMemo(() => {
@@ -88,8 +94,14 @@ export default function LogbookFormPage() {
             name: row.type_name,
         }));
         const current = entry?.flight_type;
-        if (current && !options.some((row) => row.id === current.flight_type_UUID))
-            options.push({ id: current.flight_type_UUID, name: current.type_name });
+        if (
+            current &&
+            !options.some((row) => row.id === current.flight_type_UUID)
+        )
+            options.push({
+                id: current.flight_type_UUID,
+                name: current.type_name,
+            });
         return options;
     }, [lookups, entry]);
     const delay_category_options = useMemo(() => {
@@ -98,8 +110,14 @@ export default function LogbookFormPage() {
             name: row.category_name,
         }));
         const current = entry?.delay_category;
-        if (current && !options.some((row) => row.id === current.delay_category_UUID))
-            options.push({ id: current.delay_category_UUID, name: current.category_name });
+        if (
+            current &&
+            !options.some((row) => row.id === current.delay_category_UUID)
+        )
+            options.push({
+                id: current.delay_category_UUID,
+                name: current.category_name,
+            });
         return options;
     }, [lookups, entry]);
 

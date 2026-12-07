@@ -8,6 +8,7 @@ import { STOCK_HISTORY_PAGE_SIZE } from "../constants/stock_history_constants";
 import useInventoryHistory from "../hooks/use_inventory_history";
 import type { InventoryTransaction } from "../types/inventory_types";
 import { StockMovementDetails, StockMovementTable } from "./stock_movements";
+import { is_restock_request_movement } from "../utils/stock_history";
 
 export default function InventoryItemStockHistory({
     part_id,
@@ -63,7 +64,9 @@ export default function InventoryItemStockHistory({
                 has_history
                 show_item={false}
                 show_reference={movements.some(
-                    (row) => row.reference?.trim() || row.recipient?.trim(),
+                    (row) =>
+                        !is_restock_request_movement(row) &&
+                        (row.reference?.trim() || row.recipient?.trim()),
                 )}
                 on_view={set_selected}
             />

@@ -11,6 +11,7 @@ export default function ImagePicker({
     current_url,
     disabled = false,
     allow_clear = true,
+    personnel_photo = false,
     described_by,
     invalid,
     on_select,
@@ -22,6 +23,7 @@ export default function ImagePicker({
     current_url?: string | null;
     disabled?: boolean;
     allow_clear?: boolean;
+    personnel_photo?: boolean;
     described_by?: string;
     invalid?: true;
     on_select: (file: File | null) => void;
@@ -80,13 +82,17 @@ export default function ImagePicker({
                     <p className="truncate text-sm font-medium text-slate-800">
                         {file?.name ??
                             (has_preview
-                                ? "Aircraft photo selected"
+                                ? personnel_photo
+                                    ? "Profile photo selected"
+                                    : "Aircraft photo selected"
                                 : "No photo selected")}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-500">
                         {file
                             ? `${Math.ceil(file.size / 1024)} KB · Ready to upload`
-                            : "Add a clear photo of the aircraft."}
+                            : personnel_photo
+                              ? "Upload a clear profile photo of the employee."
+                              : "Add a clear photo of the aircraft."}
                     </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2 sm:justify-end">
@@ -98,7 +104,13 @@ export default function ImagePicker({
                         className="justify-center"
                     >
                         <ImagePlus size={16} aria-hidden="true" />
-                        {has_preview ? "Change image" : "Choose image"}
+                        {has_preview
+                            ? personnel_photo
+                                ? "Change photo"
+                                : "Change image"
+                            : personnel_photo
+                              ? "Choose photo"
+                              : "Choose image"}
                     </Button>
                     {has_preview && allow_clear && (
                         <Button

@@ -54,7 +54,9 @@ export type FilterValue =
 // Prisma Where Input Builder
 // -----------------------------------------------------------------------------
 
-function buildWhereInput(filters: FilterCondition[]): Prisma.Sql | Record<string, unknown> {
+function buildWhereInput(
+    filters: FilterCondition[],
+): Prisma.Sql | Record<string, unknown> {
     const conditions: Record<string, unknown> = {};
 
     for (const filter of filters) {
@@ -87,13 +89,22 @@ function buildWhereInput(filters: FilterCondition[]): Prisma.Sql | Record<string
                 current[leafKey] = { notIn: leafValue as unknown[] };
                 break;
             case "contains":
-                current[leafKey] = { contains: leafValue as string, mode: "insensitive" };
+                current[leafKey] = {
+                    contains: leafValue as string,
+                    mode: "insensitive",
+                };
                 break;
             case "startsWith":
-                current[leafKey] = { startsWith: leafValue as string, mode: "insensitive" };
+                current[leafKey] = {
+                    startsWith: leafValue as string,
+                    mode: "insensitive",
+                };
                 break;
             case "endsWith":
-                current[leafKey] = { endsWith: leafValue as string, mode: "insensitive" };
+                current[leafKey] = {
+                    endsWith: leafValue as string,
+                    mode: "insensitive",
+                };
                 break;
             case "gt":
                 current[leafKey] = { gt: leafValue };
@@ -142,7 +153,10 @@ export interface SearchConfig {
  * Example: search="abc def" on fields ["name", "code"] with requireAllTokens=true
  * produces: (name contains "abc" OR code contains "abc") AND (name contains "def" OR code contains "def")
  */
-export function buildSearchWhere(search: string, config: SearchConfig): Prisma.Sql | Record<string, unknown> {
+export function buildSearchWhere(
+    search: string,
+    config: SearchConfig,
+): Prisma.Sql | Record<string, unknown> {
     const tokens = search.trim().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return {};
 
@@ -187,9 +201,10 @@ export function buildSortOrder(
     sortOrder: "asc" | "desc" | undefined,
     config: SortConfig,
 ): Record<string, Prisma.SortOrder> {
-    const field = sortBy && config.allowedFields.includes(sortBy)
-        ? sortBy
-        : config.defaultField;
+    const field =
+        sortBy && config.allowedFields.includes(sortBy)
+            ? sortBy
+            : config.defaultField;
     const order = sortOrder === "desc" ? "desc" : "asc";
     return { [field]: order };
 }
@@ -229,7 +244,9 @@ export interface QueryOptions<T> {
     /** Default ordering when no sort params provided */
     defaultOrderBy?: unknown;
     /** Permission filter function (receives user context, returns additional where) */
-    permissionFilter?: (context: unknown) => Record<string, unknown> | Promise<Record<string, unknown>>;
+    permissionFilter?: (
+        context: unknown,
+    ) => Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
 export class QueryBuilder<T> {
@@ -260,7 +277,11 @@ export class QueryBuilder<T> {
     }
 
     /** Add date range filter (shorthand) */
-    between(field: string, gte: string | number | Date, lte: string | number | Date): this {
+    between(
+        field: string,
+        gte: string | number | Date,
+        lte: string | number | Date,
+    ): this {
         return this.filter(field, "between", { gte, lte });
     }
 
@@ -321,7 +342,16 @@ export class QueryBuilder<T> {
 
     /** Execute the query and return paged results */
     async execute(): Promise<PagedResult<T>> {
-        const { model, where: baseWhere, include, select, search, sort, defaultOrderBy, permissionFilter } = this.options;
+        const {
+            model,
+            where: baseWhere,
+            include,
+            select,
+            search,
+            sort,
+            defaultOrderBy,
+            permissionFilter,
+        } = this.options;
 
         // Build where clause
         const whereConditions: Record<string, unknown> = { ...baseWhere };
@@ -333,7 +363,10 @@ export class QueryBuilder<T> {
 
         // Apply search
         if (this.searchValue && search) {
-            Object.assign(whereConditions, buildSearchWhere(this.searchValue, search));
+            Object.assign(
+                whereConditions,
+                buildSearchWhere(this.searchValue, search),
+            );
         }
 
         // Apply permission filter
@@ -381,7 +414,12 @@ export class QueryBuilder<T> {
 
     /** Execute and return total count only */
     async executeCount(): Promise<number> {
-        const { model, where: baseWhere, search, permissionFilter } = this.options;
+        const {
+            model,
+            where: baseWhere,
+            search,
+            permissionFilter,
+        } = this.options;
 
         const whereConditions: Record<string, unknown> = { ...baseWhere };
 
@@ -390,7 +428,10 @@ export class QueryBuilder<T> {
         }
 
         if (this.searchValue && search) {
-            Object.assign(whereConditions, buildSearchWhere(this.searchValue, search));
+            Object.assign(
+                whereConditions,
+                buildSearchWhere(this.searchValue, search),
+            );
         }
 
         if (permissionFilter && this.permissionContext !== undefined) {
@@ -449,7 +490,14 @@ export function buildListQuerySchema(options: {
     includeDateRange?: boolean;
     extraFields?: Record<string, z.ZodTypeAny>;
 }) {
-    const { allowedSortFields, defaultSortField, searchFields, requireAllSearchTokens: _requireAllSearchTokens, includeDateRange, extraFields = {} } = options;
+    const {
+        allowedSortFields,
+        defaultSortField,
+        searchFields,
+        requireAllSearchTokens: _requireAllSearchTokens,
+        includeDateRange,
+        extraFields = {},
+    } = options;
 
     const schema: Record<string, z.ZodTypeAny> = {
         ...pagingSchema,
@@ -471,7 +519,9 @@ export function buildListQuerySchema(options: {
 
 export type ListQuerySchema = ReturnType<typeof buildListQuerySchema>;
 export type PagingParamsInput = z.infer<z.ZodObject<typeof pagingSchema>>;
-export type SortParamsInput = z.infer<z.ZodObject<ReturnType<typeof sortSchema>>>;
+export type SortParamsInput = z.infer<
+    z.ZodObject<ReturnType<typeof sortSchema>>
+>;
 
 // -----------------------------------------------------------------------------
 // Response Envelope Helpers
@@ -486,7 +536,9 @@ export interface PagedResponseEnvelope<T> {
 }
 
 /** Format paged result for JSON response with X-Total-Count header */
-export function formatPagedResponse<T>(result: PagedResult<T>): PagedResponseEnvelope<T> {
+export function formatPagedResponse<T>(
+    result: PagedResult<T>,
+): PagedResponseEnvelope<T> {
     return {
         total: result.total,
         records: result.records,
@@ -497,6 +549,9 @@ export function formatPagedResponse<T>(result: PagedResult<T>): PagedResponseEnv
 }
 
 /** Set X-Total-Count header on Express response */
-export function setTotalCountHeader(res: { set: (header: string, value: string) => void }, total: number) {
+export function setTotalCountHeader(
+    res: { set: (header: string, value: string) => void },
+    total: number,
+) {
     res.set("X-Total-Count", String(total));
 }

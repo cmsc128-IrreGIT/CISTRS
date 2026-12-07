@@ -24,11 +24,11 @@ import { WorkflowError } from "../components/inventory_workflow_fields";
 import { INVENTORY_CORRECTIONS_PATH } from "../constants/inventory_constants";
 import {
     INVENTORY_REQUEST_PAGE_COPY,
-    REQUEST_PREVIEW_NOTICE,
     REQUEST_STATUS_LABELS,
 } from "../constants/inventory_workflow_constants";
 import useActiveInventory from "../hooks/use_active_inventory";
-import { useInventoryRequestPreviews } from "../hooks/use_inventory_request_previews";
+import useInventoryQuery from "../hooks/use_inventory_query";
+import { get_restock_requests } from "../services/inventory_services";
 import type { InventoryRequestPreview } from "../types/inventory_types";
 import {
     can_review_inventory_requests,
@@ -46,11 +46,11 @@ export default function InventoryRequestsPage({
     return correction ? (
         <InventoryCorrectionsPage />
     ) : (
-        <InventoryRequestPreviewsPage />
+        <InventoryRestockRequestsPage />
     );
 }
 
-function InventoryRequestPreviewsPage({
+function InventoryRestockRequestsPage({
     correction = false,
 }: {
     correction?: boolean;
@@ -66,8 +66,8 @@ function InventoryRequestPreviewsPage({
     const [selected, set_selected] = useState<InventoryRequestPreview>();
     const [message, set_message] = useState("");
     const { items, is_loading, error, reload } = useActiveInventory();
-    const records = useInventoryRequestPreviews();
-    const rows = records.filter((request) => request.kind === kind);
+    const requests = useInventoryQuery(get_restock_requests, true);
+    const rows = requests.rows;
     const { visible_rows, footer } = useTablePagination(rows, kind);
 
     if (!correction && params.get("kind") === "correction") {
@@ -104,9 +104,17 @@ function InventoryRequestPreviewsPage({
             header: "Status",
             render: (row) => (
                 <StatusBadge
-                    tone={row.status === "APPROVED" ? "success" : "warning"}
+                    tone={
+                        row.status === "APPROVED"
+                            ? "success"
+                            : row.status === "RETURNED"
+                              ? "danger"
+                              : "warning"
+                    }
                 >
-                    {REQUEST_STATUS_LABELS[row.status]}
+                    {row.status === "RETURNED"
+                        ? "Rejected"
+                        : REQUEST_STATUS_LABELS[row.status]}
                 </StatusBadge>
             ),
         },
@@ -135,9 +143,6 @@ function InventoryRequestPreviewsPage({
             </h1>
             <Card>
                 <InventoryTabs />
-                <p className="mb-4 rounded-md bg-blue-50 p-3 text-sm text-slate-700">
-                    {REQUEST_PREVIEW_NOTICE}
-                </p>
                 {!correction && (
                     <div className="mb-4 flex justify-end">
                         <Button
@@ -149,14 +154,20 @@ function InventoryRequestPreviewsPage({
                         </Button>
                     </div>
                 )}
-                {error ? (
+                {error || requests.error ? (
                     <>
-                        <WorkflowError message={error} />
-                        <Button variant="ghost" onClick={() => void reload()}>
+                        <WorkflowError message={error || requests.error} />
+                        <Button
+                            variant="ghost"
+                            onClick={() => {
+                                if (error) void reload();
+                                if (requests.error) void requests.reload();
+                            }}
+                        >
                             Try again
                         </Button>
                     </>
-                ) : is_loading ? (
+                ) : is_loading || requests.is_loading ? (
                     <ScreenLoading compact label="Loading inventory items…" />
                 ) : !rows.length ? (
                     <EmptyState
@@ -180,9 +191,10 @@ function InventoryRequestPreviewsPage({
                 <RequestStockDialog
                     items={items}
                     on_close={() => set_creating(false)}
-                    on_preview={() => {
+                    on_saved={() => {
+                        void requests.refresh();
                         set_creating(false);
-                        set_message("Request preview added");
+                        set_message("Restock request submitted");
                     }}
                 />
             )}
@@ -193,11 +205,13 @@ function InventoryRequestPreviewsPage({
                     can_review={can_review}
                     on_close={() => set_selected(undefined)}
                     on_reviewed={(status) => {
+                        void requests.refresh();
+                        if (status === "APPROVED") void reload();
                         set_selected(undefined);
                         set_message(
                             status === "APPROVED"
-                                ? "Approval preview"
-                                : "Return preview",
+                                ? "Request approved"
+                                : "Request rejected",
                         );
                     }}
                 />

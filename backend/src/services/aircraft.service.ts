@@ -123,7 +123,9 @@ export const listAircraftQuerySchema = buildListQuerySchema({
 export type ListAircraftQuery = z.infer<typeof listAircraftQuerySchema>;
 
 export async function listAircraftWithQuery(query: ListAircraftQuery) {
-    type AircraftWithRelations = Prisma.AircraftGetPayload<{ include: typeof aircraftInclude }>;
+    type AircraftWithRelations = Prisma.AircraftGetPayload<{
+        include: typeof aircraftInclude;
+    }>;
 
     const builder = createQuery<AircraftWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -134,19 +136,28 @@ export async function listAircraftWithQuery(query: ListAircraftQuery) {
             requireAllTokens: true,
         },
         sort: {
-            allowedFields: ["registration", "current_hours", "hours_updated_at"],
+            allowedFields: [
+                "registration",
+                "current_hours",
+                "hours_updated_at",
+            ],
             defaultField: "registration",
             defaultOrder: "asc",
         },
     });
 
-    if (query.registration) builder.filter("registration", "eq", query.registration);
+    if (query.registration)
+        builder.filter("registration", "eq", query.registration);
     builder.search(typeof query.search === "string" ? query.search : "");
     builder.sort(
         typeof query.sort_by === "string" ? query.sort_by : undefined,
-        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as
+            "asc" | "desc",
     );
-    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+    builder.page(
+        typeof query.limit === "number" ? query.limit : 50,
+        typeof query.offset === "number" ? query.offset : 0,
+    );
 
     const result = await builder.execute();
 
@@ -384,7 +395,8 @@ export async function createAircraft(
             select: { aircraft_type_UUID: true, is_active: true },
         });
         if (!type) throw new HttpError(404, "Aircraft type not found");
-        if (!type.is_active) throw new HttpError(409, "Aircraft type is disabled");
+        if (!type.is_active)
+            throw new HttpError(409, "Aircraft type is disabled");
         await assertStatusExists(input.aircraft_status_UUID);
         if (photo) assertImageFile(photo);
 

@@ -34,7 +34,7 @@ export default function NavigationLinks({
         "/maintenance": "Maintenance",
         "/logbook": "Logbook",
     };
-    // Personnel also has a read-only directory for authenticated staff.
+    // Every authenticated employee can browse the basic read-only Directory.
     const items = navigation_items
         .filter(
             (item) =>

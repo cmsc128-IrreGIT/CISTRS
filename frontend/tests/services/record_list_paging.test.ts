@@ -8,7 +8,9 @@ it("reads paged maintenance envelopes", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
         const path = String(input);
         const records = [
-            path.includes("ad-records") ? { ad_UUID: "ad-1" } : { cpcp_UUID: "task-1" },
+            path.includes("ad-records")
+                ? { ad_UUID: "ad-1" }
+                : { cpcp_UUID: "task-1" },
         ];
         return new Response(
             JSON.stringify({
@@ -34,16 +36,17 @@ it("reads paged maintenance envelopes", async () => {
 });
 
 it("loads paged logbook entries using the strict list sort parameters", async () => {
-    const fetcher = vi.fn(async () =>
-        new Response(
-            JSON.stringify({
-                total: 1,
-                records: [{ sector_UUID: "sector-1" }],
-                page: 1,
-                pageSize: 200,
-                totalPages: 1,
-            }),
-        ),
+    const fetcher = vi.fn(
+        async () =>
+            new Response(
+                JSON.stringify({
+                    total: 1,
+                    records: [{ sector_UUID: "sector-1" }],
+                    page: 1,
+                    pageSize: 200,
+                    totalPages: 1,
+                }),
+            ),
     );
     vi.stubGlobal("fetch", fetcher);
 

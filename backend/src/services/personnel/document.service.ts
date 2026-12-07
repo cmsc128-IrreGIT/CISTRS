@@ -270,11 +270,14 @@ async function createDomainSpecificRecord(
     } = input;
 
     if (kind === "License") {
-        const licenseTypeUUID =
-            input.license_type_UUID;
+        const licenseTypeUUID = input.license_type_UUID;
         if (!licenseTypeUUID) throw new HttpError(400, "Select a license type");
-        const licenseType = await tx.licenseType.findUnique({ where: { license_type_UUID: licenseTypeUUID }, select: { is_active: true } });
-        if (!licenseType?.is_active) throw new HttpError(409, "Select an enabled license type");
+        const licenseType = await tx.licenseType.findUnique({
+            where: { license_type_UUID: licenseTypeUUID },
+            select: { is_active: true },
+        });
+        if (!licenseType?.is_active)
+            throw new HttpError(409, "Select an enabled license type");
         const renewalStatusUUID =
             input.renewal_status_UUID ?? (await getDefaultRenewalStatus());
         const licenseNumber = input.license_number ?? reference ?? name;
@@ -320,17 +323,25 @@ async function createDomainSpecificRecord(
             record_id: record.medical_UUID,
         };
     } else if (kind === "Training") {
-        const trainingTypeUUID =
-            input.training_type_UUID;
-        const trainingProviderUUID =
-            input.training_provider_UUID;
+        const trainingTypeUUID = input.training_type_UUID;
+        const trainingProviderUUID = input.training_provider_UUID;
         if (!trainingTypeUUID || !trainingProviderUUID)
             throw new HttpError(400, "Select a training type and provider");
         const [trainingType, trainingProvider] = await Promise.all([
-            tx.trainingType.findUnique({ where: { training_type_UUID: trainingTypeUUID }, select: { is_active: true } }),
-            tx.trainingProvider.findUnique({ where: { training_provider_UUID: trainingProviderUUID }, select: { is_active: true } }),
+            tx.trainingType.findUnique({
+                where: { training_type_UUID: trainingTypeUUID },
+                select: { is_active: true },
+            }),
+            tx.trainingProvider.findUnique({
+                where: { training_provider_UUID: trainingProviderUUID },
+                select: { is_active: true },
+            }),
         ]);
-        if (!trainingType?.is_active || !trainingProvider?.is_active) throw new HttpError(409, "Select an enabled training type and provider");
+        if (!trainingType?.is_active || !trainingProvider?.is_active)
+            throw new HttpError(
+                409,
+                "Select an enabled training type and provider",
+            );
         const certificateNumber = input.certificate_number ?? reference ?? name;
         const dateCompleted = input.date_completed ?? date_issued;
 

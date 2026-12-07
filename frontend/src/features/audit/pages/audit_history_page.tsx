@@ -185,7 +185,7 @@ export default function AuditHistoryPage() {
                             caption="Activity log"
                             empty_title="No activity records found"
                             empty_description="Successful record changes will appear here."
-                            get_row_key={(row) => row.audit_UUID}
+                            get_row_key={(row) => String(row.event_key)}
                             rows={data?.records ?? []}
                             columns={[
                                 {

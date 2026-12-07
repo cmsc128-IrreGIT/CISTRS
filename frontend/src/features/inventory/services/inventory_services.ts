@@ -1,17 +1,22 @@
-import { api_fetch, API_BASE_URL } from "../../../shared/api/client";
+import { api, api_fetch, API_BASE_URL } from "../../../shared/api/client";
 import { api_put_upload, api_upload } from "../../../shared/api/uploads";
 import type {
     CreateInventoryInput,
+    CreateRestockRequest,
     InventoryItem,
     InventoryChangePage,
     InventoryChangeAction,
     InventoryStorageLocation,
     InventoryAircraftLink,
+    InventoryLookUps,
+    InventoryRequestDecision,
+    InventoryRequestPreview,
     InventoryTransaction,
     UpdateInventoryInput,
 } from "../types/inventory_types";
 
 export type InventoryChangeFilters = {
+    part_UUID?: string;
     q?: string;
     action?: InventoryChangeAction;
     from?: string;
@@ -45,6 +50,7 @@ export async function get_inventory_changes(
         limit: String(filters.limit),
         offset: String(filters.offset),
     });
+    if (filters.part_UUID) params.set("part_UUID", filters.part_UUID);
     if (filters.q) params.set("q", filters.q);
     if (filters.action) params.set("action", filters.action);
     if (filters.from) params.set("from", filters.from);
@@ -60,18 +66,36 @@ export async function get_inventory_changes(
 
 export async function get_inventory(search?: string): Promise<InventoryItem[]> {
     const params = new URLSearchParams();
-
     if (search?.trim()) {
         params.set("search", search.trim());
     }
 
-    const query = params.toString();
+    const records: InventoryItem[] = [];
+    const limit = 200;
+    const max_offset = 10000;
+    while (records.length <= max_offset) {
+        const paging = new URLSearchParams(params);
+        paging.set("limit", String(limit));
+        paging.set("offset", String(records.length));
+        const page = await handle_response<
+            | InventoryItem[]
+            | {
+                  total: number;
+                  records: InventoryItem[];
+              }
+        >(await api_fetch(`${API_BASE_URL}/inventory/parts?${paging}`));
 
-    const response = await api_fetch(
-        `${API_BASE_URL}/inventory/parts${query ? `?${query}` : ""}`,
+        if (Array.isArray(page)) return page;
+        records.push(...page.records);
+        if (!page.records.length || records.length >= page.total)
+            return records;
+    }
+    const search_query = params.toString();
+    return handle_response<InventoryItem[]>(
+        await api_fetch(
+            `${API_BASE_URL}/inventory/parts${search_query ? `?${search_query}` : ""}`,
+        ),
     );
-
-    return handle_response<InventoryItem[]>(response);
 }
 
 export async function get_inventory_item(
@@ -94,12 +118,26 @@ export async function create_inventory_item(
         form.append("part_name", data.part_name);
         form.append("unit_of_measure", data.unit_of_measure);
         form.append("min_stock_level", String(data.min_stock_level));
-        if (data.category !== undefined && data.category !== null) form.append("category", data.category);
         if (data.description !== undefined && data.description !== null) {
             form.append("description", data.description);
         }
         if (data.initial_stock) {
             form.append("initial_stock", JSON.stringify(data.initial_stock));
+        }
+        for (const key of [
+            "category",
+            "expiry_date",
+            "serial_number",
+            "supplier_UUIDs",
+            "manufacturer_UUIDs",
+        ] as const) {
+            const value = data[key];
+            if (value !== undefined && value !== null) {
+                form.append(
+                    key,
+                    Array.isArray(value) ? JSON.stringify(value) : value,
+                );
+            }
         }
         form.append("photo", photo);
         return api_upload<InventoryItem>("/inventory/parts", form);
@@ -125,7 +163,12 @@ export async function update_inventory_item(
         const form = new FormData();
         Object.entries(data).forEach(([key, value]) => {
             if (value !== undefined && value !== null) {
-                form.append(key, String(value));
+                form.append(
+                    key,
+                    Array.isArray(value)
+                        ? JSON.stringify(value)
+                        : String(value),
+                );
             } else if (value === null) {
                 form.append(key, "");
             }
@@ -232,6 +275,7 @@ export async function set_inventory_stock(
     location_id: string,
     quantity: number,
     remarks?: string,
+    reference?: string,
 ) {
     return handle_response(
         await api_fetch(
@@ -239,7 +283,7 @@ export async function set_inventory_stock(
             {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ quantity, remarks }),
+                body: JSON.stringify({ quantity, remarks, reference }),
             },
         ),
     );
@@ -278,6 +322,7 @@ export async function assign_inventory_stock(
     location_id: string,
     quantity: number,
     remarks?: string,
+    details?: { issued_at?: string; recipient?: string; reference?: string },
 ): Promise<InventoryAircraftLink> {
     return handle_response(
         await api_fetch(
@@ -290,6 +335,7 @@ export async function assign_inventory_stock(
                     location_UUID: location_id,
                     quantity,
                     remarks,
+                    ...details,
                 }),
             },
         ),
@@ -327,5 +373,78 @@ export async function return_inventory_stock(
                 }),
             },
         ),
+    );
+}
+
+export const get_inventory_lookups = () => api<InventoryLookUps>("/lookups");
+
+type RestockResponse = Omit<InventoryRequestPreview, "status"> & {
+    status: "PENDING" | "APPROVED" | "REJECTED";
+};
+
+function restock_request(row: RestockResponse): InventoryRequestPreview {
+    return {
+        ...row,
+        status: row.status === "REJECTED" ? "RETURNED" : row.status,
+    };
+}
+
+export async function get_restock_requests(signal?: AbortSignal) {
+    const records: InventoryRequestPreview[] = [];
+    do {
+        const page = await api<{ total: number; records: RestockResponse[] }>(
+            `/inventory/requests?limit=200&offset=${records.length}`,
+            { signal },
+        );
+        records.push(...page.records.map(restock_request));
+        if (!page.records.length || records.length >= page.total) break;
+    } while (records.length <= 10000);
+    return records;
+}
+
+export function create_restock_request(values: CreateRestockRequest) {
+    return api<RestockResponse>("/inventory/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+    });
+}
+
+export function decide_restock_request(
+    id: string,
+    decision: InventoryRequestDecision,
+) {
+    return api<RestockResponse>(
+        `/inventory/requests/${encodeURIComponent(id)}/decision`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+                decision.status === "RETURNED"
+                    ? { ...decision, status: "REJECTED" }
+                    : decision,
+            ),
+        },
+    );
+}
+
+export function receive_inventory_stock(
+    part_id: string,
+    location_id: string,
+    values: {
+        quantity: number;
+        received_at: string;
+        supplier_UUID?: string;
+        reference?: string;
+        remarks?: string;
+    },
+) {
+    return api(
+        `/inventory/parts/${encodeURIComponent(part_id)}/stock/${encodeURIComponent(location_id)}/receive`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(values),
+        },
     );
 }

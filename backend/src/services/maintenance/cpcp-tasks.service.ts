@@ -187,7 +187,12 @@ export async function listCpcpTasks(filters: ListQuery) {
 
 // QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
 export const listCpcpTasksQuerySchema = buildListQuerySchema({
-    allowedSortFields: ["due_date", "task_reference", "created_at", "last_updated"],
+    allowedSortFields: [
+        "due_date",
+        "task_reference",
+        "created_at",
+        "last_updated",
+    ],
     defaultSortField: "due_date",
     searchFields: ["task_reference", "description", "remarks"],
     requireAllSearchTokens: true,
@@ -199,27 +204,42 @@ export const listCpcpTasksQuerySchema = buildListQuerySchema({
 export type ListCpcpTasksQueryV2 = z.infer<typeof listCpcpTasksQuerySchema>;
 
 export async function listCpcpTasksWithQuery(query: ListCpcpTasksQueryV2) {
-    type CpcpRowWithRelations = Prisma.CpcpTaskGetPayload<{ include: typeof cpcpInclude }>;
+    type CpcpRowWithRelations = Prisma.CpcpTaskGetPayload<{
+        include: typeof cpcpInclude;
+    }>;
 
     const builder = createQuery<CpcpRowWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         model: prisma.cpcpTask as any,
         include: cpcpInclude,
-        search: { fields: ["task_reference", "description", "remarks"], requireAllTokens: true },
+        search: {
+            fields: ["task_reference", "description", "remarks"],
+            requireAllTokens: true,
+        },
         sort: {
-            allowedFields: ["due_date", "task_reference", "created_at", "last_updated"],
+            allowedFields: [
+                "due_date",
+                "task_reference",
+                "created_at",
+                "last_updated",
+            ],
             defaultField: "due_date",
             defaultOrder: "asc",
         },
     });
 
-    if (query.aircraft_UUID) builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
+    if (query.aircraft_UUID)
+        builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
     builder.search(typeof query.search === "string" ? query.search : "");
     builder.sort(
         typeof query.sort_by === "string" ? query.sort_by : undefined,
-        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as
+            "asc" | "desc",
     );
-    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+    builder.page(
+        typeof query.limit === "number" ? query.limit : 50,
+        typeof query.offset === "number" ? query.offset : 0,
+    );
 
     const result = await builder.execute();
 

@@ -51,7 +51,9 @@ export interface DbErrorDetail {
 }
 
 // Map Prisma error codes to our structured codes.
-function mapPrismaError(error: Prisma.PrismaClientKnownRequestError): DbErrorDetail | null {
+function mapPrismaError(
+    error: Prisma.PrismaClientKnownRequestError,
+): DbErrorDetail | null {
     switch (error.code) {
         case "P2002": {
             // Unique constraint violation
@@ -93,20 +95,31 @@ function mapPrismaError(error: Prisma.PrismaClientKnownRequestError): DbErrorDet
 }
 
 // Check if an error is a known Prisma error we can map.
-export function isPrismaError(error: unknown): error is Prisma.PrismaClientKnownRequestError {
+export function isPrismaError(
+    error: unknown,
+): error is Prisma.PrismaClientKnownRequestError {
     return error instanceof Prisma.PrismaClientKnownRequestError;
 }
 
 // Convert any error to a structured HttpError with DbErrorCode.
-export function toHttpError(error: unknown, defaultMessage = "Internal server error"): HttpError {
+export function toHttpError(
+    error: unknown,
+    defaultMessage = "Internal server error",
+): HttpError {
     if (error instanceof HttpError) return error;
 
     if (isPrismaError(error)) {
         const detail = `${error.message} ${String(error.meta?.database_error ?? "")}`;
         if (detail.includes("CISTRS_REFERENCE_DISABLED"))
-            return new HttpError(409, "This reference value is disabled. Choose an enabled value.");
+            return new HttpError(
+                409,
+                "This reference value is disabled. Choose an enabled value.",
+            );
         if (detail.includes("CISTRS_LOCATION_IN_USE"))
-            return new HttpError(409, "This location still has stock or pending requests");
+            return new HttpError(
+                409,
+                "This location still has stock or pending requests",
+            );
         const mapped = mapPrismaError(error);
         if (mapped) {
             return new HttpError(
@@ -121,10 +134,14 @@ export function toHttpError(error: unknown, defaultMessage = "Internal server er
     if (error instanceof Error && "code" in error) {
         const multerError = error as { code: string; field?: string };
         if (multerError.code === "LIMIT_FILE_SIZE") {
-            return new HttpError(400, "The file is too large. Choose a smaller file.", {
-                code: DbErrorCode.VALIDATION_FAILED,
-                field: multerError.field,
-            });
+            return new HttpError(
+                400,
+                "The file is too large. Choose a smaller file.",
+                {
+                    code: DbErrorCode.VALIDATION_FAILED,
+                    field: multerError.field,
+                },
+            );
         }
         if (multerError.code === "LIMIT_UNEXPECTED_FILE") {
             return new HttpError(400, "Unexpected file field.", {
@@ -173,7 +190,11 @@ export async function optimisticUpdate<T>(
         errorMessage?: string;
     } = {},
 ): Promise<T> {
-    const { maxRetries = 3, retryDelayMs = 50, errorMessage = "Data was modified by another user. Please retry." } = options;
+    const {
+        maxRetries = 3,
+        retryDelayMs = 50,
+        errorMessage = "Data was modified by another user. Please retry.",
+    } = options;
 
     let lastError: Error | null = null;
 
@@ -186,7 +207,9 @@ export async function optimisticUpdate<T>(
             // Check if it's a Prisma deadlock/serialization error (retryable)
             if (isPrismaError(error) && error.code === "P2034") {
                 if (attempt < maxRetries) {
-                    await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+                    await new Promise((resolve) =>
+                        setTimeout(resolve, retryDelayMs * (attempt + 1)),
+                    );
                     continue;
                 }
             }
@@ -196,7 +219,9 @@ export async function optimisticUpdate<T>(
                 const details = error.details as DbErrorDetail;
                 if (details.code === DbErrorCode.OPTIMISTIC_LOCK_FAILED) {
                     if (attempt < maxRetries) {
-                        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+                        await new Promise((resolve) =>
+                            setTimeout(resolve, retryDelayMs * (attempt + 1)),
+                        );
                         continue;
                     }
                     throw new HttpError(409, errorMessage, {
@@ -212,7 +237,10 @@ export async function optimisticUpdate<T>(
     }
 
     // Exhausted retries
-    throw lastError || new HttpError(500, "Optimistic update failed after retries");
+    throw (
+        lastError ||
+        new HttpError(500, "Optimistic update failed after retries")
+    );
 }
 
 // Helper to create an optimistic lock check for updateMany operations.
@@ -222,10 +250,14 @@ export function assertOptimisticLock(
     field = "record",
 ): asserts result is { count: 1 } {
     if (result.count === 0) {
-        throw new HttpError(409, `${field} was changed by someone else. Please retry.`, {
-            code: DbErrorCode.OPTIMISTIC_LOCK_FAILED,
-            retryable: true,
-        });
+        throw new HttpError(
+            409,
+            `${field} was changed by someone else. Please retry.`,
+            {
+                code: DbErrorCode.OPTIMISTIC_LOCK_FAILED,
+                retryable: true,
+            },
+        );
     }
 }
 
@@ -246,7 +278,9 @@ export async function transactionWithRetry<T>(
         } catch (error) {
             if (isPrismaError(error) && error.code === "P2034") {
                 if (attempt < maxRetries) {
-                    await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+                    await new Promise((resolve) =>
+                        setTimeout(resolve, retryDelayMs * (attempt + 1)),
+                    );
                     continue;
                 }
             }

@@ -225,8 +225,8 @@ export async function returnPartFromAircraft(
                 transaction_type: "RETURN",
                 quantity_change: input.quantity,
                 updated_by: emp_UUID,
-            previous_values: { current_quantity: previous_quantity },
-            updated_values: { current_quantity: status.current_quantity },
+                previous_values: { current_quantity: previous_quantity },
+                updated_values: { current_quantity: status.current_quantity },
                 remarks: withAircraftTag(aircraft.aircraft_UUID, input.remarks),
             },
         });

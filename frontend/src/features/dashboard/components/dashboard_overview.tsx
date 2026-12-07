@@ -11,6 +11,7 @@ export type DashboardSummary = {
     to?: string;
     tone?: "warning" | "danger";
     hint?: string;
+    inline_value?: boolean;
 };
 
 const tones = {
@@ -47,7 +48,15 @@ export default function DashboardOverview({
         >
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3">
                 {summaries.map(
-                    ({ label, value, icon: Icon, to, tone, hint }) => {
+                    ({
+                        label,
+                        value,
+                        icon: Icon,
+                        to,
+                        tone,
+                        hint,
+                        inline_value,
+                    }) => {
                         const className = `flex min-h-16 min-w-0 flex-col justify-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium ${tones[tone ?? "neutral"]}`;
                         const has_count = typeof value === "number";
                         const content = (
@@ -67,6 +76,14 @@ export default function DashboardOverview({
                                             {value}
                                         </span>
                                     )}
+                                    {/* Personal availability is a compact status rather than a second metric row. */}
+                                    {inline_value &&
+                                        !has_count &&
+                                        value != null && (
+                                            <div className="flex shrink-0 items-center">
+                                                {value}
+                                            </div>
+                                        )}
                                     {to && (
                                         <ChevronRight
                                             size={12}
@@ -75,9 +92,9 @@ export default function DashboardOverview({
                                         />
                                     )}
                                 </div>
-                                {!has_count && value != null && (
-                                    <div>{value}</div>
-                                )}
+                                {!inline_value &&
+                                    !has_count &&
+                                    value != null && <div>{value}</div>}
                             </>
                         );
                         const title = hint ? `${label} · ${hint}` : label;

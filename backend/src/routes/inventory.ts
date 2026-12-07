@@ -198,11 +198,7 @@ inventoryRouter.get("/requests/:request_UUID", async (req, res) => {
         req.user!.position.position_name,
     );
     res.json(
-        await getRestockRequest(
-            request_UUID,
-            req.user!.emp_UUID,
-            can_review,
-        ),
+        await getRestockRequest(request_UUID, req.user!.emp_UUID, can_review),
     );
 });
 
@@ -263,12 +259,16 @@ inventoryRouter.get("/parts", async (req, res) => {
     const query = parseOrThrow(listPartsQuerySchema, req.query);
 
     // Check if this is a simple search request (backward compatible)
-    const hasPagingParams = req.query.limit !== undefined || req.query.offset !== undefined;
-    const hasSortParams = req.query.sort_by !== undefined || req.query.sort_order !== undefined;
+    const hasPagingParams =
+        req.query.limit !== undefined || req.query.offset !== undefined;
+    const hasSortParams =
+        req.query.sort_by !== undefined || req.query.sort_order !== undefined;
 
     if (!hasPagingParams && !hasSortParams) {
         // Backward compatible: return array directly
-        const parts = await listParts(typeof query.search === "string" ? query.search : undefined);
+        const parts = await listParts(
+            typeof query.search === "string" ? query.search : undefined,
+        );
         res.json(parts);
         return;
     }

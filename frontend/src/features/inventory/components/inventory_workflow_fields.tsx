@@ -1,5 +1,7 @@
 import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
+import DatePicker from "../../../shared/components/forms/date_picker";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
 import { INVENTORY_PRIMARY_ACTION } from "../constants/inventory_constants";
@@ -21,7 +23,7 @@ export function WorkflowInput({
     name: string;
     label: string;
     required?: boolean;
-    type?: "text" | "date" | "number";
+    type?: "text" | "number";
     default_value?: string | number;
     placeholder?: string;
     multiline?: boolean;
@@ -66,6 +68,39 @@ export function WorkflowInput({
                     />
                 )
             }
+        </FormField>
+    );
+}
+
+export function WorkflowDateField({
+    name,
+    label,
+    default_value,
+    min_date,
+    required = false,
+}: {
+    name: string;
+    label: string;
+    default_value: string;
+    min_date?: string;
+    required?: boolean;
+}) {
+    const [value, set_value] = useState(default_value);
+
+    return (
+        <FormField label={label} required={required}>
+            {(props) => (
+                <DatePicker
+                    {...props}
+                    name={name}
+                    label={label}
+                    value={value}
+                    min_date={min_date}
+                    clearable={!required}
+                    className={INVENTORY_FORM_INPUT}
+                    on_change={set_value}
+                />
+            )}
         </FormField>
     );
 }

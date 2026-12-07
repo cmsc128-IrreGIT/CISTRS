@@ -60,7 +60,10 @@ export default function MaintenanceRecordDialog({
     on_saved: () => void;
 }) {
     const editing = !view;
-    const ad_categories = useReferenceOptions("ad_categories", editing && kind === "ad");
+    const ad_categories = useReferenceOptions(
+        "ad_categories",
+        editing && kind === "ad",
+    );
     const [employees, set_employees] = useState<MaintenanceEmployee[]>([]);
     const [loading, set_loading] = useState(true);
     const [error, set_error] = useState("");
@@ -93,7 +96,7 @@ export default function MaintenanceRecordDialog({
         if (!editing) return;
 
         const controller = new AbortController();
-        api<MaintenanceEmployee[]>("/personnel/directory", {
+        api<MaintenanceEmployee[]>("/personnel/staff-lookup", {
             signal: controller.signal,
         })
             .then((rows) => {
@@ -225,29 +228,33 @@ export default function MaintenanceRecordDialog({
                         />
                     ) : (
                         <>
-                        <input
-                            {...props}
-                            name={field.name}
-                            list={
-                                field.name === "ad_category"
-                                    ? "ad_category_options"
-                                    : undefined
-                            }
-                            required={field.required}
-                            maxLength={field.max}
-                            type={field.type ?? "text"}
-                            min={field.type === "number" ? 0 : undefined}
-                            step={field.type === "number" ? "0.01" : undefined}
-                            defaultValue={
-                                draft[field.name] ?? current(field.name)
-                            }
-                            className={INVENTORY_FORM_INPUT}
-                        />
-                        {field.name === "ad_category" && (
-                            <datalist id="ad_category_options">
-                                {ad_categories.map((name) => <option key={name} value={name} />)}
-                            </datalist>
-                        )}
+                            <input
+                                {...props}
+                                name={field.name}
+                                list={
+                                    field.name === "ad_category"
+                                        ? "ad_category_options"
+                                        : undefined
+                                }
+                                required={field.required}
+                                maxLength={field.max}
+                                type={field.type ?? "text"}
+                                min={field.type === "number" ? 0 : undefined}
+                                step={
+                                    field.type === "number" ? "0.01" : undefined
+                                }
+                                defaultValue={
+                                    draft[field.name] ?? current(field.name)
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
+                            {field.name === "ad_category" && (
+                                <datalist id="ad_category_options">
+                                    {ad_categories.map((name) => (
+                                        <option key={name} value={name} />
+                                    ))}
+                                </datalist>
+                            )}
                         </>
                     )
                 }
@@ -415,6 +422,7 @@ export default function MaintenanceRecordDialog({
                                         <input
                                             {...props}
                                             disabled
+                                            readOnly
                                             value={record.aircraft.registration}
                                             className={INVENTORY_FORM_INPUT}
                                         />

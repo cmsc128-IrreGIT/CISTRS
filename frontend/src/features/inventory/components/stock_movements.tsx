@@ -22,6 +22,7 @@ import {
     format_movement,
     format_quantity_change,
     format_signed_quantity,
+    is_restock_request_movement,
 } from "../utils/stock_history";
 
 const date_format = new Intl.DateTimeFormat("en-GB", INVENTORY_DATE_OPTIONS);
@@ -121,16 +122,23 @@ export function StockMovementTable({
         {
             id: "reference",
             header: "Reference / recipient",
-            render: (row) => (
-                <>
-                    <span className="block font-medium wrap-anywhere">
-                        {row.reference?.trim() || row.recipient?.trim() || "—"}
-                    </span>
-                    {row.reference?.trim() && row.recipient?.trim() && (
-                        <span className="text-xs">{row.recipient.trim()}</span>
-                    )}
-                </>
-            ),
+            render: (row) => {
+                if (is_restock_request_movement(row)) return "—";
+                return (
+                    <>
+                        <span className="block font-medium wrap-anywhere">
+                            {row.reference?.trim() ||
+                                row.recipient?.trim() ||
+                                "—"}
+                        </span>
+                        {row.reference?.trim() && row.recipient?.trim() && (
+                            <span className="text-xs">
+                                {row.recipient.trim()}
+                            </span>
+                        )}
+                    </>
+                );
+            },
         },
         {
             id: "aircraft",
@@ -215,21 +223,27 @@ export function StockMovementDetails({
                                           selected.created_at,
                                       ).toLocaleString(),
                             },
-                            {
-                                id: "reference",
-                                label: "Reference",
-                                value: selected.reference?.trim() || "—",
-                            },
-                            {
-                                id: "transaction_id",
-                                label: "Transaction ID",
-                                value: selected.transaction_UUID,
-                            },
-                            {
-                                id: "recipient",
-                                label: "Recipient",
-                                value: selected.recipient || "—",
-                            },
+                            ...(is_restock_request_movement(selected)
+                                ? []
+                                : [
+                                      {
+                                          id: "reference",
+                                          label: "Reference",
+                                          value:
+                                              selected.reference?.trim() || "—",
+                                      },
+                                      {
+                                          id: "recipient",
+                                          label: "Recipient",
+                                          value: selected.recipient || "—",
+                                      },
+                                  ]),
+                            // transaction id exposes backend to front
+                            // {
+                            //     id: "transaction_id",
+                            //     label: "Transaction ID",
+                            //     value: selected.transaction_UUID,
+                            // },
                             ...(selected.supplier_name
                                 ? [
                                       {

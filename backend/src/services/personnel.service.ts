@@ -14,7 +14,6 @@ import {
     dateField,
     textField,
     throwIfIssues,
-    todayUtc,
     toDbDate,
     uuidField,
     type RuleIssue,
@@ -22,6 +21,13 @@ import {
 import { transactionWithRetry, assertOptimisticLock } from "../lib/dbErrors.js";
 import { createQuery, buildListQuerySchema } from "../lib/query.js";
 import { employeeSummarySelect } from "./common/lookups.js";
+import { nextEmployeeNumber } from "./personnel/employee_number.js";
+import { resolve_department } from "./personnel/department.js";
+import {
+    personnel_age,
+    personnel_today,
+    minimum_personnel_age,
+} from "./personnel/personnel_age.js";
 
 // =============================================================================
 // Personnel service (employees and pilots)
@@ -45,6 +51,86 @@ const bloodTypeField = z.enum(
     "Blood type must be one of A+, A-, B+, B-, AB+, AB-, O+, O-",
 );
 
+const workEmailField = z
+    .string()
+    .trim()
+    .max(254)
+    .refine(
+        (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+        "Enter a valid email address.",
+    );
+const contactNumberField = z
+    .string()
+    .trim()
+    .max(40)
+    .refine(
+        (value) =>
+            /^\+?[\d ()-]+$/.test(value) &&
+            /^\d{7,15}$/.test(value.replace(/\D/g, "")),
+        "Enter a valid contact number.",
+    );
+
+// Update only the employee's link; never mutate a shared Contact record.
+// Multiple existing values of the same type need explicit contact management.
+async function employeeContactPatch(
+    tx: Prisma.TransactionClient,
+    employee_UUID: string,
+    type: "Email" | "Phone",
+    value: string | null | undefined,
+) {
+    if (value === undefined) return;
+    const links = await tx.employeeContact.findMany({
+        where: { employee_UUID, contact: { contact_type: type } },
+        include: { contact: true },
+    });
+    if (links.length === 0 && value === null) return;
+    if (links.length === 1 && links[0].contact.contact_value === value) return;
+    if (links.length > 1) {
+        if (
+            value !== null &&
+            links.some((link) => link.contact.contact_value === value)
+        )
+            return;
+        throw new HttpError(
+            409,
+            `Multiple ${type === "Email" ? "email addresses" : "phone numbers"} are recorded. Resolve the existing contacts before replacing them.`,
+        );
+    }
+    if (value !== null) {
+        const contact = await tx.contact.upsert({
+            where: {
+                contact_type_contact_value: {
+                    contact_type: type,
+                    contact_value: value,
+                },
+            },
+            create: { contact_type: type, contact_value: value },
+            update: {},
+            select: { contact_UUID: true },
+        });
+        await tx.employeeContact.upsert({
+            where: {
+                employee_UUID_contact_UUID: {
+                    employee_UUID,
+                    contact_UUID: contact.contact_UUID,
+                },
+            },
+            create: { employee_UUID, contact_UUID: contact.contact_UUID },
+            update: {},
+        });
+    }
+    if (links.length === 1) {
+        await tx.employeeContact.delete({
+            where: {
+                employee_UUID_contact_UUID: {
+                    employee_UUID,
+                    contact_UUID: links[0].contact_UUID,
+                },
+            },
+        });
+    }
+}
+
 const employeeFields = {
     // Stored upper-case, e.g. "SA-0042".
     emp_number: z
@@ -58,7 +144,7 @@ const employeeFields = {
     l_name: textField("Last name", 100),
     suffix: textField("Suffix", 20),
     date_of_birth: dateField("Date of birth").refine(
-        (value) => value <= todayUtc(),
+        (value) => value <= personnel_today(),
         "Date of birth cannot be in the future",
     ),
     sex: z.enum(["Male", "Female"], "Sex must be Male or Female"),
@@ -122,15 +208,49 @@ async function findEmployeeOr404(emp_UUID: string) {
 }
 
 // Cross-field rule (also enforced by the database): hired on or after birth.
-function dateIssues(date_of_birth: string, date_hired: string): RuleIssue[] {
-    return date_hired < date_of_birth
-        ? [
-              {
-                  field: "date_hired",
-                  message: "Date hired cannot be before the date of birth",
-              },
-          ]
-        : [];
+function dateIssues(
+    date_of_birth: string,
+    date_hired: string,
+    minimum: number,
+): RuleIssue[] {
+    const issues: RuleIssue[] = [];
+    const current_age = personnel_age(date_of_birth, personnel_today());
+    if (current_age === null || current_age < minimum) {
+        issues.push({
+            field: "date_of_birth",
+            message: `Personnel in this category must be at least ${minimum} years old`,
+        });
+    }
+    if (date_hired < date_of_birth) {
+        issues.push({
+            field: "date_hired",
+            message: "Date hired cannot be before the date of birth",
+        });
+    } else if ((personnel_age(date_of_birth, date_hired) ?? -1) < minimum) {
+        issues.push({
+            field: "date_hired",
+            message: `Must be at least ${minimum} years old on the hiring date`,
+        });
+    }
+    return issues;
+}
+
+// Resolve lookup names from authoritative database records, never from client labels.
+async function employmentMinimumAge(category_id: string, position_id: string) {
+    const [category, position] = await Promise.all([
+        prisma.personnelCategory.findUnique({
+            where: { personnel_category_UUID: category_id },
+            select: { category_name: true },
+        }),
+        prisma.position.findUnique({
+            where: { position_UUID: position_id },
+            select: { position_name: true },
+        }),
+    ]);
+    return minimum_personnel_age(
+        category?.category_name,
+        position?.position_name,
+    );
 }
 
 interface References {
@@ -171,7 +291,8 @@ async function assertReferences(refs: References, selfId?: string) {
             select: { personnel_category_UUID: true, is_active: true },
         });
         if (!category) throw new HttpError(404, "Personnel category not found");
-        if (!category.is_active) throw new HttpError(409, "Personnel category is disabled");
+        if (!category.is_active)
+            throw new HttpError(409, "Personnel category is disabled");
     }
 
     if (refs.position_UUID) {
@@ -287,7 +408,9 @@ async function assertNoDuplicate(
 
 export const createEmployeeSchema = z
     .object({
-        emp_number: employeeFields.emp_number,
+        emp_number: employeeFields.emp_number.optional(),
+        work_email: workEmailField.nullish(),
+        contact_number: contactNumberField.nullish(),
         f_name: employeeFields.f_name,
         m_name: employeeFields.m_name.nullish(),
         l_name: employeeFields.l_name,
@@ -312,20 +435,45 @@ export async function createEmployee(
     input: CreateEmployeeInput,
     actor_emp_UUID: string,
     photo?: Express.Multer.File,
+    can_create_department = false,
 ) {
     let persisted = false;
     try {
         if (photo) assertImageFile(photo);
-        throwIfIssues(dateIssues(input.date_of_birth, input.date_hired));
+        throwIfIssues(
+            dateIssues(
+                input.date_of_birth,
+                input.date_hired,
+                await employmentMinimumAge(
+                    input.personnel_category_UUID,
+                    input.position_UUID,
+                ),
+            ),
+        );
 
         await assertNoDuplicate(input);
         await assertReferences(input);
         await assertReferenceOptionEnabled("departments", input.department);
 
         const created = await transactionWithRetry(async (tx) => {
-            return tx.employee.create({
+            const department = await resolve_department(
+                tx,
+                input.department,
+                can_create_department,
+            );
+            await tx.$executeRaw`LOCK TABLE "employee" IN SHARE ROW EXCLUSIVE MODE`;
+            const emp_number =
+                input.emp_number ??
+                nextEmployeeNumber(
+                    (
+                        await tx.employee.findMany({
+                            select: { emp_number: true },
+                        })
+                    ).map((row) => row.emp_number),
+                );
+            const employee = await tx.employee.create({
                 data: {
-                    emp_number: input.emp_number,
+                    emp_number,
                     f_name: input.f_name,
                     m_name: input.m_name ?? null,
                     l_name: input.l_name,
@@ -335,7 +483,7 @@ export async function createEmployee(
                     blood_type: input.blood_type ?? null,
                     photo: photo?.filename ?? input.photo ?? null,
                     date_hired: toDbDate(input.date_hired),
-                    department: input.department,
+                    department,
                     record_status: input.record_status,
                     supervisor_emp_UUID: input.supervisor_emp_UUID ?? null,
                     base_UUID: input.base_UUID,
@@ -347,6 +495,19 @@ export async function createEmployee(
                 },
                 select: { emp_UUID: true },
             });
+            await employeeContactPatch(
+                tx,
+                employee.emp_UUID,
+                "Email",
+                input.work_email,
+            );
+            await employeeContactPatch(
+                tx,
+                employee.emp_UUID,
+                "Phone",
+                input.contact_number,
+            );
+            return employee;
         });
         persisted = true;
 
@@ -396,13 +557,21 @@ export type ListEmployeesQuery = z.infer<typeof listEmployeesQuerySchema>;
 
 // QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
 export const listEmployeesQuerySchemaV2 = buildListQuerySchema({
-    allowedSortFields: ["emp_number", "f_name", "l_name", "created_at", "updated_at"],
+    allowedSortFields: [
+        "emp_number",
+        "f_name",
+        "l_name",
+        "created_at",
+        "updated_at",
+    ],
     defaultSortField: "emp_number",
     searchFields: ["emp_number", "f_name", "m_name", "l_name"],
     requireAllSearchTokens: true,
     extraFields: {
         record_status: z.enum(["Active", "Inactive"]).optional(),
-        personnel_category_UUID: uuidField("personnel_category_UUID").optional(),
+        personnel_category_UUID: uuidField(
+            "personnel_category_UUID",
+        ).optional(),
         base_UUID: uuidField("base_UUID").optional(),
     },
 });
@@ -419,10 +588,30 @@ export async function listEmployees(query: ListEmployeesQuery) {
         ...(tokens.length > 0 && {
             AND: tokens.map((token) => ({
                 OR: [
-                    { emp_number: { contains: token, mode: "insensitive" as const } },
-                    { f_name: { contains: token, mode: "insensitive" as const } },
-                    { m_name: { contains: token, mode: "insensitive" as const } },
-                    { l_name: { contains: token, mode: "insensitive" as const } },
+                    {
+                        emp_number: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                    {
+                        f_name: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                    {
+                        m_name: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                    {
+                        l_name: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
                 ],
             })),
         }),
@@ -443,25 +632,49 @@ export async function listEmployees(query: ListEmployeesQuery) {
 }
 
 export async function listEmployeesWithQuery(query: ListEmployeesQueryV2) {
-    type EmployeeWithRelations = Prisma.EmployeeGetPayload<{ include: typeof employeeInclude }>;
+    type EmployeeWithRelations = Prisma.EmployeeGetPayload<{
+        include: typeof employeeInclude;
+    }>;
 
     const builder = createQuery<EmployeeWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         model: prisma.employee as any,
         include: employeeInclude,
-        search: { fields: ["emp_number", "f_name", "m_name", "l_name"], requireAllTokens: true },
-        sort: { allowedFields: ["emp_number", "f_name", "l_name", "created_at", "updated_at"], defaultField: "emp_number" },
+        search: {
+            fields: ["emp_number", "f_name", "m_name", "l_name"],
+            requireAllTokens: true,
+        },
+        sort: {
+            allowedFields: [
+                "emp_number",
+                "f_name",
+                "l_name",
+                "created_at",
+                "updated_at",
+            ],
+            defaultField: "emp_number",
+        },
     });
 
-    if (query.record_status) builder.filter("record_status", "eq", query.record_status);
-    if (query.personnel_category_UUID) builder.filter("personnel_category_UUID", "eq", query.personnel_category_UUID);
+    if (query.record_status)
+        builder.filter("record_status", "eq", query.record_status);
+    if (query.personnel_category_UUID)
+        builder.filter(
+            "personnel_category_UUID",
+            "eq",
+            query.personnel_category_UUID,
+        );
     if (query.base_UUID) builder.filter("base_UUID", "eq", query.base_UUID);
     builder.search(typeof query.search === "string" ? query.search : "");
     builder.sort(
         typeof query.sort_by === "string" ? query.sort_by : undefined,
-        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as
+            "asc" | "desc",
     );
-    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+    builder.page(
+        typeof query.limit === "number" ? query.limit : 50,
+        typeof query.offset === "number" ? query.offset : 0,
+    );
 
     const result = await builder.execute();
 
@@ -488,6 +701,8 @@ export async function getEmployee(emp_UUID: string) {
 export const updateEmployeeSchema = z
     .object({
         emp_number: employeeFields.emp_number,
+        work_email: workEmailField.nullable(),
+        contact_number: contactNumberField.nullable(),
         f_name: employeeFields.f_name,
         m_name: employeeFields.m_name.nullable(),
         l_name: employeeFields.l_name,
@@ -520,6 +735,7 @@ export async function updateEmployee(
     input: UpdateEmployeeInput,
     actor_emp_UUID: string,
     photo?: Express.Multer.File,
+    can_create_department = false,
 ) {
     let persisted = false;
     try {
@@ -534,16 +750,29 @@ export async function updateEmployee(
         };
 
         // Only fields that were sent AND differ from what is stored.
-        const changes: UpdateEmployeeInput = {};
-        for (const key of Object.keys(input) as (keyof UpdateEmployeeInput)[]) {
-            if (input[key] !== undefined && input[key] !== current[key]) {
-                Object.assign(changes, { [key]: input[key] });
+        const { work_email, contact_number, ...employee_input } = input;
+        const changes: Omit<
+            UpdateEmployeeInput,
+            "work_email" | "contact_number"
+        > = {};
+        for (const key of Object.keys(
+            employee_input,
+        ) as (keyof typeof employee_input)[]) {
+            if (
+                employee_input[key] !== undefined &&
+                employee_input[key] !== current[key]
+            ) {
+                Object.assign(changes, { [key]: employee_input[key] });
             }
         }
         if (photo) changes.photo = photo.filename;
 
         // Nothing to change: leave the record, and its audit columns, untouched.
-        if (Object.keys(changes).length === 0) {
+        if (
+            Object.keys(changes).length === 0 &&
+            work_email === undefined &&
+            contact_number === undefined
+        ) {
             return toEmployeeResponse(existing);
         }
 
@@ -552,6 +781,11 @@ export async function updateEmployee(
             dateIssues(
                 changes.date_of_birth ?? day(existing.date_of_birth),
                 changes.date_hired ?? day(existing.date_hired),
+                await employmentMinimumAge(
+                    changes.personnel_category_UUID ??
+                        existing.personnel_category_UUID,
+                    changes.position_UUID ?? existing.position_UUID,
+                ),
             ),
         );
 
@@ -585,7 +819,11 @@ export async function updateEmployee(
         );
 
         await assertReferences(changes, emp_UUID);
-        if (changes.department !== undefined) await assertReferenceOptionEnabled("departments", changes.department);
+        if (changes.department !== undefined)
+            await assertReferenceOptionEnabled(
+                "departments",
+                changes.department,
+            );
 
         const data: Prisma.EmployeeUncheckedUpdateInput = {
             ...changes,
@@ -596,15 +834,23 @@ export async function updateEmployee(
             if (value !== undefined) data[key] = toDbDate(value);
         }
 
-        // Optimistic lock: update only if updated_at hasn't changed
-        const count = await transactionWithRetry(async (tx) => {
-            return tx.employee.updateMany({
+        await transactionWithRetry(async (tx) => {
+            const updateData = { ...data };
+            if (changes.department !== undefined) {
+                updateData.department = await resolve_department(
+                    tx,
+                    changes.department,
+                    can_create_department,
+                );
+            }
+            const result = await tx.employee.updateMany({
                 where: { emp_UUID, updated_at: existing.updated_at },
-                data,
+                data: updateData,
             });
+            assertOptimisticLock(result, "employee");
+            await employeeContactPatch(tx, emp_UUID, "Email", work_email);
+            await employeeContactPatch(tx, emp_UUID, "Phone", contact_number);
         });
-        assertOptimisticLock(count, "employee");
-
         persisted = true;
 
         return toEmployeeResponse(await findEmployeeOr404(emp_UUID));
@@ -773,7 +1019,8 @@ async function assertLicenseReferences(input: {
             select: { license_type_UUID: true, is_active: true },
         });
         if (!type) throw new HttpError(404, "License type not found");
-        if (!type.is_active) throw new HttpError(409, "License type is disabled");
+        if (!type.is_active)
+            throw new HttpError(409, "License type is disabled");
     }
     if (input.renewal_status_UUID) {
         const status = await prisma.renewalStatus.findUnique({
@@ -855,9 +1102,13 @@ export async function updateLicense(
     if (input.license_type_UUID || input.renewal_status_UUID) {
         await assertLicenseReferences({
             license_type_UUID:
-                input.license_type_UUID !== existing.license_type_UUID ? input.license_type_UUID : undefined,
+                input.license_type_UUID !== existing.license_type_UUID
+                    ? input.license_type_UUID
+                    : undefined,
             renewal_status_UUID:
-                input.renewal_status_UUID !== existing.renewal_status_UUID ? input.renewal_status_UUID : undefined,
+                input.renewal_status_UUID !== existing.renewal_status_UUID
+                    ? input.renewal_status_UUID
+                    : undefined,
         });
     }
 

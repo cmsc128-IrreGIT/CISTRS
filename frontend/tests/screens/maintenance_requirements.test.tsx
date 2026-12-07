@@ -1,62 +1,67 @@
 import { maintenance_store } from "../../src/features/maintenance/data/maintenance_store";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import MaintenancePage from "../../src/features/maintenance/pages/maintenance_page";
-import MaintenanceDetailsPage from "../../src/features/maintenance/pages/maintenance_details_page";
+import { fleet, mockMaintenance, task } from "../fixtures/maintenance_live";
+vi.mock("../../src/features/aircraft/hooks/use_aircraft", () => ({
+    default: () =>
+        fleet.map((row) => ({
+            ...row,
+            current_aircraft_hours: String(row.current_hours),
+        })),
+}));
 import RelatedMaintenance from "../../src/features/maintenance/components/related_maintenance";
 import AircraftStatusBadge from "../../src/features/aircraft/components/aircraft_status_badge";
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 it("shows maintenance only for the selected aircraft and supports an empty selection", async () => {
+    mockMaintenance();
     const user = userEvent.setup();
     render(
         <MemoryRouter initialEntries={["/maintenance?aircraft=RP-C8333"]}>
             <MaintenancePage />
         </MemoryRouter>,
     );
-    expect(
-        screen.getByRole("cell", { name: "100-hour inspection" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("100-hour inspection")).toBeInTheDocument();
     await user.selectOptions(
         screen.getByRole("combobox", { name: "Aircraft" }),
         "RP-C1738",
     );
     expect(
-        screen.queryByRole("cell", { name: "100-hour inspection" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("No maintenance work records")).toBeInTheDocument();
+        await screen.findByText("No maintenance records found"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("100-hour inspection")).not.toBeInTheDocument();
 });
-it("identifies the aircraft, condition, date, and notes in a maintenance details view", () => {
+it("identifies the aircraft, condition, date, and notes in the live maintenance details dialog", async () => {
+    mockMaintenance([
+        task({
+            aircraft: fleet[1],
+            task_reference: "Routine inspection",
+            remarks: "Inspect corrosion",
+        }),
+    ]);
     render(
-        <MemoryRouter initialEntries={["/maintenance/maintenance-demo-1"]}>
+        <MemoryRouter initialEntries={["/maintenance/task-1"]}>
             <Routes>
                 <Route
                     path="/maintenance/:maintenance_id"
-                    element={<MaintenanceDetailsPage />}
+                    element={<MaintenancePage />}
                 />
             </Routes>
         </MemoryRouter>,
     );
-    expect(
-        screen.getByRole("heading", { name: "Routine inspection" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "RP-C1738" })).toHaveAttribute(
-        "href",
-        "/aircraft/aircraft-demo-b",
+    const details = within(
+        await screen.findByRole("dialog", { name: "View CPCP task" }),
     );
-    const condition_field = screen.getByText(
-        "Recorded condition / status",
-    ).parentElement;
-    expect(condition_field).not.toBeNull();
-    expect(
-        within(condition_field as HTMLElement).getByText("Scheduled"),
-    ).toBeInTheDocument();
-    expect(
-        screen.getByText(
-            "Preview maintenance task linked to RP-C1738 for interface review.",
-        ),
-    ).toBeInTheDocument();
+    expect(details.getByText("RP-C1738")).toBeInTheDocument();
+    expect(details.getByText("Current")).toBeInTheDocument();
+    expect(details.getByText("2027-01-01")).toBeInTheDocument();
+    expect(details.getByText("Inspect corrosion")).toBeInTheDocument();
+    expect(details.getByText("Routine inspection")).toBeInTheDocument();
 });
 it("does not show unrelated aircraft maintenance as a part history", () => {
     render(

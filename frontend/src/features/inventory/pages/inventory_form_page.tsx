@@ -22,6 +22,7 @@ import type {
     InventoryFormValues,
 } from "../types/inventory_types";
 import useInventoryLocations from "../hooks/use_inventory_locations";
+import useInventoryLookups from "../hooks/use_inventory_lookups";
 
 export default function InventoryFormPage() {
     const { item_id } = useParams();
@@ -60,6 +61,7 @@ export default function InventoryFormPage() {
         error: locations_error,
         reload: reload_locations,
     } = useInventoryLocations();
+    const lookups = useInventoryLookups();
     const existing_item = items.find((item) => item.part_UUID === item_id);
     const is_editing = Boolean(item_id);
     const managed_units = useReferenceOptions("inventory_units");
@@ -163,6 +165,7 @@ export default function InventoryFormPage() {
                     locations={locations}
                     units={units}
                     categories={categories}
+                    lookups={lookups}
                     on_submit={handle_save}
                     on_cancel={close_form}
                     discard_ref={discard_ref}

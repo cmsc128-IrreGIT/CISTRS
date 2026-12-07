@@ -385,14 +385,22 @@ export const reference_catalogs: readonly ReferenceCatalog[] = [
     },
 ];
 
-export type ReferenceRow = { id: string; name: string; detail: string; enabled?: boolean; can_disable?: boolean; disabled_reason?: string };
+export type ReferenceRow = {
+    id: string;
+    name: string;
+    detail: string;
+    enabled?: boolean;
+    can_disable?: boolean;
+    disabled_reason?: string;
+};
 
 export function manages_reference_status(catalog: ReferenceCatalog) {
     return Boolean(catalog.endpoint);
 }
 export function reference_list_path(catalog: ReferenceCatalog) {
     return manages_reference_status(catalog) && catalog.key !== "bases"
-        ? `/admin/reference-status/${catalog.key}` : catalog.read_path;
+        ? `/admin/reference-status/${catalog.key}`
+        : catalog.read_path;
 }
 
 export async function load_reference_data(
@@ -401,15 +409,35 @@ export async function load_reference_data(
 ): Promise<ReferenceRow[]> {
     const data = await api<unknown>(reference_list_path(catalog), { signal });
     if (manages_reference_status(catalog) && catalog.key !== "bases") {
-        if (!Array.isArray(data)) throw new Error("Invalid reference status list returned by the server.");
+        if (!Array.isArray(data))
+            throw new Error(
+                "Invalid reference status list returned by the server.",
+            );
         return data.map((row: unknown) => {
-            if (!row || typeof row !== "object") throw new Error("Invalid reference record returned by the server.");
+            if (!row || typeof row !== "object")
+                throw new Error(
+                    "Invalid reference record returned by the server.",
+                );
             const value = row as Record<string, unknown>;
-            if (typeof value.id !== "string" || typeof value.name !== "string" || typeof value.enabled !== "boolean")
-                throw new Error("Invalid reference status record returned by the server.");
-            return { id: value.id, name: value.name, detail: typeof value.detail === "string" ? value.detail : "", enabled: value.enabled,
-                ...(typeof value.can_disable === "boolean" ? { can_disable: value.can_disable } : {}),
-                ...(typeof value.disabled_reason === "string" ? { disabled_reason: value.disabled_reason } : {}),
+            if (
+                typeof value.id !== "string" ||
+                typeof value.name !== "string" ||
+                typeof value.enabled !== "boolean"
+            )
+                throw new Error(
+                    "Invalid reference status record returned by the server.",
+                );
+            return {
+                id: value.id,
+                name: value.name,
+                detail: typeof value.detail === "string" ? value.detail : "",
+                enabled: value.enabled,
+                ...(typeof value.can_disable === "boolean"
+                    ? { can_disable: value.can_disable }
+                    : {}),
+                ...(typeof value.disabled_reason === "string"
+                    ? { disabled_reason: value.disabled_reason }
+                    : {}),
             };
         });
     }
@@ -430,11 +458,19 @@ export async function load_reference_data(
         const detail = catalog.detail ? values[catalog.detail] : undefined;
         if (typeof id !== "string" || typeof name !== "string")
             throw new Error("Invalid reference record returned by the server.");
-        if (catalog.key === "bases" && values.base_status !== "Active" && values.base_status !== "Inactive")
+        if (
+            catalog.key === "bases" &&
+            values.base_status !== "Active" &&
+            values.base_status !== "Inactive"
+        )
             throw new Error("Invalid base status returned by the server.");
         return {
-            id, name, detail: typeof detail === "string" ? detail : "",
-            ...(catalog.key === "bases" ? { enabled: values.base_status === "Active" } : {}),
+            id,
+            name,
+            detail: typeof detail === "string" ? detail : "",
+            ...(catalog.key === "bases"
+                ? { enabled: values.base_status === "Active" }
+                : {}),
         };
     });
 }
@@ -456,11 +492,17 @@ export async function add_reference_value(
     });
 }
 
-export async function set_reference_enabled(catalog: ReferenceCatalog, id: string, enabled: boolean) {
-    if (!manages_reference_status(catalog)) throw new Error("This reference catalog is view only.");
-    const path = catalog.key === "bases"
-        ? `/admin/reference-lists/bases/${encodeURIComponent(id)}/status`
-        : `/admin/reference-status/${catalog.key}/${encodeURIComponent(id)}`;
+export async function set_reference_enabled(
+    catalog: ReferenceCatalog,
+    id: string,
+    enabled: boolean,
+) {
+    if (!manages_reference_status(catalog))
+        throw new Error("This reference catalog is view only.");
+    const path =
+        catalog.key === "bases"
+            ? `/admin/reference-lists/bases/${encodeURIComponent(id)}/status`
+            : `/admin/reference-status/${catalog.key}/${encodeURIComponent(id)}`;
     await api<unknown>(path, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

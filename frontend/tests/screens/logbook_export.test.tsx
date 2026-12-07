@@ -3,15 +3,29 @@ import {
     fireEvent,
     render,
     screen,
+    waitFor,
     within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import LogbookPage from "../../src/features/logbook/pages/logbook_page";
-import LogbookReportPage from "../../src/features/logbook/pages/logbook_report_page";
-import * as export_utils from "../../src/features/logbook/utils/export_logbook";
-
+import { logbook_service } from "../../src/features/logbook/services/logbook_service";
+import { ApiError } from "../../src/shared/api/client";
+vi.mock("../../src/features/logbook/hooks/use_logbook", async () => {
+    const { sectors } = await import("../fixtures/logbook_sectors");
+    return {
+        useLogbookData: () => ({
+            records: sectors,
+            is_loading: false,
+            error: null,
+            reload: vi.fn(),
+        }),
+    };
+});
+vi.mock("../../src/features/aircraft/hooks/use_aircraft", () => ({
+    default: () => [],
+}));
 beforeEach(() => {
     Object.defineProperties(HTMLDialogElement.prototype, {
         showModal: {
@@ -31,17 +45,17 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
 });
-
+const report = () => ({
+    blob: new Blob(["route\nRPLL-RPVM"], { type: "text/csv" }),
+    filename: "logbook.csv",
+    total: "1",
+});
 async function open_export() {
     const user = userEvent.setup();
     render(
-        <MemoryRouter initialEntries={["/logbook"]}>
-            <Routes>
-                <Route path="/logbook" element={<LogbookPage />} />
-                <Route path="/logbook/report" element={<LogbookReportPage />} />
-            </Routes>
+        <MemoryRouter>
+            <LogbookPage />
         </MemoryRouter>,
     );
     await user.selectOptions(
@@ -49,96 +63,101 @@ async function open_export() {
         "RP-C1738",
     );
     await user.click(screen.getByRole("button", { name: "Export records" }));
-    const criteria = within(
-        screen.getByRole("dialog", { name: "Export logbook records" }),
-    );
-    expect(criteria.getByLabelText("Aircraft")).toHaveValue("RP-C1738");
-    return { user, criteria };
+    const dialog = screen.getByRole("dialog", {
+        name: "Export logbook records",
+    });
+    expect(within(dialog).getByLabelText("Aircraft")).toHaveValue("RP-C1738");
+    return { user, dialog };
 }
-
-it("prepares a matching report and opens a printable preview", async () => {
-    const print = vi.spyOn(window, "print").mockImplementation(() => {});
-    const { user, criteria } = await open_export();
-    await user.click(criteria.getByRole("button", { name: "Prepare report" }));
-    expect(
-        screen.getByRole("dialog", { name: "Preparing your report" }),
-    ).toBeInTheDocument();
-    const ready = within(
-        await screen.findByRole("dialog", { name: "Report ready" }),
-    );
-    await user.click(ready.getByRole("button", { name: "Preview report" }));
-    const table = within(
-        screen.getByRole("table", { name: "Exported logbook entries" }),
-    );
-    expect(table.getByText("DEMO-LG-02")).toBeInTheDocument();
-    expect(table.queryByText("DEMO-LG-01")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Print / save PDF" }));
-    expect(print).toHaveBeenCalledOnce();
-});
-
-it("validates the date range and preserves the criteria after an empty result", async () => {
-    const { user, criteria } = await open_export();
-    fireEvent.change(criteria.getByLabelText(/From date/), {
-        target: { value: "2026-11-01" },
+function choose_october_date(dialog: HTMLElement, label: string, date: string) {
+    fireEvent.click(within(dialog).getByRole("button", { name: label }));
+    const calendar = within(dialog).getByRole("dialog", {
+        name: `Choose ${label.toLowerCase()}`,
     });
-    await user.click(criteria.getByRole("button", { name: "Prepare report" }));
-    expect(
-        criteria.getByText("End date must be on or after the start date."),
-    ).toBeInTheDocument();
-    fireEvent.change(criteria.getByLabelText(/To date/), {
-        target: { value: "2026-11-02" },
-    });
-    await user.click(criteria.getByRole("button", { name: "Prepare report" }));
-    const empty = within(
-        await screen.findByRole("dialog", { name: "No records to export" }),
+    const day = calendar.querySelector<HTMLButtonElement>(
+        `[data-date="${date}"]`,
     );
-    await user.click(empty.getByRole("button", { name: "Change dates" }));
-    const returned = within(
-        screen.getByRole("dialog", { name: "Export logbook records" }),
-    );
-    expect(returned.getByLabelText(/From date/)).toHaveValue("2026-11-01");
-    expect(returned.getByLabelText(/To date/)).toHaveValue("2026-11-02");
-});
-
-it("retries a failed preparation and downloads the selected entries as CSV", async () => {
-    vi.spyOn(export_utils, "prepare_logbook_report").mockImplementationOnce(
-        () => {
-            throw new Error("Test failure");
-        },
-    );
-    const create = vi.fn<(blob: Blob) => string>(() => "blob:logbook-test");
-    vi.stubGlobal(
-        "URL",
-        Object.assign(class extends URL {}, {
-            createObjectURL: create,
-            revokeObjectURL: vi.fn(),
-        }),
-    );
+    expect(day).toBeEnabled();
+    fireEvent.click(day!);
+}
+it("prepares the selected aircraft and downloads the returned CSV", async () => {
+    const result = report();
+    const prepare = vi
+        .spyOn(logbook_service, "prepare_export")
+        .mockResolvedValue(result);
     const download = vi
-        .spyOn(HTMLAnchorElement.prototype, "click")
-        .mockImplementation(function (this: HTMLAnchorElement) {
-            expect(this.download).toBe("cistrs-logbook-entries.csv");
-        });
-    const { user, criteria } = await open_export();
-    await user.selectOptions(criteria.getByLabelText(/Format/), "csv");
-    await user.click(criteria.getByRole("button", { name: "Prepare report" }));
-    const failed = within(
-        await screen.findByRole("dialog", {
-            name: "Export could not be prepared",
-        }),
+        .spyOn(logbook_service, "download_export")
+        .mockImplementation(() => {});
+    const { user, dialog } = await open_export();
+    await user.click(
+        within(dialog).getByRole("button", { name: "Prepare report" }),
     );
-    await user.click(failed.getByRole("button", { name: "Try again" }));
-    const ready = within(
-        await screen.findByRole("dialog", { name: "Report ready" }),
-    );
-    await user.click(ready.getByRole("button", { name: "Download CSV" }));
-    expect(download).toHaveBeenCalledOnce();
-    const csv = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsText(create.mock.calls[0][0]);
+    const ready = await screen.findByRole("dialog", { name: "Report ready" });
+    expect(prepare).toHaveBeenCalledWith({
+        aircraft_UUID: "aircraft-1",
+        from: "2026-10-08",
+        to: "2026-10-08",
     });
-    expect(csv).toContain("DEMO-LG-02");
-    expect(csv).not.toContain("DEMO-LG-01");
+    await user.click(
+        within(ready).getByRole("button", { name: "Download CSV" }),
+    );
+    expect(download).toHaveBeenCalledWith(result);
+    await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+});
+it("validates the date range and preserves criteria after an empty response", async () => {
+    const prepare = vi
+        .spyOn(logbook_service, "prepare_export")
+        .mockRejectedValue(
+            new ApiError(404, "No logbook records match the export request"),
+        );
+    const { user, dialog } = await open_export();
+    choose_october_date(dialog, "From date", "2026-10-10");
+    await user.click(
+        within(dialog).getByRole("button", { name: "Prepare report" }),
+    );
+    expect(
+        screen.getByText("End date must be on or after the start date."),
+    ).toBeInTheDocument();
+    expect(prepare).not.toHaveBeenCalled();
+    choose_october_date(dialog, "To date", "2026-10-11");
+    await user.click(
+        within(dialog).getByRole("button", { name: "Prepare report" }),
+    );
+    const empty = await screen.findByRole("dialog", {
+        name: "No records to export",
+    });
+    await user.click(
+        within(empty).getByRole("button", { name: "Change criteria" }),
+    );
+    const returned = screen.getByRole("dialog", {
+        name: "Export logbook records",
+    });
+    expect(returned.querySelector('[name="from"]')).toHaveValue("2026-10-10");
+    expect(returned.querySelector('[name="to"]')).toHaveValue("2026-10-11");
+});
+it("retries a failed preparation without discarding the selected criteria", async () => {
+    const result = report();
+    const prepare = vi
+        .spyOn(logbook_service, "prepare_export")
+        .mockRejectedValueOnce(new Error("Test failure"))
+        .mockResolvedValueOnce(result);
+    const download = vi
+        .spyOn(logbook_service, "download_export")
+        .mockImplementation(() => {});
+    const { user, dialog } = await open_export();
+    await user.click(
+        within(dialog).getByRole("button", { name: "Prepare report" }),
+    );
+    const failed = await screen.findByRole("dialog", {
+        name: "Export could not be prepared",
+    });
+    await user.click(within(failed).getByRole("button", { name: "Try again" }));
+    const ready = await screen.findByRole("dialog", { name: "Report ready" });
+    expect(prepare.mock.calls[1][0]).toEqual(prepare.mock.calls[0][0]);
+    await user.click(
+        within(ready).getByRole("button", { name: "Download CSV" }),
+    );
+    expect(download).toHaveBeenCalledWith(result);
 });

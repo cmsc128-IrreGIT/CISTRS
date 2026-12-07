@@ -9,6 +9,7 @@ export type AvailabilityValues = {
     personnel: string;
     personnel_name: string;
     date: string;
+    end_date?: string;
     status: AvailabilityStatus;
     notes: string;
 };

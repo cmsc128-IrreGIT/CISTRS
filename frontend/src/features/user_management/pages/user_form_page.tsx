@@ -574,6 +574,11 @@ function EditAccessDialog({
                                             </strong>
                                             , not just this account.
                                         </p>
+                                        <p className="leading-6">
+                                            Availability is standard for active
+                                            employees and cannot be removed
+                                            here.
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -595,26 +600,41 @@ function EditAccessDialog({
                                             className="text-xs tabular-nums text-slate-600"
                                             role="status"
                                         >
-                                            {feature_uuids.length} of{" "}
-                                            {access.features.length} selected
+                                            {
+                                                access.features.filter(
+                                                    (feature) =>
+                                                        feature.feature_name ===
+                                                            "Availability" ||
+                                                        feature_uuids.includes(
+                                                            feature.feature_UUID,
+                                                        ),
+                                                ).length
+                                            }{" "}
+                                            of {access.features.length} selected
                                         </span>
                                     </span>
                                 </legend>
                                 <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                                     {access.features.map((feature) => {
-                                        const checked = feature_uuids.includes(
-                                            feature.feature_UUID,
-                                        );
+                                        const standard =
+                                            feature.feature_name ===
+                                            "Availability";
+                                        const checked =
+                                            standard ||
+                                            feature_uuids.includes(
+                                                feature.feature_UUID,
+                                            );
                                         return (
                                             <label
                                                 key={feature.feature_UUID}
-                                                className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#1d4ed8] ${checked ? "border-blue-400 bg-blue-50 text-[#153c78]" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50"} ${pending ? "cursor-default opacity-60" : ""}`}
+                                                className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#1d4ed8] ${checked ? "border-blue-400 bg-blue-50 text-[#153c78]" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50"} ${pending || standard ? "cursor-default opacity-60" : ""}`}
                                             >
                                                 <input
                                                     type="checkbox"
                                                     className="size-4 shrink-0 accent-[#1d4ed8]"
                                                     value={feature.feature_UUID}
                                                     checked={checked}
+                                                    disabled={standard}
                                                     onChange={(event) => {
                                                         const next_checked =
                                                             event.currentTarget

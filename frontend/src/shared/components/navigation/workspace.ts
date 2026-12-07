@@ -9,6 +9,14 @@ export type Workspace =
     | "pilot_mechanic"
     | "default";
 
+export function is_pilot_or_captain(user: SessionUser | null) {
+    const labels = [
+        ...(user?.roles ?? []),
+        user?.position?.position_name ?? "",
+    ];
+    return /\b(pilot|captain|first officer)\b/i.test(labels.join(" "));
+}
+
 export function get_workspace(user: SessionUser | null): Workspace {
     const roles = user?.roles ?? [];
     const identify = (labels: string[]) => {
@@ -21,7 +29,7 @@ export function get_workspace(user: SessionUser | null): Workspace {
             return "administrator";
         const inventory = /\binventory\b/.test(name);
         const mechanic = /\b(mechanic|maintenance)\b/.test(name);
-        const pilot = /\bpilot\b/.test(name);
+        const pilot = /\b(pilot|captain|first officer)\b/.test(name);
         if (pilot && mechanic) return "pilot_mechanic";
         if (inventory && mechanic) return "inventory_mechanic";
         if (pilot) return "pilot";

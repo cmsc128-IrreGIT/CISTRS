@@ -1,6 +1,10 @@
 import { prisma } from "../lib/prisma.js";
 import { listAircraftStatuses } from "./aircraft.service.js";
 import { listPositions } from "./user.service.js";
+import {
+    merge_department_names,
+    position_assignment_defaults,
+} from "./personnel/department.js";
 
 // =============================================================================
 // Lookups: every dropdown list the forms need, in one call
@@ -23,6 +27,7 @@ export async function listLookups() {
         aircraft_statuses,
         suppliers,
         manufacturers,
+        department_catalog,
     ] = await Promise.all([
         prisma.flightType.findMany({
             where: { is_active: true },
@@ -86,7 +91,16 @@ export async function listLookups() {
         listAircraftStatuses(),
         listSuppliers(),
         listManufacturers(),
+        prisma.referenceOption.findMany({
+            where: { catalog: "departments", is_active: true },
+            orderBy: { normalized: "asc" },
+            select: { name: true },
+        }),
     ]);
+    const departments = merge_department_names(
+        department_catalog.map((row) => row.name),
+        [],
+    );
 
     return {
         flight_types,
@@ -95,7 +109,23 @@ export async function listLookups() {
         bases,
         employment_statuses,
         personnel_categories,
-        positions,
+        departments,
+        positions: positions.map((position) => {
+            const defaults = position_assignment_defaults(
+                position.position_name,
+            );
+            return {
+                ...position,
+                default_department:
+                    defaults && departments.includes(defaults[0])
+                        ? defaults[0]
+                        : null,
+                default_personnel_category_UUID:
+                    personnel_categories.find(
+                        (category) => category.category_name === defaults?.[1],
+                    )?.personnel_category_UUID ?? null,
+            };
+        }),
         aircraft_types,
         aircraft_statuses,
         suppliers,

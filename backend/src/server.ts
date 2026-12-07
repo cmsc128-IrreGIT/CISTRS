@@ -18,7 +18,13 @@ import { logbookRouter } from "./routes/logbook.js";
 import { lookupsRouter } from "./routes/lookups.js";
 import { maintenanceRouter } from "./routes/maintenance.js";
 import { personnelRouter, profilePhotoFileRouter } from "./routes/personnel.js";
-import { staffDirectoryRouter } from "./routes/staff_directory.js";
+import { personnelAvailabilityRouter } from "./routes/personnel_availability.js";
+import { personnelRecordViewRouter } from "./routes/personnel_record_view.js";
+import {
+    recordableStaffRouter,
+    staffDirectoryRouter,
+    staffLookupRouter,
+} from "./routes/staff_directory.js";
 import { usersRouter } from "./routes/users.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { startNotificationScheduler } from "./services/notification/scheduler.js";
@@ -65,10 +71,51 @@ app.use(
     requireFeature(FEATURE.Maintenance),
     maintenanceRouter,
 );
+// All authenticated employees can browse basic work information.
+// Private employee records remain protected by the separate Personnel router.
 // Basic staff information is available to any authenticated account.
 // Full employee records remain protected by the Personnel feature.
 app.use("/api/personnel/directory", staffDirectoryRouter);
-app.use("/api/personnel", requireFeature(FEATURE.Personnel), personnelRouter);
+// Read-only record views enforce ownership and professional access independently.
+app.use("/api/personnel/record-view", personnelRecordViewRouter);
+// Operational selectors use a narrower response and their own module permissions.
+app.use(
+    "/api/personnel/staff-lookup",
+    requireFeature(FEATURE.Personnel, FEATURE.Logbook, FEATURE.Maintenance),
+    staffLookupRouter,
+);
+// Personal availability must remain usable without opening the staff directory.
+app.use(
+    "/api/personnel/recordable-staff",
+    requireFeature(FEATURE.Personnel, FEATURE.Availability),
+    recordableStaffRouter,
+);
+// Availability has independent read and write permissions.
+app.use(
+    "/api/personnel/availability",
+    requireFeature(FEATURE.Personnel, FEATURE.Availability),
+    personnelAvailabilityRouter,
+);
+// Staff-wide private records and mutations require both Personnel and User Accounts.
+// A Personnel-enabled employee may still retrieve their own profile for My Profile.
+app.use(
+    "/api/personnel",
+    requireFeature(FEATURE.Personnel),
+    (req, res, next) => {
+        const actor = req.user!;
+        const own_profile =
+            req.method === "GET" && req.path === `/employees/${actor.emp_UUID}`;
+        if (!actor.features.includes(FEATURE.UserAccounts) && !own_profile) {
+            res.status(403).json({
+                message:
+                    "Only administrators can access private personnel records",
+            });
+            return;
+        }
+        next();
+    },
+    personnelRouter,
+);
 app.use(
     "/api/notifications",
     requireFeature(FEATURE.Notifications),

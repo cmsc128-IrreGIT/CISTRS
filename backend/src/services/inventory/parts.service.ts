@@ -19,7 +19,10 @@ import {
     uuidField,
 } from "../../lib/validate.js";
 import { lockPart, locationAvailability, partAvailability } from "./shared.js";
-import { assertOptimisticLock, transactionWithRetry } from "../../lib/dbErrors.js";
+import {
+    assertOptimisticLock,
+    transactionWithRetry,
+} from "../../lib/dbErrors.js";
 import { createQuery, buildListQuerySchema } from "../../lib/query.js";
 
 // =============================================================================
@@ -90,9 +93,13 @@ async function assertPartReferencesExist(
             select: { organization_UUID: true },
         });
         if (suppliers.length !== input.supplier_UUIDs.length) {
-            throw new HttpError(404, "One or more suppliers are unavailable or disabled", {
-                field: "supplier_UUIDs",
-            });
+            throw new HttpError(
+                404,
+                "One or more suppliers are unavailable or disabled",
+                {
+                    field: "supplier_UUIDs",
+                },
+            );
         }
     }
 
@@ -190,24 +197,26 @@ function toPartResponse(part: PartWithRelations) {
 // BE-02: CREATE
 //   POST /api/inventory/parts
 
-export const createPartSchema = partFields.extend({
-    min_stock_level: partFields.shape.min_stock_level.default(0),
-    supplier_UUIDs: uuidListField("Supplier UUIDs").optional(),
-    manufacturer_UUIDs: uuidListField("Manufacturer UUIDs").optional(),
-    // Optional starting stock: creates the stock row and a RECEIPT entry.
-    initial_stock: z
-        .object({
-            location_UUID: z
-                .string()
-                .uuid("location_UUID must be a valid UUID"),
-            quantity: z
-                .number("Quantity must be a number")
-                .int("Quantity must be a whole number")
-                .min(1, "Quantity must be at least 1"),
-        })
-        .strict()
-        .optional(),
-}).strict();
+export const createPartSchema = partFields
+    .extend({
+        min_stock_level: partFields.shape.min_stock_level.default(0),
+        supplier_UUIDs: uuidListField("Supplier UUIDs").optional(),
+        manufacturer_UUIDs: uuidListField("Manufacturer UUIDs").optional(),
+        // Optional starting stock: creates the stock row and a RECEIPT entry.
+        initial_stock: z
+            .object({
+                location_UUID: z
+                    .string()
+                    .uuid("location_UUID must be a valid UUID"),
+                quantity: z
+                    .number("Quantity must be a number")
+                    .int("Quantity must be a whole number")
+                    .min(1, "Quantity must be at least 1"),
+            })
+            .strict()
+            .optional(),
+    })
+    .strict();
 export type CreatePartInput = z.infer<typeof createPartSchema>;
 
 export async function createPart(
@@ -227,8 +236,18 @@ export async function createPart(
         // All-or-nothing: no half-created records. With deadlock retry (BE-38).
         const created = await transactionWithRetry(async (tx) => {
             await assertPartReferencesExist(tx, input);
-            const unit = await resolveInventoryReference(tx, "inventory_units", input.unit_of_measure);
-            const category = input.category ? await resolveInventoryReference(tx, "inventory_categories", input.category) : input.category;
+            const unit = await resolveInventoryReference(
+                tx,
+                "inventory_units",
+                input.unit_of_measure,
+            );
+            const category = input.category
+                ? await resolveInventoryReference(
+                      tx,
+                      "inventory_categories",
+                      input.category,
+                  )
+                : input.category;
             if (input.initial_stock) {
                 const location = await tx.inventoryLocation.findUnique({
                     where: {
@@ -237,7 +256,8 @@ export async function createPart(
                     select: { location_UUID: true, is_active: true },
                 });
                 if (!location) throw new HttpError(404, "Location not found");
-                if (!location.is_active) throw new HttpError(409, "Location is disabled");
+                if (!location.is_active)
+                    throw new HttpError(409, "Location is disabled");
             }
 
             const part = await tx.part.create({
@@ -264,12 +284,10 @@ export async function createPart(
             }
             if (input.manufacturer_UUIDs?.length) {
                 await tx.partManufacturer.createMany({
-                    data: input.manufacturer_UUIDs.map(
-                        (manufacturer_UUID) => ({
-                            part_UUID: part.part_UUID,
-                            manufacturer_UUID,
-                        }),
-                    ),
+                    data: input.manufacturer_UUIDs.map((manufacturer_UUID) => ({
+                        part_UUID: part.part_UUID,
+                        manufacturer_UUID,
+                    })),
                 });
             }
 
@@ -346,7 +364,11 @@ export async function savePartPhoto(
             await lockPart(tx, part_UUID);
             const existing = await tx.part.findUnique({
                 where: { part_UUID },
-                select: { photo_path: true, part_number: true, updated_at: true },
+                select: {
+                    photo_path: true,
+                    part_number: true,
+                    updated_at: true,
+                },
             });
             if (!existing) throw new HttpError(404, "Part not found");
 
@@ -392,10 +414,7 @@ export async function savePartPhoto(
     }
 }
 
-export async function deletePartPhoto(
-    part_UUID: string,
-    actor: AuditActor,
-) {
+export async function deletePartPhoto(part_UUID: string, actor: AuditActor) {
     const existing = await transactionWithRetry(async (tx) => {
         await lockPart(tx, part_UUID);
         const existing = await tx.part.findUnique({
@@ -460,7 +479,12 @@ export async function listParts(search?: string) {
                                   mode: "insensitive",
                               },
                           },
-                          { part_name: { contains: search, mode: "insensitive" } },
+                          {
+                              part_name: {
+                                  contains: search,
+                                  mode: "insensitive",
+                              },
+                          },
                       ],
                   }
                 : undefined,
@@ -480,19 +504,42 @@ export async function listParts(search?: string) {
 }
 
 // New function using the unified query layer (BE-40)
-export async function listPartsWithQuery(query: z.infer<typeof listPartsQuerySchema>) {
-    type PartWithRelations = Prisma.PartGetPayload<{ include: typeof partInclude }>;
+export async function listPartsWithQuery(
+    query: z.infer<typeof listPartsQuerySchema>,
+) {
+    type PartWithRelations = Prisma.PartGetPayload<{
+        include: typeof partInclude;
+    }>;
 
     const result = await createQuery<PartWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         model: prisma.part as any,
         include: partInclude,
-        search: { fields: ["part_number", "part_name"], requireAllTokens: true },
-        sort: { allowedFields: ["part_number", "part_name", "created_at", "updated_at"], defaultField: "part_number" },
+        search: {
+            fields: ["part_number", "part_name"],
+            requireAllTokens: true,
+        },
+        sort: {
+            allowedFields: [
+                "part_number",
+                "part_name",
+                "created_at",
+                "updated_at",
+            ],
+            defaultField: "part_number",
+        },
     })
         .search(typeof query.search === "string" ? query.search : "")
-        .sort(typeof query.sort_by === "string" ? query.sort_by : undefined, (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc")
-        .page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0)
+        .sort(
+            typeof query.sort_by === "string" ? query.sort_by : undefined,
+            (typeof query.sort_order === "string"
+                ? query.sort_order
+                : "asc") as "asc" | "desc",
+        )
+        .page(
+            typeof query.limit === "number" ? query.limit : 50,
+            typeof query.offset === "number" ? query.offset : 0,
+        )
         .execute();
 
     return {
@@ -568,10 +615,21 @@ export async function updatePart(
 
             // Do not reinterpret existing historical values on unrelated edits.
             const input = { ...requested };
-            if (input.unit_of_measure !== undefined && input.unit_of_measure !== existing.unit_of_measure)
-                input.unit_of_measure = await resolveInventoryReference(tx, "inventory_units", input.unit_of_measure);
+            if (
+                input.unit_of_measure !== undefined &&
+                input.unit_of_measure !== existing.unit_of_measure
+            )
+                input.unit_of_measure = await resolveInventoryReference(
+                    tx,
+                    "inventory_units",
+                    input.unit_of_measure,
+                );
             if (input.category && input.category !== existing.category)
-                input.category = await resolveInventoryReference(tx, "inventory_categories", input.category);
+                input.category = await resolveInventoryReference(
+                    tx,
+                    "inventory_categories",
+                    input.category,
+                );
 
             const changes: Prisma.PartUpdateInput = {};
             if (
@@ -643,23 +701,39 @@ export async function updatePart(
             const replaceManufacturers =
                 input.manufacturer_UUIDs !== undefined &&
                 !sameIds(currentManufacturerUUIDs, input.manufacturer_UUIDs);
-            if (replaceManufacturers)
-                changed_fields.push("manufacturer_UUIDs");
+            if (replaceManufacturers) changed_fields.push("manufacturer_UUIDs");
 
             if (changed_fields.includes("part_number") && input.part_number) {
                 const taken = await tx.part.findUnique({
                     where: { part_number: input.part_number },
                     select: { part_UUID: true },
                 });
-                if (taken) throw new HttpError(409, "Part number already exists");
+                if (taken)
+                    throw new HttpError(409, "Part number already exists");
             }
 
             if (changed_fields.length === 0 && !uploadedPhoto) return;
 
-            const addedIds = (current: string[], next: string[]) => next.filter((id) => !current.some((value) => value.toLowerCase() === id.toLowerCase()));
-            const addedSuppliers = replaceSuppliers ? addedIds(currentSupplierUUIDs, input.supplier_UUIDs ?? []) : [];
-            const addedManufacturers = replaceManufacturers ? addedIds(currentManufacturerUUIDs, input.manufacturer_UUIDs ?? []) : [];
-            await assertPartReferencesExist(tx, { supplier_UUIDs: addedSuppliers, manufacturer_UUIDs: addedManufacturers });
+            const addedIds = (current: string[], next: string[]) =>
+                next.filter(
+                    (id) =>
+                        !current.some(
+                            (value) => value.toLowerCase() === id.toLowerCase(),
+                        ),
+                );
+            const addedSuppliers = replaceSuppliers
+                ? addedIds(currentSupplierUUIDs, input.supplier_UUIDs ?? [])
+                : [];
+            const addedManufacturers = replaceManufacturers
+                ? addedIds(
+                      currentManufacturerUUIDs,
+                      input.manufacturer_UUIDs ?? [],
+                  )
+                : [];
+            await assertPartReferencesExist(tx, {
+                supplier_UUIDs: addedSuppliers,
+                manufacturer_UUIDs: addedManufacturers,
+            });
 
             if (uploadedPhoto) changes.photo_path = uploadedPhoto.filename;
 
@@ -676,7 +750,17 @@ export async function updatePart(
             }
 
             if (replaceSuppliers) {
-                await tx.partSupplier.deleteMany({ where: { part_UUID, supplier_UUID: { in: addedIds(input.supplier_UUIDs ?? [], currentSupplierUUIDs) } } });
+                await tx.partSupplier.deleteMany({
+                    where: {
+                        part_UUID,
+                        supplier_UUID: {
+                            in: addedIds(
+                                input.supplier_UUIDs ?? [],
+                                currentSupplierUUIDs,
+                            ),
+                        },
+                    },
+                });
                 if (addedSuppliers.length) {
                     await tx.partSupplier.createMany({
                         data: addedSuppliers.map((supplier_UUID) => ({
@@ -688,16 +772,22 @@ export async function updatePart(
             }
             if (replaceManufacturers) {
                 await tx.partManufacturer.deleteMany({
-                    where: { part_UUID, manufacturer_UUID: { in: addedIds(input.manufacturer_UUIDs ?? [], currentManufacturerUUIDs) } },
+                    where: {
+                        part_UUID,
+                        manufacturer_UUID: {
+                            in: addedIds(
+                                input.manufacturer_UUIDs ?? [],
+                                currentManufacturerUUIDs,
+                            ),
+                        },
+                    },
                 });
                 if (addedManufacturers.length) {
                     await tx.partManufacturer.createMany({
-                        data: addedManufacturers.map(
-                            (manufacturer_UUID) => ({
-                                part_UUID,
-                                manufacturer_UUID,
-                            }),
-                        ),
+                        data: addedManufacturers.map((manufacturer_UUID) => ({
+                            part_UUID,
+                            manufacturer_UUID,
+                        })),
                     });
                 }
             }

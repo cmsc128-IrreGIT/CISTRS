@@ -91,6 +91,11 @@ export default function InventoryItemInformation({
                             label: "Expiry",
                             value: format_inventory_expiry(item),
                         },
+                        {
+                            id: "serial_number",
+                            label: "Serial number",
+                            value: item.serial_number || "Not recorded",
+                        },
                     ]}
                 />
             </div>

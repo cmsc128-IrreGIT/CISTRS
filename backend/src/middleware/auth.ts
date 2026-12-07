@@ -123,14 +123,6 @@ export async function requireAuth(
 
         const access = collectAccess(position.features);
 
-        // Every account must have at least one active system feature.
-        if (access.features.length === 0) {
-            res.status(403).json({
-                message: "No system features are assigned to this position",
-            });
-            return;
-        }
-
         req.user = {
             account_UUID: account.account_UUID,
             emp_UUID: account.emp_UUID,

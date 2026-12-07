@@ -56,7 +56,9 @@ export default function AccessErrorPage({
                                         "bg-[#0b2238]! hover:bg-[#193951]!",
                                     )}
                                 >
-                                    {user ? "Go to dashboard" : "Return to sign in"}
+                                    {user
+                                        ? "Go to dashboard"
+                                        : "Return to sign in"}
                                 </Link>
                                 {from_settings && (
                                     <Link

@@ -25,6 +25,14 @@ export default function AuthBackdrop({
                 aria-hidden="true"
                 className="absolute inset-0 -z-10 bg-linear-to-b from-[#0b2238]/85 via-transparent to-[#0b2238]/90"
             />
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 -z-10"
+                style={{
+                    backgroundImage:
+                        "radial-gradient(ellipse at 38% 46%, transparent 30%, rgba(11, 34, 56, 0.10) 65%, rgba(11, 34, 56, 0.28) 100%)",
+                }}
+            />
             <div className="mx-auto flex w-full max-w-[1600px] items-start px-5 pt-6 sm:px-9 sm:pt-9 lg:px-14 lg:pt-10">
                 <div>
                     {brand_to ? (

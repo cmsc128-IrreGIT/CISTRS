@@ -351,8 +351,13 @@ function DocumentForm({
     on_saved: () => void;
 }) {
     const type_list_id = useId();
-    const managed_document_types = useReferenceOptions("aircraft_document_types");
-    const available_document_types = uniqueReferenceNames([record?.document_type ?? "", ...managed_document_types]);
+    const managed_document_types = useReferenceOptions(
+        "aircraft_document_types",
+    );
+    const available_document_types = uniqueReferenceNames([
+        record?.document_type ?? "",
+        ...managed_document_types,
+    ]);
     const [name, set_name] = useState(record?.name ?? "");
     const [document_type, set_document_type] = useState(
         record?.document_type ?? "",

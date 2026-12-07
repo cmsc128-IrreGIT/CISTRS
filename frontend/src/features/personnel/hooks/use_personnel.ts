@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { list_personnel } from "../services/personnel_service";
+import { list_staff_directory } from "../services/personnel_service";
 import type { PersonnelRecord } from "../types/personnel_types";
 
 export default function usePersonnel(enabled = true) {
@@ -13,7 +13,8 @@ export default function usePersonnel(enabled = true) {
     useEffect(() => {
         if (!enabled) return;
         const controller = new AbortController();
-        list_personnel(controller.signal)
+        // Dashboard counts require only the shared basic directory.
+        list_staff_directory(controller.signal)
             .then((records) => {
                 if (!controller.signal.aborted)
                     set_result({ version, records, error: "" });

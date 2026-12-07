@@ -17,7 +17,10 @@ const catalogs = {
 const selection = { id: true, name: true, description: true } as const;
 
 function catalog_key(value: unknown): keyof typeof catalogs {
-    if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(catalogs, value))
+    if (
+        typeof value !== "string" ||
+        !Object.prototype.hasOwnProperty.call(catalogs, value)
+    )
         throw new HttpError(404, "Unknown reference catalog");
     return value as keyof typeof catalogs;
 }
@@ -31,25 +34,47 @@ export async function listReferenceOptions(value: unknown) {
     });
 }
 
-export async function createReferenceOption(value: unknown, body: unknown, actor: AuditActor) {
+export async function createReferenceOption(
+    value: unknown,
+    body: unknown,
+    actor: AuditActor,
+) {
     const catalog = catalog_key(value);
-    const input = parseOrThrow(z.object({
-        name: z.string().trim().transform((name) => name.replace(/\s+/g, " ")).pipe(z.string().min(1).max(catalogs[catalog])),
-        description: z.string().trim().max(500).default(""),
-    }), body);
+    const input = parseOrThrow(
+        z.object({
+            name: z
+                .string()
+                .trim()
+                .transform((name) => name.replace(/\s+/g, " "))
+                .pipe(z.string().min(1).max(catalogs[catalog])),
+            description: z.string().trim().max(500).default(""),
+        }),
+        body,
+    );
     try {
         return await prisma.$transaction(async (tx) => {
             const row = await tx.referenceOption.create({
-                data: { ...input, catalog, normalized: catalog === "inventory_units" ? inventoryUnitKey(input.name) : input.name.toLowerCase() },
+                data: {
+                    ...input,
+                    catalog,
+                    normalized:
+                        catalog === "inventory_units"
+                            ? inventoryUnitKey(input.name)
+                            : input.name.toLowerCase(),
+                },
                 select: selection,
             });
-            await recordAuditEvent(actor, {
-                record_type: "ReferenceOption",
-                record_id: row.id,
-                action: "CREATE",
-                summary: `Added ${row.name} to ${catalog}`,
-                updated_values: { catalog, ...row },
-            }, tx);
+            await recordAuditEvent(
+                actor,
+                {
+                    record_type: "ReferenceOption",
+                    record_id: row.id,
+                    action: "CREATE",
+                    summary: `Added ${row.name} to ${catalog}`,
+                    updated_values: { catalog, ...row },
+                },
+                tx,
+            );
             return row;
         });
     } catch (error) {
@@ -65,16 +90,25 @@ export async function resolveInventoryReference(
     catalog: "inventory_units" | "inventory_categories",
     value: string,
 ): Promise<string> {
-    const normalized = catalog === "inventory_units"
-        ? inventoryUnitKey(value)
-        : value.trim().replace(/\s+/g, " ").toLowerCase();
+    const normalized =
+        catalog === "inventory_units"
+            ? inventoryUnitKey(value)
+            : value.trim().replace(/\s+/g, " ").toLowerCase();
     const row = await tx.referenceOption.findUnique({
         where: { catalog_normalized: { catalog, normalized } },
         select: { name: true, is_active: true },
     });
-    if (!row || !row.is_active) throw new HttpError(400, "Choose an enabled, approved value from Settings", {
-        field: catalog === "inventory_units" ? "unit_of_measure" : "category",
-    });
+    if (!row || !row.is_active)
+        throw new HttpError(
+            400,
+            "Choose an enabled, approved value from Settings",
+            {
+                field:
+                    catalog === "inventory_units"
+                        ? "unit_of_measure"
+                        : "category",
+            },
+        );
     return row.name;
 }
 
@@ -89,5 +123,9 @@ export async function assertReferenceOptionEnabled(
         where: { catalog_normalized: { catalog, normalized } },
         select: { is_active: true },
     });
-    if (row && !row.is_active) throw new HttpError(409, "This reference value is disabled. Choose an enabled value.");
+    if (row && !row.is_active)
+        throw new HttpError(
+            409,
+            "This reference value is disabled. Choose an enabled value.",
+        );
 }

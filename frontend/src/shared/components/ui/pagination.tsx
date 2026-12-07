@@ -17,6 +17,7 @@ type PaginationProps = {
     item_label?: string;
     plural_label?: string;
     note?: string;
+    personnel_layout?: boolean;
 };
 
 export default function Pagination({
@@ -29,6 +30,7 @@ export default function Pagination({
     item_label = "record",
     plural_label = `${item_label}s`,
     note,
+    personnel_layout = false,
 }: PaginationProps) {
     const page_size_id = useId();
     if (!total_items)
@@ -47,14 +49,20 @@ export default function Pagination({
             : `Showing ${(page - 1) * page_size + 1}–${Math.min(page * page_size, total_items)} of ${total_items} ${plural_label}`;
 
     return (
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 pt-3">
+        <div
+            className={`mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 pt-3${personnel_layout ? " personnel-pagination" : ""}`}
+        >
             {show_page_size && (
-                <div className="flex items-center gap-2 text-sm text-slate-600">
+                <div
+                    className={`flex min-w-0 items-center gap-2 text-sm text-slate-600${personnel_layout ? " personnel-page-size" : ""}`}
+                >
                     <label htmlFor={page_size_id}>Rows per page</label>
-                    <div className="w-[4.5rem] shrink-0">
+                    <div
+                        className={`w-[4.5rem] shrink-0${personnel_layout ? " personnel-page-size-control" : ""}`}
+                    >
                         <StyledSelect
                             id={page_size_id}
-                            className="px-2! gap-1!"
+                            className="min-h-10 px-2! gap-1!"
                             value={String(page_size)}
                             options={TABLE_PAGE_SIZES.map(String)}
                             on_change={(value) =>
@@ -69,10 +77,12 @@ export default function Pagination({
                     {note}
                 </p>
             )}
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+            <div
+                className={`ml-auto flex flex-wrap items-center justify-end gap-3${personnel_layout ? " personnel-pagination-summary" : ""}`}
+            >
                 <p
                     role="status"
-                    className="text-sm tabular-nums text-slate-600"
+                    className={`text-sm tabular-nums text-slate-600${personnel_layout ? " personnel-pagination-range" : ""}`}
                 >
                     {item_range}
                 </p>
