@@ -64,7 +64,7 @@ it("accepts local tomorrow for every flight event and rejects later dates", () =
         errors,
         "2026-12-07",
     );
-    expect(errors.on_block_date).toBe("Choose tomorrow or an earlier date.");
+    expect(errors.on_block_date).toBe("Choose an earlier date.");
 });
 
 it("names the previous flight event when event times are out of order", () => {

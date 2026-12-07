@@ -51,31 +51,51 @@ export async function resolve_department(
     const key = department_key(name);
     if (!key || name.length > 100)
         throw new HttpError(400, "Enter a valid department name.");
+    const managed = await tx.referenceOption.findUnique({
+        where: {
+            catalog_normalized: { catalog: "departments", normalized: key },
+        },
+    });
+    if (managed) {
+        if (!managed.is_active)
+            throw new HttpError(
+                409,
+                "This reference value is disabled. Choose an enabled value.",
+            );
+        return managed.name;
+    }
+
+    // Support historical seed/import values and the original permission contract.
     const existing = await tx.department.findUnique({
         where: { normalized_name: key },
     });
-    if (existing) return existing.department_name;
-
-    // Preserve the existing text API and legacy seed/import values.
     const legacy = (
         await tx.employee.findMany({
             distinct: ["department"],
             select: { department: true },
         })
     ).find((row) => department_key(row.department) === key);
-    if (!can_create) {
-        if (legacy) return legacy.department;
+    if (!can_create && !existing && !legacy) {
         throw new HttpError(
             403,
             "Personnel management permission required to add a department.",
         );
     }
-    // Atomic native PostgreSQL upsert, including concurrent admin saves.
-    const rows = await tx.$queryRaw<{ department_name: string }[]>`
-        INSERT INTO "department" ("department_UUID", "department_name", "normalized_name")
-        VALUES (gen_random_uuid(), ${legacy ? department_name(legacy.department) : name}, ${key})
-        ON CONFLICT ("normalized_name") DO UPDATE SET "normalized_name" = EXCLUDED."normalized_name"
-        RETURNING "department_name"
+    const canonical =
+        existing?.department_name ??
+        (legacy ? department_name(legacy.department) : name);
+    // Native upsert preserves disabled status on concurrent saves and mirrors the new
+    // reference option to the compatibility table via the migration trigger.
+    const rows = await tx.$queryRaw<{ name: string; is_active: boolean }[]>`
+        INSERT INTO "reference_option" ("id", "catalog", "name", "normalized")
+        VALUES (gen_random_uuid(), 'departments', ${canonical}, ${key})
+        ON CONFLICT ("catalog", "normalized") DO UPDATE SET "normalized" = EXCLUDED."normalized"
+        RETURNING "name", "is_active"
     `;
-    return rows[0].department_name;
+    if (!rows[0].is_active)
+        throw new HttpError(
+            409,
+            "This reference value is disabled. Choose an enabled value.",
+        );
+    return rows[0].name;
 }

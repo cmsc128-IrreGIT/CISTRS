@@ -3,10 +3,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { employeeFullName } from "../../lib/employeeName.js";
 import { HttpError } from "../../lib/httpError.js";
 import { prisma } from "../../lib/prisma.js";
-import {
-    getStock,
-    recordStockReceiptInTransaction,
-} from "./stock.service.js";
+import { getStock, recordStockReceiptInTransaction } from "./stock.service.js";
 import { quantityField } from "./shared.js";
 import { transactionWithRetry } from "../../lib/dbErrors.js";
 
@@ -53,9 +50,7 @@ export const restockRequestListSchema = z
         offset: z.coerce.number().int().min(0).max(10000).default(0),
     })
     .strict();
-export type RestockRequestListQuery = z.infer<
-    typeof restockRequestListSchema
->;
+export type RestockRequestListQuery = z.infer<typeof restockRequestListSchema>;
 
 const reviewNote = z
     .string()
@@ -105,10 +100,9 @@ const restockRequestInclude = {
     },
 } satisfies Prisma.InventoryRestockRequestInclude;
 
-type RestockRequestWithRelations =
-    Prisma.InventoryRestockRequestGetPayload<{
-        include: typeof restockRequestInclude;
-    }>;
+type RestockRequestWithRelations = Prisma.InventoryRestockRequestGetPayload<{
+    include: typeof restockRequestInclude;
+}>;
 
 function serializeRestockRequest(request: RestockRequestWithRelations) {
     return {
@@ -123,9 +117,7 @@ function serializeRestockRequest(request: RestockRequestWithRelations) {
         reason: request.reason,
         reference: null,
         requester: employeeFullName(request.requester),
-        reviewer: request.reviewer
-            ? employeeFullName(request.reviewer)
-            : null,
+        reviewer: request.reviewer ? employeeFullName(request.reviewer) : null,
         review_note: request.review_note,
         created_at: request.created_at,
         reviewed_at: request.reviewed_at,
@@ -149,14 +141,18 @@ export async function createRestockRequest(
         }),
         prisma.inventoryLocation.findUnique({
             where: { location_UUID: input.location_UUID },
-            select: { location_UUID: true },
+            select: { location_UUID: true, is_active: true },
         }),
     ]);
     if (!part) throw new HttpError(404, "Part not found");
     if (part.decommissioned_at) {
-        throw new HttpError(409, "Cannot request stock for a decommissioned part");
+        throw new HttpError(
+            409,
+            "Cannot request stock for a decommissioned part",
+        );
     }
     if (!location) throw new HttpError(404, "Location not found");
+    if (!location.is_active) throw new HttpError(409, "Location is disabled");
 
     const request = await prisma.inventoryRestockRequest.create({
         data: {

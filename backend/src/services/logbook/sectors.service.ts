@@ -15,7 +15,10 @@ import {
     uuidField,
     type RuleIssue,
 } from "../../lib/validate.js";
-import { transactionWithRetry, assertOptimisticLock } from "../../lib/dbErrors.js";
+import {
+    transactionWithRetry,
+    assertOptimisticLock,
+} from "../../lib/dbErrors.js";
 import {
     aircraftSummarySelect,
     assertActiveEmployee,
@@ -282,23 +285,29 @@ async function assertReferences(refs: {
     if (refs.flight_status_UUID) {
         const found = await prisma.flightStatus.findUnique({
             where: { flight_status_UUID: refs.flight_status_UUID },
-            select: { flight_status_UUID: true },
+            select: { flight_status_UUID: true, is_active: true },
         });
         if (!found) throw new HttpError(404, "Flight status not found");
+        if (!found.is_active)
+            throw new HttpError(409, "Flight status is disabled");
     }
     if (refs.flight_type_UUID) {
         const found = await prisma.flightType.findUnique({
             where: { flight_type_UUID: refs.flight_type_UUID },
-            select: { flight_type_UUID: true },
+            select: { flight_type_UUID: true, is_active: true },
         });
         if (!found) throw new HttpError(404, "Flight type not found");
+        if (!found.is_active)
+            throw new HttpError(409, "Flight type is disabled");
     }
     if (refs.delay_category_UUID) {
         const found = await prisma.delayCategory.findUnique({
             where: { delay_category_UUID: refs.delay_category_UUID },
-            select: { delay_category_UUID: true },
+            select: { delay_category_UUID: true, is_active: true },
         });
         if (!found) throw new HttpError(404, "Delay category not found");
+        if (!found.is_active)
+            throw new HttpError(409, "Delay category is disabled");
     }
     if (refs.pic_emp_UUID) {
         await assertActiveEmployee(refs.pic_emp_UUID, "Pilot in command");
@@ -514,7 +523,13 @@ export async function listSectors(query: ListSectorsQuery) {
 export const listSectorsQuerySchemaV2 = buildListQuerySchema({
     allowedSortFields: ["flight_date", "off_block", "route", "created_at"],
     defaultSortField: "flight_date",
-    searchFields: ["route", "flight_status.status_name", "flight_type.type_name", "pic.f_name", "pic.l_name"],
+    searchFields: [
+        "route",
+        "flight_status.status_name",
+        "flight_type.type_name",
+        "pic.f_name",
+        "pic.l_name",
+    ],
     requireAllSearchTokens: true,
     includeDateRange: true,
     extraFields: {
@@ -525,13 +540,24 @@ export const listSectorsQuerySchemaV2 = buildListQuerySchema({
 export type ListSectorsQueryV2 = z.infer<typeof listSectorsQuerySchemaV2>;
 
 export async function listSectorsWithQuery(query: ListSectorsQueryV2) {
-    type SectorRowWithRelations = Prisma.FlightSectorGetPayload<{ include: typeof sectorInclude }>;
+    type SectorRowWithRelations = Prisma.FlightSectorGetPayload<{
+        include: typeof sectorInclude;
+    }>;
 
     const builder = createQuery<SectorRowWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         model: prisma.flightSector as any,
         include: sectorInclude,
-        search: { fields: ["route", "flight_status.status_name", "flight_type.type_name", "pic.f_name", "pic.l_name"], requireAllTokens: true },
+        search: {
+            fields: [
+                "route",
+                "flight_status.status_name",
+                "flight_type.type_name",
+                "pic.f_name",
+                "pic.l_name",
+            ],
+            requireAllTokens: true,
+        },
         sort: {
             allowedFields: ["flight_date", "off_block", "route", "created_at"],
             defaultField: "flight_date",
@@ -539,15 +565,20 @@ export async function listSectorsWithQuery(query: ListSectorsQueryV2) {
         },
     });
 
-    if (query.aircraft_UUID) builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
+    if (query.aircraft_UUID)
+        builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
     if (query.from) builder.filter("flight_date", "gte", query.from);
     if (query.to) builder.filter("flight_date", "lte", query.to);
     builder.search(typeof query.search === "string" ? query.search : "");
     builder.sort(
         typeof query.sort_by === "string" ? query.sort_by : undefined,
-        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as
+            "asc" | "desc",
     );
-    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+    builder.page(
+        typeof query.limit === "number" ? query.limit : 50,
+        typeof query.offset === "number" ? query.offset : 0,
+    );
 
     const result = await builder.execute();
 
@@ -654,9 +685,18 @@ export async function updateSector(
         input.aircraft_UUID !== existing.aircraft_UUID;
     if (aircraftChanged) await findAircraftOr404(input.aircraft_UUID!);
     await assertReferences({
-        flight_status_UUID: input.flight_status_UUID,
-        flight_type_UUID: input.flight_type_UUID,
-        delay_category_UUID: input.delay_category_UUID,
+        flight_status_UUID:
+            input.flight_status_UUID !== existing.flight_status_UUID
+                ? input.flight_status_UUID
+                : undefined,
+        flight_type_UUID:
+            input.flight_type_UUID !== existing.flight_type_UUID
+                ? input.flight_type_UUID
+                : undefined,
+        delay_category_UUID:
+            input.delay_category_UUID !== existing.delay_category_UUID
+                ? input.delay_category_UUID
+                : undefined,
         pic_emp_UUID:
             input.pic_emp_UUID !== existing.pic_emp_UUID
                 ? input.pic_emp_UUID

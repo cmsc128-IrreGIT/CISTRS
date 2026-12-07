@@ -9,9 +9,52 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Routes, Route } from "react-router";
 import AircraftPage from "../../src/features/aircraft/pages/aircraft_page";
 import RecordFormPage from "../../src/shared/components/records/record_form_page";
+import {
+    AuthContext,
+    type SessionUser,
+} from "../../src/features/auth/hooks/auth_context";
 import ForbiddenPage from "../../src/shared/pages/forbidden_page";
 import NotFoundPage from "../../src/shared/pages/not_found_page";
 import { aircraft_config } from "../../src/features/aircraft/config/aircraft_config";
+
+vi.mock("../../src/features/aircraft/hooks/use_aircraft", () => {
+    const statuses = [
+        {
+            aircraft_status_UUID: "active",
+            status_name: "Operational",
+            description: "",
+        },
+        {
+            aircraft_status_UUID: "maintenance",
+            status_name: "Maintenance",
+            description: "",
+        },
+    ];
+    const aircraft = statuses.map((status, index) => ({
+        id: `aircraft-demo-${index === 0 ? "a" : "b"}`,
+        aircraft_UUID: `aircraft-demo-${index === 0 ? "a" : "b"}`,
+        registration: index === 0 ? "RP-C8333" : "RP-C1738",
+        model: "Cessna 172",
+        current_aircraft_hours: "100",
+        status: status.status_name,
+        aircraft_status_UUID: status.aircraft_status_UUID,
+        status_description: "",
+        hours_updated_at: "",
+        photo_url: null,
+    }));
+    return {
+        default: () => aircraft,
+        useAircraftData: () => ({
+            aircraft,
+            statuses,
+            types: [],
+            loading: false,
+            error: "",
+            reload: vi.fn(),
+        }),
+        useAircraftStatusHistory: () => [],
+    };
+});
 
 beforeEach(() => {
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
@@ -42,7 +85,12 @@ it("filters aircraft by status without the development banner", async () => {
         screen.getByRole("combobox", { name: "Status" }),
         "Maintenance",
     );
-    expect(screen.getByRole("status")).toHaveTextContent("1 aircraft");
+    expect(
+        screen.getByRole("link", { name: "View RP-C1738" }),
+    ).toBeInTheDocument();
+    expect(
+        screen.queryByRole("link", { name: "View RP-C8333" }),
+    ).not.toBeInTheDocument();
     expect(
         screen.queryByText(/Fictional preview records/),
     ).not.toBeInTheDocument();
@@ -91,30 +139,117 @@ it("opens status editing in a labelled dialog and preserves the save callback", 
         "a",
     );
 });
-it("renders a standalone 403 page", () => {
+function mount_error_page(
+    path: string,
+    signed_in = false,
+    state?: { source: string },
+    loading = false,
+) {
+    const user: SessionUser | null = signed_in
+        ? {
+              account_UUID: "account",
+              emp_UUID: "employee",
+              username: "pilot",
+              position: { position_UUID: "position", position_name: "Pilot" },
+              features: [],
+          }
+        : null;
     render(
-        <MemoryRouter>
-            <ForbiddenPage />
+        <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+            <AuthContext.Provider
+                value={{
+                    user,
+                    loading,
+                    error: "",
+                    retry: vi.fn(),
+                    login: vi.fn(),
+                    logout: vi.fn(),
+                }}
+            >
+                <Routes>
+                    <Route path="/403" element={<ForbiddenPage />} />
+                    <Route path="/404" element={<NotFoundPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                    <Route
+                        path="/dashboard"
+                        element={<h1>Dashboard destination</h1>}
+                    />
+                    <Route
+                        path="/settings"
+                        element={<h1>Settings destination</h1>}
+                    />
+                    <Route path="/login" element={<h1>Login destination</h1>} />
+                </Routes>
+            </AuthContext.Provider>
         </MemoryRouter>,
     );
+}
+
+it.each(["/403", "/404", "/missing-page"])(
+    "returns signed-out users to login from %s",
+    async (path) => {
+        mount_error_page(path);
+        expect(screen.getByRole("link", { name: "CISTRS" })).toHaveAttribute(
+            "href",
+            "/login",
+        );
+        expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("link", { name: "Go to dashboard" }),
+        ).not.toBeInTheDocument();
+        await userEvent.click(
+            screen.getByRole("link", { name: "Return to sign in" }),
+        );
+        expect(
+            screen.getByRole("heading", { name: "Login destination" }),
+        ).toBeInTheDocument();
+    },
+);
+
+it.each(["/403", "/404", "/missing-page"])(
+    "returns signed-in users to dashboard from %s",
+    async (path) => {
+        mount_error_page(path, true);
+        expect(
+            screen.getByRole("heading", {
+                name: path === "/403" ? "Access restricted" : "Page not found",
+            }),
+        ).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "CISTRS" })).toHaveAttribute(
+            "href",
+            "/dashboard",
+        );
+        expect(
+            screen.queryByRole("link", { name: "Return to sign in" }),
+        ).not.toBeInTheDocument();
+        await userEvent.click(
+            screen.getByRole("link", { name: "Go to dashboard" }),
+        );
+        expect(
+            screen.getByRole("heading", { name: "Dashboard destination" }),
+        ).toBeInTheDocument();
+    },
+);
+
+it("returns denied reference-data visitors to personal settings", async () => {
+    mount_error_page("/403", true, { source: "reference-data" });
     expect(
-        screen.getByRole("heading", { name: "Access restricted" }),
+        screen.getByRole("link", { name: "Back to Settings" }),
+    ).toHaveAttribute("href", "/settings?tab=account");
+    await userEvent.click(
+        screen.getByRole("link", { name: "Back to Settings" }),
+    );
+    expect(
+        screen.getByRole("heading", { name: "Settings destination" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
-    expect(
-        screen.getByRole("link", { name: "Return to sign in" }),
-    ).toHaveAttribute("href", "/login");
 });
-it("renders a standalone 404 page", () => {
-    render(
-        <MemoryRouter>
-            <NotFoundPage />
-        </MemoryRouter>,
+
+it("waits for session restoration before showing navigation", () => {
+    mount_error_page("/403", false, undefined, true);
+    expect(screen.getByRole("status")).toHaveTextContent(
+        "Checking your session",
     );
-    expect(
-        screen.getByRole("heading", { name: "Page not found" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });
 
 it("shows help beside a heading even when no custom text is supplied", async () => {

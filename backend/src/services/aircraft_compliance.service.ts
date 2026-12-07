@@ -198,8 +198,7 @@ export async function updateAircraftCompliance(
     }
 
     const date_issued =
-        input.date_issued ??
-        existing.date_issued.toISOString().slice(0, 10);
+        input.date_issued ?? existing.date_issued.toISOString().slice(0, 10);
 
     const expiry_date =
         input.expiry_date === undefined
@@ -219,7 +218,11 @@ export async function updateAircraftCompliance(
     // Optimistic lock: update only if updated_at hasn't changed
     const count = await transactionWithRetry(async (tx) => {
         return tx.aircraftComplianceRecord.updateMany({
-            where: { compliance_UUID, aircraft_UUID, updated_at: existing.updated_at },
+            where: {
+                compliance_UUID,
+                aircraft_UUID,
+                updated_at: existing.updated_at,
+            },
             data,
         });
     });
@@ -229,15 +232,12 @@ export async function updateAircraftCompliance(
         where: { compliance_UUID },
     });
 
-    await recordAuditEvent(
-        actor,
-        {
-            record_type: "AircraftComplianceRecord",
-            record_id: compliance_UUID,
-            action: "UPDATE",
-            summary: `Updated ${updated.requirement} compliance record for ${aircraft.registration}`,
-        },
-    );
+    await recordAuditEvent(actor, {
+        record_type: "AircraftComplianceRecord",
+        record_id: compliance_UUID,
+        action: "UPDATE",
+        summary: `Updated ${updated.requirement} compliance record for ${aircraft.registration}`,
+    });
 
     return toComplianceResponse(updated);
 }

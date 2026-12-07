@@ -6,7 +6,7 @@ import {
 import { employee_name } from "../../../shared/utils/employee_name";
 import type { InventoryTransaction } from "../types/inventory_types";
 
-// restock request movements' reference is a UUID  
+// restock request movements' reference is a UUID
 export function is_restock_request_movement(row: InventoryTransaction) {
     return /^RESTOCK-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(
         row.reference?.trim() ?? "",

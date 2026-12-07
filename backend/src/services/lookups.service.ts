@@ -9,7 +9,7 @@ import {
 // =============================================================================
 // Lookups: every dropdown list the forms need, in one call
 //   GET /api/lookups
-//   Only Base and Position carry an active flag, so only they are filtered.
+//   Operational lookups exclude disabled values; Settings uses admin-only lists.
 //   Every list is sorted by name.
 //   suppliers and manufacturers are organizations (organization_UUID).
 // =============================================================================
@@ -28,9 +28,9 @@ export async function listLookups() {
         suppliers,
         manufacturers,
         department_catalog,
-        legacy_departments,
     ] = await Promise.all([
         prisma.flightType.findMany({
+            where: { is_active: true },
             orderBy: { type_name: "asc" },
             select: {
                 flight_type_UUID: true,
@@ -39,6 +39,7 @@ export async function listLookups() {
             },
         }),
         prisma.flightStatus.findMany({
+            where: { is_active: true },
             orderBy: { status_name: "asc" },
             select: {
                 flight_status_UUID: true,
@@ -47,6 +48,7 @@ export async function listLookups() {
             },
         }),
         prisma.delayCategory.findMany({
+            where: { is_active: true },
             orderBy: { category_name: "asc" },
             select: {
                 delay_category_UUID: true,
@@ -68,6 +70,7 @@ export async function listLookups() {
             },
         }),
         prisma.personnelCategory.findMany({
+            where: { is_active: true },
             orderBy: { category_name: "asc" },
             select: {
                 personnel_category_UUID: true,
@@ -77,6 +80,7 @@ export async function listLookups() {
         }),
         listPositions(),
         prisma.aircraftType.findMany({
+            where: { is_active: true },
             orderBy: { type_name: "asc" },
             select: {
                 aircraft_type_UUID: true,
@@ -87,19 +91,15 @@ export async function listLookups() {
         listAircraftStatuses(),
         listSuppliers(),
         listManufacturers(),
-        prisma.department.findMany({
-            orderBy: { department_name: "asc" },
-            select: { department_name: true },
-        }),
-        prisma.employee.findMany({
-            distinct: ["department"],
-            select: { department: true },
-            orderBy: { department: "asc" },
+        prisma.referenceOption.findMany({
+            where: { catalog: "departments", is_active: true },
+            orderBy: { normalized: "asc" },
+            select: { name: true },
         }),
     ]);
     const departments = merge_department_names(
-        department_catalog.map((row) => row.department_name),
-        legacy_departments.map((row) => row.department),
+        department_catalog.map((row) => row.name),
+        [],
     );
 
     return {
@@ -116,7 +116,10 @@ export async function listLookups() {
             );
             return {
                 ...position,
-                default_department: defaults?.[0] ?? null,
+                default_department:
+                    defaults && departments.includes(defaults[0])
+                        ? defaults[0]
+                        : null,
                 default_personnel_category_UUID:
                     personnel_categories.find(
                         (category) => category.category_name === defaults?.[1],
@@ -140,6 +143,7 @@ const organizationName = {
 
 async function listSuppliers() {
     const rows = await prisma.supplier.findMany({
+        where: { is_active: true },
         select: { organization_UUID: true, ...organizationName },
     });
     return flattenOrganizations(rows);
@@ -147,6 +151,7 @@ async function listSuppliers() {
 
 async function listManufacturers() {
     const rows = await prisma.manufacturer.findMany({
+        where: { is_active: true },
         select: { organization_UUID: true, ...organizationName },
     });
     return flattenOrganizations(rows);

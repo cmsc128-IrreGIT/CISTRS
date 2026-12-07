@@ -54,7 +54,11 @@ aircraftRouter.get("/statuses", async (_req, res) => {
 // GET /api/aircraft  -> every aircraft with its current status and hours
 // Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 aircraftRouter.get("/", async (req, res) => {
-    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    const hasPagingParams =
+        req.query.limit ||
+        req.query.offset ||
+        req.query.sort_by ||
+        req.query.search;
     if (hasPagingParams) {
         const query = parseOrThrow(listAircraftQuerySchema, req.query);
         const result = await listAircraftWithQuery(query);

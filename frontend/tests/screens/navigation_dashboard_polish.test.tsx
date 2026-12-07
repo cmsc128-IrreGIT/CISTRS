@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { AuthContext } from "../../src/features/auth/hooks/auth_context";
@@ -8,6 +8,32 @@ import MaintenancePage from "../../src/features/maintenance/pages/maintenance_pa
 import RecentActivityTable from "../../src/features/dashboard/components/recent_activity_table";
 import PendingMaintenanceCard from "../../src/features/dashboard/components/pending_maintenance_card";
 
+vi.mock("../../src/features/aircraft/hooks/use_aircraft", () => ({
+    default: () => [],
+}));
+vi.mock("../../src/features/maintenance/hooks/use_maintenance_records", () => ({
+    default: () => ({
+        ads: [],
+        tasks: [
+            {
+                cpcp_UUID: "maintenance-demo-1",
+                task_reference: "Routine inspection",
+                description: "Inspection",
+                aircraft: {
+                    aircraft_UUID: "a",
+                    registration: "RP-C8333",
+                    status: "Active",
+                    current_hours: 100,
+                },
+                due_status: "Current",
+                overdue: false,
+            },
+        ],
+        loading: false,
+        error: "",
+        reload: vi.fn(),
+    }),
+}));
 afterEach(() => vi.restoreAllMocks());
 it("requires confirmation before calling the existing logout action", async () => {
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
@@ -60,7 +86,7 @@ it("requires confirmation before calling the existing logout action", async () =
     );
     expect(logout).toHaveBeenCalledOnce();
 });
-it("links pending work to its table row and identifies overdue work", () => {
+it("links pending work to its record and identifies overdue work", () => {
     const title =
         "Inspect the hydraulic return line and fittings in the main landing gear bay";
     render(
@@ -71,7 +97,12 @@ it("links pending work to its table row and identifies overdue work", () => {
                         id: "task-one",
                         title,
                         aircraft: "Test aircraft",
-                        status: "Scheduled",
+                        status: "Overdue",
+                        overdue: true,
+                        due_hours: null,
+                        accomplished_date: "",
+                        recorded_by: "",
+                        performed_by: "",
                         due_date: "2000-01-01",
                     },
                 ]}
@@ -79,10 +110,7 @@ it("links pending work to its table row and identifies overdue work", () => {
         </MemoryRouter>,
     );
     const task_link = screen.getByRole("link", { name: title });
-    expect(task_link).toHaveAttribute(
-        "href",
-        "/maintenance?status=pending#record=task-one",
-    );
+    expect(task_link).toHaveAttribute("href", "/maintenance/task-one");
     expect(task_link).toHaveAttribute("title", title);
     expect(screen.getByText(/Overdue/)).toBeInTheDocument();
     expect(screen.getByText("1 Jan 2000")).toBeInTheDocument();
@@ -97,7 +125,12 @@ it("keeps all pending tasks in the scroll area and links to the full register", 
                     id: `task-${value}`,
                     title: `Inspection ${value}`,
                     aircraft: "Test aircraft",
-                    status: "Scheduled",
+                    status: "Overdue",
+                    overdue: true,
+                    due_hours: null,
+                    accomplished_date: "",
+                    recorded_by: "",
+                    performed_by: "",
                     due_date: "2000-01-01",
                 }))}
             />
@@ -114,7 +147,7 @@ it("keeps all pending tasks in the scroll area and links to the full register", 
     expect(screen.queryByText("Sample data")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View records" })).toHaveAttribute(
         "href",
-        "/maintenance?status=pending",
+        "/maintenance",
     );
 });
 
@@ -138,7 +171,7 @@ it("keeps all supplied recent activity rows in the scrollable table", () => {
     expect(row.getByRole("cell", { name: "—" })).toBeInTheDocument();
 });
 
-it("opens the Maintenance tasks table and highlights the pending dashboard item", async () => {
+it("opens the selected maintenance record from the dashboard", async () => {
     const user = userEvent.setup();
     render(
         <MemoryRouter initialEntries={["/dashboard"]}>
@@ -152,19 +185,30 @@ it("opens the Maintenance tasks table and highlights the pending dashboard item"
                                     id: "maintenance-demo-1",
                                     title: "Routine inspection",
                                     due_date: "2026-10-20",
+                                    aircraft: "RP-C8333",
+                                    status: "Current",
+                                    overdue: false,
+                                    due_hours: null,
+                                    accomplished_date: "",
+                                    recorded_by: "",
+                                    performed_by: "",
                                 },
                             ]}
                         />
                     }
                 />
-                <Route path="/maintenance" element={<MaintenancePage />} />
+                <Route
+                    path="/maintenance/:maintenance_id"
+                    element={<MaintenancePage />}
+                />
             </Routes>
         </MemoryRouter>,
     );
     await user.click(screen.getByRole("link", { name: "Routine inspection" }));
+    const details = await screen.findByRole("dialog", {
+        name: "View CPCP task",
+    });
     expect(
-        screen.getByRole("heading", { name: "Maintenance tasks" }),
+        within(details).getByText("Routine inspection", { exact: true }),
     ).toBeInTheDocument();
-    const row = screen.getByRole("row", { name: /Routine inspection/ });
-    await waitFor(() => expect(row).toHaveClass("record-highlight"));
 });

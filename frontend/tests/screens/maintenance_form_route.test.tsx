@@ -209,12 +209,12 @@ it("reopens a maintenance edit form with its unsaved changes on refresh", async 
     const first = open("/maintenance?tab=cpcp");
     await user.click(screen.getByRole("button", { name: "View details" }));
     expect(api).not.toHaveBeenCalledWith(
-        "/personnel/directory",
+        "/personnel/staff-lookup",
         expect.anything(),
     );
     await user.click(screen.getByRole("button", { name: "Edit", exact: true }));
     expect(api).toHaveBeenCalledWith(
-        "/personnel/directory",
+        "/personnel/staff-lookup",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     const url = "/maintenance/task-1/edit?tab=cpcp";

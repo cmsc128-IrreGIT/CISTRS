@@ -11,16 +11,6 @@ type TransactionClient = Omit<
     "$connect" | "$disconnect" | "$on" | "$use" | "$extends"
 >;
 
-// Helper to get default license type (ATPL) and renewal status (Current)
-async function getDefaultLicenseType() {
-    const licenseType = await prisma.licenseType.findFirst({
-        orderBy: { license_type_name: "asc" },
-        select: { license_type_UUID: true },
-    });
-    if (!licenseType) throw new HttpError(500, "No license types configured");
-    return licenseType.license_type_UUID;
-}
-
 async function getDefaultRenewalStatus() {
     const renewalStatus = await prisma.renewalStatus.findFirst({
         where: { status_name: "Current" },
@@ -29,25 +19,6 @@ async function getDefaultRenewalStatus() {
     if (!renewalStatus)
         throw new HttpError(500, "No 'Current' renewal status configured");
     return renewalStatus.renewal_status_UUID;
-}
-
-async function getDefaultTrainingType() {
-    const trainingType = await prisma.trainingType.findFirst({
-        orderBy: { training_name: "asc" },
-        select: { training_type_UUID: true },
-    });
-    if (!trainingType) throw new HttpError(500, "No training types configured");
-    return trainingType.training_type_UUID;
-}
-
-async function getDefaultTrainingProvider() {
-    const trainingProvider = await prisma.trainingProvider.findFirst({
-        orderBy: { provider_name: "asc" },
-        select: { training_provider_UUID: true },
-    });
-    if (!trainingProvider)
-        throw new HttpError(500, "No training providers configured");
-    return trainingProvider.training_provider_UUID;
 }
 
 // =============================================================================
@@ -299,8 +270,14 @@ async function createDomainSpecificRecord(
     } = input;
 
     if (kind === "License") {
-        const licenseTypeUUID =
-            input.license_type_UUID ?? (await getDefaultLicenseType());
+        const licenseTypeUUID = input.license_type_UUID;
+        if (!licenseTypeUUID) throw new HttpError(400, "Select a license type");
+        const licenseType = await tx.licenseType.findUnique({
+            where: { license_type_UUID: licenseTypeUUID },
+            select: { is_active: true },
+        });
+        if (!licenseType?.is_active)
+            throw new HttpError(409, "Select an enabled license type");
         const renewalStatusUUID =
             input.renewal_status_UUID ?? (await getDefaultRenewalStatus());
         const licenseNumber = input.license_number ?? reference ?? name;
@@ -346,11 +323,25 @@ async function createDomainSpecificRecord(
             record_id: record.medical_UUID,
         };
     } else if (kind === "Training") {
-        const trainingTypeUUID =
-            input.training_type_UUID ?? (await getDefaultTrainingType());
-        const trainingProviderUUID =
-            input.training_provider_UUID ??
-            (await getDefaultTrainingProvider());
+        const trainingTypeUUID = input.training_type_UUID;
+        const trainingProviderUUID = input.training_provider_UUID;
+        if (!trainingTypeUUID || !trainingProviderUUID)
+            throw new HttpError(400, "Select a training type and provider");
+        const [trainingType, trainingProvider] = await Promise.all([
+            tx.trainingType.findUnique({
+                where: { training_type_UUID: trainingTypeUUID },
+                select: { is_active: true },
+            }),
+            tx.trainingProvider.findUnique({
+                where: { training_provider_UUID: trainingProviderUUID },
+                select: { is_active: true },
+            }),
+        ]);
+        if (!trainingType?.is_active || !trainingProvider?.is_active)
+            throw new HttpError(
+                409,
+                "Select an enabled training type and provider",
+            );
         const certificateNumber = input.certificate_number ?? reference ?? name;
         const dateCompleted = input.date_completed ?? date_issued;
 

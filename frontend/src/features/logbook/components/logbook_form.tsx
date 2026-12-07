@@ -713,18 +713,27 @@ export default function LogbookForm({
                         return (
                             <li
                                 key={label}
-                                aria-current={step === index ? "step" : undefined}
+                                aria-current={
+                                    step === index ? "step" : undefined
+                                }
                             >
                                 <Indicator
-                                    className={"flex h-full w-full flex-col items-center gap-2 rounded-md text-center " + (index < step ? "cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8] disabled:cursor-default" : "")}
-                                    {...(index < step ? {
-                                        type: "button" as const,
-                                        disabled: saving,
-                                        onClick: () => {
-                                            set_step(index);
-                                            set_error("");
-                                        },
-                                    } : {})}
+                                    className={
+                                        "flex h-full w-full flex-col items-center gap-2 rounded-md text-center " +
+                                        (index < step
+                                            ? "cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8] disabled:cursor-default"
+                                            : "")
+                                    }
+                                    {...(index < step
+                                        ? {
+                                              type: "button" as const,
+                                              disabled: saving,
+                                              onClick: () => {
+                                                  set_step(index);
+                                                  set_error("");
+                                              },
+                                          }
+                                        : {})}
                                 >
                                     <span
                                         aria-hidden="true"

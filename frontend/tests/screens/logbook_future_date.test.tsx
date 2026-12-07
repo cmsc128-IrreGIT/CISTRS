@@ -28,7 +28,9 @@ it("lets users return to an earlier step from the step indicator", () => {
         </MemoryRouter>,
     );
     expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "General Flight Details" }));
+    fireEvent.click(
+        screen.getByRole("button", { name: "General Flight Details" }),
+    );
     expect(screen.getByRole("heading", { name: /Step 1 of 4/ })).toHaveFocus();
     expect(on_submit).not.toHaveBeenCalled();
 });
@@ -93,7 +95,7 @@ it("shows errors on individual required fields and clears the edited field", () 
     expect(flight_date).toHaveAttribute("aria-invalid", "true");
 });
 
-it("mutes adjacent-month dates and prevents selecting dates after tomorrow", () => {
+it("mutes adjacent-month dates and prevents selecting flight dates after today", () => {
     vi.stubEnv("TZ", "Asia/Manila");
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-30T16:30:00.000Z"));
@@ -130,7 +132,7 @@ it("mutes adjacent-month dates and prevents selecting dates after tomorrow", () 
     expect(previous_month_day).not.toBeNull();
     expect(previous_month_day).toBeEnabled();
     expect(previous_month_day).toHaveClass("text-slate-500");
-    expect(tomorrow).toBeEnabled();
+    expect(tomorrow).toBeDisabled();
     expect(future_day).toBeDisabled();
 
     fireEvent.click(previous_month_day!);

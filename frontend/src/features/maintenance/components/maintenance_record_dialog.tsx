@@ -1,3 +1,4 @@
+import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import {
     changedFormField,
     usePersistedForm,
@@ -59,6 +60,10 @@ export default function MaintenanceRecordDialog({
     on_saved: () => void;
 }) {
     const editing = !view;
+    const ad_categories = useReferenceOptions(
+        "ad_categories",
+        editing && kind === "ad",
+    );
     const [employees, set_employees] = useState<MaintenanceEmployee[]>([]);
     const [loading, set_loading] = useState(true);
     const [error, set_error] = useState("");
@@ -143,6 +148,10 @@ export default function MaintenanceRecordDialog({
                 : {}),
         }));
     }
+    function update_field(name: FieldName, value: string) {
+        set_draft((current) => ({ ...current, [name]: value }));
+        clear_field_error(name);
+    }
     async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         if (loading || saving) return;
@@ -222,19 +231,35 @@ export default function MaintenanceRecordDialog({
                             disabled={saving}
                         />
                     ) : (
-                        <input
-                            {...props}
-                            name={field.name}
-                            required={field.required}
-                            maxLength={field.max}
-                            type={field.type ?? "text"}
-                            min={field.type === "number" ? 0 : undefined}
-                            step={field.type === "number" ? "0.01" : undefined}
-                            defaultValue={
-                                draft[field.name] ?? current(field.name)
-                            }
-                            className={INVENTORY_FORM_INPUT}
-                        />
+                        <>
+                            <input
+                                {...props}
+                                name={field.name}
+                                list={
+                                    field.name === "ad_category"
+                                        ? "ad_category_options"
+                                        : undefined
+                                }
+                                required={field.required}
+                                maxLength={field.max}
+                                type={field.type ?? "text"}
+                                min={field.type === "number" ? 0 : undefined}
+                                step={
+                                    field.type === "number" ? "0.01" : undefined
+                                }
+                                defaultValue={
+                                    draft[field.name] ?? current(field.name)
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
+                            {field.name === "ad_category" && (
+                                <datalist id="ad_category_options">
+                                    {ad_categories.map((name) => (
+                                        <option key={name} value={name} />
+                                    ))}
+                                </datalist>
+                            )}
+                        </>
                     )
                 }
             </FormField>
@@ -364,10 +389,9 @@ export default function MaintenanceRecordDialog({
                     onSubmit={submit}
                     onChange={(event) => {
                         const field = changedFormField(event);
-                        if (!field) return;
-                        const { name, value } = field;
-                        set_draft((current) => ({ ...current, [name]: value }));
-                        clear_field_error(name as FieldName);
+                        if (!field || field instanceof HTMLSelectElement)
+                            return;
+                        update_field(field.name as FieldName, field.value);
                     }}
                     noValidate
                 >
@@ -401,6 +425,7 @@ export default function MaintenanceRecordDialog({
                                         <input
                                             {...props}
                                             disabled
+                                            readOnly
                                             value={record.aircraft.registration}
                                             className={INVENTORY_FORM_INPUT}
                                         />
@@ -410,6 +435,12 @@ export default function MaintenanceRecordDialog({
                                             required
                                             name="aircraft_UUID"
                                             value={draft.aircraft_UUID ?? ""}
+                                            onChange={(event) =>
+                                                update_field(
+                                                    "aircraft_UUID",
+                                                    event.currentTarget.value,
+                                                )
+                                            }
                                             className={INVENTORY_FORM_INPUT}
                                         >
                                             <option value="">
@@ -444,6 +475,12 @@ export default function MaintenanceRecordDialog({
                                             draft.employee ??
                                             selected_employee?.emp_UUID ??
                                             ""
+                                        }
+                                        onChange={(event) =>
+                                            update_field(
+                                                "employee",
+                                                event.currentTarget.value,
+                                            )
                                         }
                                         className={INVENTORY_FORM_INPUT}
                                     >

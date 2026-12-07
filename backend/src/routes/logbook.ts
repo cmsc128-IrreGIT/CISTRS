@@ -75,7 +75,11 @@ logbookRouter.post("/sectors", async (req, res) => {
 // -> chronological (oldest first unless order=desc); X-Total-Count = total matches
 // Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 logbookRouter.get("/sectors", async (req, res) => {
-    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    const hasPagingParams =
+        req.query.limit ||
+        req.query.offset ||
+        req.query.sort_by ||
+        req.query.search;
     if (hasPagingParams) {
         const query = parseOrThrow(listSectorsQuerySchemaV2, req.query);
         const result = await listSectorsWithQuery(query);

@@ -304,12 +304,38 @@ it("attaches the token to inventory requests and preserves the CRUD payload", as
         initial_stock: { location_UUID: "location", quantity: 3 },
     };
     await create_inventory_item(input);
-    expect(fetcher.mock.calls[0][0]).toMatch(/search=filter$/);
+    const query = new URL(String(fetcher.mock.calls[0][0])).searchParams;
+    expect(query.get("search")).toBe("filter");
+    expect(query.get("limit")).toBe("200");
+    expect(query.get("offset")).toBe("0");
     expect(fetcher.mock.calls[0][1].headers.get("Authorization")).toBe(
         "Bearer inventory-token",
     );
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual(input);
     expect(fetcher.mock.calls[1][1].method).toBe("POST");
+});
+it("sends a category exactly once when creating inventory with a photo", async () => {
+    set_token("inventory-token");
+    const fetcher = vi.fn(async (_url: string, _options: RequestInit) =>
+        Response.json({}),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    await create_inventory_item(
+        {
+            part_number: "P-1",
+            part_name: "Part",
+            unit_of_measure: "pcs",
+            min_stock_level: 2,
+            category: "Electrical",
+        },
+        new File(["image"], "part.png", { type: "image/png" }),
+    );
+    const body = fetcher.mock.calls[0][1].body as FormData;
+    expect(body.getAll("category")).toEqual(["Electrical"]);
+    expect(body.get("photo")).toBeInstanceOf(File);
+    expect(
+        new Headers(fetcher.mock.calls[0][1].headers).get("Authorization"),
+    ).toBe("Bearer inventory-token");
 });
 it("preserves the session on forbidden requests but clears an expired session", async () => {
     set_token("saved-token");

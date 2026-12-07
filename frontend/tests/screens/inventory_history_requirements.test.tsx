@@ -109,9 +109,11 @@ it("opens recorded movement details and links to the correct inventory item", as
         expect(details.getByText(value, { exact: true })).toBeInTheDocument();
     }
     expect(
-        details.getByText("Transaction ID", { exact: true }),
-    ).toBeInTheDocument();
-    expect(details.getByText("tx-1", { exact: true })).toBeInTheDocument();
+        details.queryByText("Transaction ID", { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(
+        details.queryByText("tx-1", { exact: true }),
+    ).not.toBeInTheDocument();
     await user.click(details.getByRole("button", { name: "Close form" }));
     await user.type(
         screen.getByRole("searchbox", { name: "Search inventory history" }),
@@ -176,10 +178,8 @@ it("shares the row-size and range controls with the Inventory list", async () =>
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 11–12 of 12 movements",
     );
-    await user.selectOptions(
-        screen.getByRole("combobox", { name: "Rows per page" }),
-        "5",
-    );
+    await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
+    await user.click(screen.getByRole("option", { name: "5" }));
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–5 of 12 movements",
     );

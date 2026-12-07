@@ -12,7 +12,10 @@ import {
     uuidField,
     type RuleIssue,
 } from "../../lib/validate.js";
-import { transactionWithRetry, assertOptimisticLock } from "../../lib/dbErrors.js";
+import {
+    transactionWithRetry,
+    assertOptimisticLock,
+} from "../../lib/dbErrors.js";
 import {
     assertActiveEmployee,
     employeeSummarySelect,

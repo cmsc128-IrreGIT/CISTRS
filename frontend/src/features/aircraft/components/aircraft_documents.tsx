@@ -1,3 +1,5 @@
+import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
+import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import {
     useContext,
     useEffect,
@@ -24,13 +26,6 @@ import {
     type AircraftDocumentInput,
 } from "../services/aircraft_document_service";
 
-const document_types = [
-    "Certificate of Registration",
-    "Certificate of Airworthiness",
-    "Maintenance record",
-    "Insurance certificate",
-    "Other",
-];
 const date_format = new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "short",
@@ -356,6 +351,13 @@ function DocumentForm({
     on_saved: () => void;
 }) {
     const type_list_id = useId();
+    const managed_document_types = useReferenceOptions(
+        "aircraft_document_types",
+    );
+    const available_document_types = uniqueReferenceNames([
+        record?.document_type ?? "",
+        ...managed_document_types,
+    ]);
     const [name, set_name] = useState(record?.name ?? "");
     const [document_type, set_document_type] = useState(
         record?.document_type ?? "",
@@ -465,7 +467,7 @@ function DocumentForm({
                                 }
                             />
                             <datalist id={type_list_id}>
-                                {document_types.map((type) => (
+                                {available_document_types.map((type) => (
                                     <option key={type} value={type} />
                                 ))}
                             </datalist>

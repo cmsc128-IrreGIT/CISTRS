@@ -1,17 +1,15 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
-import { Link, Outlet, useSearchParams } from "react-router";
+import { useId, useState } from "react";
+import { Link, Navigate, Outlet, useSearchParams } from "react-router";
+import { FieldHelp } from "../../../shared/components/forms/form_field";
 import SearchInput from "../../../shared/components/forms/search_input";
-import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import Card from "../../../shared/components/ui/card";
-import Button from "../../../shared/components/ui/button";
 import DataTable from "../../../shared/components/ui/data_table";
 import Pagination from "../../../shared/components/ui/pagination";
 import useTablePagination from "../../../shared/hooks/use_table_pagination";
 import { button_styles } from "../../../shared/styles/button_styles";
 import AccountStatus from "../components/account_status";
-import ReferenceDataDialog from "../components/reference_data_dialog";
-import { account_field_style } from "../config/user_management_config";
+import StyledSelect from "../../../shared/components/ui/styled_select";
 import useUserManagement from "../hooks/use_user_management";
 import { account_name } from "../types/user_account";
 
@@ -25,23 +23,14 @@ const sign_in_format = new Intl.DateTimeFormat("en-GB", {
 
 export default function UsersPage() {
     const workspace = useUserManagement();
+    const accounts_help_id = useId();
+    const position_filter_id = useId();
+    const status_filter_id = useId();
     const [search, set_search] = useState("");
     const [position, set_position] = useState("");
     const [status, set_status] = useState("");
-    const [params, set_params] = useSearchParams();
+    const [params] = useSearchParams();
     const adding_reference = params.get("form") === "add-reference-data";
-
-    function set_adding_reference(open: boolean) {
-        set_params(
-            (current) => {
-                const next = new URLSearchParams(current);
-                if (open) next.set("form", "add-reference-data");
-                else next.delete("form");
-                return next;
-            },
-            { replace: true, preventScrollReset: true },
-        );
-    }
 
     const term = search.trim().toLowerCase();
     const rows = workspace.accounts.map((account) => ({
@@ -68,32 +57,27 @@ export default function UsersPage() {
         JSON.stringify([term, position, status]),
     );
 
+    if (adding_reference)
+        return <Navigate to="/administration/reference-data" replace />;
+
     return (
         <section aria-labelledby="page_title" className="min-w-0 space-y-4">
-            <WorkspaceBreadcrumbs current="User Accounts" />
             <h1 id="page_title" className="sr-only">
                 User Accounts
             </h1>
-            <p className="text-sm text-slate-600">
-                Manage sign-in accounts and their linked personnel.
-            </p>
-            <Card>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Card className="@container/accounts min-w-0">
+                <div className="relative mb-4 flex min-w-0 items-center gap-1">
                     <h2 className="font-semibold text-[#0b2238]">
                         System accounts
                     </h2>
-                    <div className="flex flex-wrap gap-2">
-                        <Button
-                            variant="secondary"
-                            onClick={() => set_adding_reference(true)}
-                        >
-                            <Plus size={18} aria-hidden="true" /> Add reference
-                            data
-                        </Button>
-                    </div>
+                    <FieldHelp
+                        id={accounts_help_id}
+                        label="System accounts"
+                        text="Manage sign-in accounts and their linked personnel."
+                    />
                 </div>
-                <div className="filter-toolbar mb-4 rounded-lg bg-slate-100 p-3">
-                    <div className="filter-toolbar-search grid gap-1.5">
+                <div className="mb-4 grid min-w-0 items-end gap-3 rounded-lg bg-slate-100 p-3 @sm/accounts:grid-cols-2 @min-[34rem]/accounts:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @min-[34rem]/accounts:gap-2 @min-[48rem]/accounts:gap-3">
+                    <div className="grid min-w-0 gap-1.5 @sm/accounts:col-span-2 @min-[34rem]/accounts:col-span-1">
                         <p
                             aria-hidden="true"
                             className="text-sm text-slate-700"
@@ -102,45 +86,45 @@ export default function UsersPage() {
                         </p>
                         <SearchInput
                             label="Search accounts"
-                            placeholder="Search name or username"
+                            placeholder="Name or username"
+                            className={search ? "" : "[&_input]:pr-3"}
                             value={search}
                             on_change={set_search}
                         />
                     </div>
-                    <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        Position
-                        <select
-                            className={account_field_style}
+                    <div className="grid min-w-0 gap-1.5 text-sm text-slate-700">
+                        <label htmlFor={position_filter_id}>Position</label>
+                        <StyledSelect
+                            id={position_filter_id}
                             value={position}
-                            onChange={(event) =>
-                                set_position(event.currentTarget.value)
-                            }
-                        >
-                            <option value="">All positions</option>
-                            {positions.map((value) => (
-                                <option key={value}>{value}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        Account status
-                        <select
-                            className={account_field_style}
+                            options={[
+                                { value: "", label: "All positions" },
+                                ...positions,
+                            ]}
+                            on_change={set_position}
+                            className="min-h-11 rounded-lg @min-[34rem]/accounts:px-2! @min-[48rem]/accounts:px-3!"
+                        />
+                    </div>
+                    <div className="grid min-w-0 gap-1.5 text-sm text-slate-700">
+                        <label htmlFor={status_filter_id}>Account status</label>
+                        <StyledSelect
+                            id={status_filter_id}
                             value={status}
-                            onChange={(event) =>
-                                set_status(event.currentTarget.value)
-                            }
-                        >
-                            <option value="">All statuses</option>
-                            {statuses.map((value) => (
-                                <option key={value}>{value}</option>
-                            ))}
-                        </select>
-                    </label>
-                    <div className="filter-toolbar-actions">
+                            options={[
+                                { value: "", label: "All statuses" },
+                                ...statuses,
+                            ]}
+                            on_change={set_status}
+                            className="min-h-11 rounded-lg @min-[34rem]/accounts:px-2! @min-[48rem]/accounts:px-3!"
+                        />
+                    </div>
+                    <div className="flex min-w-0 justify-end @sm/accounts:col-span-2 @min-[34rem]/accounts:col-span-1">
                         <Link
                             to="/users/new"
-                            className={button_styles("primary")}
+                            className={button_styles(
+                                "primary",
+                                "w-full shrink-0 whitespace-nowrap @sm/accounts:w-auto @min-[34rem]/accounts:px-2.5! @min-[48rem]/accounts:px-4!",
+                            )}
                         >
                             <Plus size={16} aria-hidden="true" /> Add account
                         </Link>
@@ -156,6 +140,7 @@ export default function UsersPage() {
                         {
                             id: "name",
                             header: "Name / username",
+                            cell_class_name: "min-w-[10rem] wrap-anywhere",
                             render: (row) => (
                                 <>
                                     <span className="block font-semibold">
@@ -170,11 +155,13 @@ export default function UsersPage() {
                         {
                             id: "position",
                             header: "Position",
+                            cell_class_name: "min-w-[9rem] wrap-anywhere",
                             render: (row) => row.position,
                         },
                         {
                             id: "status",
                             header: "Account status",
+                            cell_class_name: "whitespace-nowrap",
                             render: (row) => (
                                 <AccountStatus
                                     status={row.status}
@@ -185,6 +172,7 @@ export default function UsersPage() {
                         {
                             id: "last_login",
                             header: "Last sign-in",
+                            cell_class_name: "min-w-[9rem]",
                             render: ({ account }) => {
                                 const login = Date.parse(
                                     account.last_login_at ?? "",
@@ -197,6 +185,7 @@ export default function UsersPage() {
                         {
                             id: "action",
                             header: "Action",
+                            cell_class_name: "whitespace-nowrap",
                             render: (row) => (
                                 <Link
                                     to={`/users/${encodeURIComponent(row.account.account_UUID)}`}
@@ -213,11 +202,6 @@ export default function UsersPage() {
                     <Pagination {...footer} item_label="account" />
                 )}
             </Card>
-            {adding_reference && (
-                <ReferenceDataDialog
-                    on_close={() => set_adding_reference(false)}
-                />
-            )}
             <Outlet context={workspace} />
         </section>
     );

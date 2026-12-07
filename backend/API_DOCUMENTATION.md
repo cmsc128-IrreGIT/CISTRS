@@ -8,17 +8,17 @@ endpoints, request bodies, response shapes, validation rules and error behaviour
 
 ### Quick endpoint index
 
-| Module                       | Endpoints                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth                         | `POST /auth/login` <br> `GET /auth/me` <br> `POST /auth/logout`                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Users                        | `GET /users` <br> `GET /users/eligible-employees` <br> `POST /users`                                                                                                                                                                                                                                                                                                                                                                                            |
-| Aircraft                     | `GET /aircraft/statuses` <br> `GET /aircraft` <br> `GET·POST·PATCH /aircraft/:id/status`                                                                                                                                                                                                                                                                                                                                                                        |
-| Personnel                    | `GET·POST /personnel/employees` <br> `GET·PATCH /personnel/employees/:id` <br> `GET /personnel/licenses/expiring` <br> `GET /personnel/directory`                                                                                                                                                                                                                                                                                                               |
+| Module                       | Endpoints                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth                         | `POST /auth/login` <br> `GET /auth/me` <br> `POST /auth/logout`                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Users                        | `GET /users` <br> `GET /users/eligible-employees` <br> `POST /users`                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Aircraft                     | `GET /aircraft/statuses` <br> `GET /aircraft` <br> `GET·POST·PATCH /aircraft/:id/status`                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Personnel                    | `GET·POST /personnel/employees` <br> `GET·PATCH /personnel/employees/:id` <br> `GET /personnel/licenses/expiring` <br> `GET /personnel/directory`                                                                                                                                                                                                                                                                                                                                             |
 | Inventory                    | `GET /inventory/locations` <br> `GET·POST /inventory/parts` <br> `GET·PATCH /inventory/parts/:id` <br> `GET /inventory/parts/:id/stock` <br> `PUT /inventory/parts/:id/stock/:locationId` <br> `GET·POST /inventory/parts/:id/aircraft` <br> `POST /inventory/parts/:id/aircraft/:aircraftId/return` <br> `GET /inventory/aircraft/:id/parts` <br> `GET /inventory/transactions` <br> `GET /inventory/transactions/:id` <br> `GET /inventory/parts/:id/history` <br> `GET /inventory/changes` |
-| Maintenance                  | `GET·POST /maintenance/ad-records` <br> `GET·PATCH /maintenance/ad-records/:id` <br> `GET·POST /maintenance/cpcp-tasks` <br> `GET·PATCH /maintenance/cpcp-tasks/:id` <br> `GET /maintenance/aircraft/:id`                                                                                                                                                                                                                                                       |
-| Logbook                      | `GET·POST /logbook/sectors` <br> `GET·PATCH /logbook/sectors/:id` <br> `POST /logbook/sectors/:id/fuel-transactions` <br> `GET·PATCH /logbook/fuel-transactions/:id` <br> `POST /logbook/export`                                                                                                                                                                                                                                                                |
-| Lookups                      | `GET /lookups` <br> `GET /lookups/aircraft`                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Admin (add dropdown entries) | `POST /admin/aircraft` <br> `POST /admin/flight-statuses` <br> `POST /admin/flight-types` <br> `POST /admin/delay-categories` <br> `POST /admin/personnel-categories` <br> `POST /admin/locations` <br> `POST /admin/manufacturers` <br> `POST /admin/suppliers`                                                                                                                                                                                                |
+| Maintenance                  | `GET·POST /maintenance/ad-records` <br> `GET·PATCH /maintenance/ad-records/:id` <br> `GET·POST /maintenance/cpcp-tasks` <br> `GET·PATCH /maintenance/cpcp-tasks/:id` <br> `GET /maintenance/aircraft/:id`                                                                                                                                                                                                                                                                                     |
+| Logbook                      | `GET·POST /logbook/sectors` <br> `GET·PATCH /logbook/sectors/:id` <br> `POST /logbook/sectors/:id/fuel-transactions` <br> `GET·PATCH /logbook/fuel-transactions/:id` <br> `POST /logbook/export`                                                                                                                                                                                                                                                                                              |
+| Lookups                      | `GET /lookups` <br> `GET /lookups/aircraft`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Admin (add dropdown entries) | `POST /admin/aircraft` <br> `POST /admin/flight-statuses` <br> `POST /admin/flight-types` <br> `POST /admin/delay-categories` <br> `POST /admin/personnel-categories` <br> `POST /admin/locations` <br> `POST /admin/manufacturers` <br> `POST /admin/suppliers`                                                                                                                                                                                                                              |
 
 ## Contents
 
@@ -68,24 +68,24 @@ endpoints, request bodies, response shapes, validation rules and error behaviour
 - **No paging params** (`limit`, `offset`, `sort_by`, `search` absent) → returns a plain **array** (legacy format)
 - **Any paging param present** → returns a **paged envelope** `{ total, records, page, pageSize, totalPages }` with `X-Total-Count` header
 
-| Endpoint family                                              | Default `limit` | Max `limit` | Paging params accepted | Response formats                                                                       |
-| ------------------------------------------------------------ | --------------- | ----------- | ---------------------- | -------------------------------------------------------------------------------------- |
-| `GET /inventory/parts`                                       | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array (legacy) or envelope + `X-Total-Count`                                           |
-| `GET /api/aircraft`                                          | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array (legacy) or envelope + `X-Total-Count`                                           |
-| `GET /api/lookups/aircraft`                                  | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array (legacy) or envelope + `X-Total-Count`                                           |
-| `GET /api/personnel/employees`                               | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count`                         |
-| `GET /api/maintenance/ad-records`                            | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count`                         |
-| `GET /api/maintenance/cpcp-tasks`                            | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count`                         |
-| `GET /api/logbook/sectors`                                   | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count`                         |
-| Inventory history (`/transactions`, `/parts/:id/history`)    | 50              | 200         | `limit`, `offset`      | Array + `X-Total-Count`                                                                |
-| Other lists (`/users`, `/aircraft/statuses`, `/lookups`)     | not paged       | n/a         | none                   | Array only, no `X-Total-Count`                                                         |
+| Endpoint family                                           | Default `limit` | Max `limit` | Paging params accepted                               | Response formats                                               |
+| --------------------------------------------------------- | --------------- | ----------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `GET /inventory/parts`                                    | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array (legacy) or envelope + `X-Total-Count`                   |
+| `GET /api/aircraft`                                       | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array (legacy) or envelope + `X-Total-Count`                   |
+| `GET /api/lookups/aircraft`                               | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array (legacy) or envelope + `X-Total-Count`                   |
+| `GET /api/personnel/employees`                            | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count` |
+| `GET /api/maintenance/ad-records`                         | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count` |
+| `GET /api/maintenance/cpcp-tasks`                         | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count` |
+| `GET /api/logbook/sectors`                                | 50              | 200         | `limit`, `offset`, `sort_by`, `sort_order`, `search` | Array + `X-Total-Count` (legacy) or envelope + `X-Total-Count` |
+| Inventory history (`/transactions`, `/parts/:id/history`) | 50              | 200         | `limit`, `offset`                                    | Array + `X-Total-Count`                                        |
+| Other lists (`/users`, `/aircraft/statuses`, `/lookups`)  | not paged       | n/a         | none                                                 | Array only, no `X-Total-Count`                                 |
 
 **Paged response envelope** (when paging params are used):
 
 ```json
 {
     "total": 142,
-    "records": [ /* ... */ ],
+    "records": [/* ... */],
     "page": 1,
     "pageSize": 50,
     "totalPages": 3
@@ -355,13 +355,13 @@ Requires feature `Aircraft`. "Status information" is the aircraft's status plus 
 }
 ```
 
-| Method and path                             | Purpose                                                                                                                          | Success |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `GET /api/aircraft/statuses`                | Allowed statuses for a dropdown: `[{ aircraft_status_UUID, status_name, description }]` (seeded: Airworthy, In Maintenance, AOG) | 200     |
+| Method and path                             | Purpose                                                                                                                                                                                                                      | Success |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `GET /api/aircraft/statuses`                | Allowed statuses for a dropdown: `[{ aircraft_status_UUID, status_name, description }]` (seeded: Airworthy, In Maintenance, AOG)                                                                                             | 200     |
 | `GET /api/aircraft`                         | Every aircraft with status and hours. **Two response formats:**<br>• **Legacy** (no paging params): array ordered by registration<br>• **Paged** (any of `limit`, `offset`, `sort_by`, `search`): envelope + `X-Total-Count` | 200     |
-| `GET /api/aircraft/:aircraft_UUID/status`   | One aircraft                                                                                                                     | 200     |
-| `POST /api/aircraft/:aircraft_UUID/status`  | Record status (and optionally hours)                                                                                             | **201** |
-| `PATCH /api/aircraft/:aircraft_UUID/status` | Change status and/or hours                                                                                                       | 200     |
+| `GET /api/aircraft/:aircraft_UUID/status`   | One aircraft                                                                                                                                                                                                                 | 200     |
+| `POST /api/aircraft/:aircraft_UUID/status`  | Record status (and optionally hours)                                                                                                                                                                                         | **201** |
+| `PATCH /api/aircraft/:aircraft_UUID/status` | Change status and/or hours                                                                                                                                                                                                   | 200     |
 
 **POST body** (`aircraft_status_UUID` required):
 
@@ -382,13 +382,13 @@ Requires feature `Aircraft`. "Status information" is the aircraft's status plus 
 
 ### Query parameters for `GET /api/aircraft` (paged format)
 
-| Parameter    | Type   | Description                                                                 |
-| ------------ | ------ | --------------------------------------------------------------------------- |
+| Parameter    | Type   | Description                                                                                                                                              |
+| ------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `search`     | string | Case-insensitive search on registration, aircraft type name, status name (max 100 chars). Multiple words must each match something (`cessna airworthy`). |
-| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50. |
-| `offset`     | number | Default 0. Used with `limit` for paging.                                   |
-| `sort_by`    | string | Field to sort by. Allowed: `registration`, `current_hours`, `hours_updated_at`. |
-| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"`.                                     |
+| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50.                                                |
+| `offset`     | number | Default 0. Used with `limit` for paging.                                                                                                                 |
+| `sort_by`    | string | Field to sort by. Allowed: `registration`, `current_hours`, `hours_updated_at`.                                                                          |
+| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"`.                                                                                                                   |
 
 **Response formats:**
 
@@ -396,7 +396,6 @@ Requires feature `Aircraft`. "Status information" is the aircraft's status plus 
 - **Paged (envelope)**: When any paging param is provided, returns `{ total, records, page, pageSize, totalPages }` with `X-Total-Count` header.
 
 ---
-
 
 ## 6. Personnel
 
@@ -521,16 +520,16 @@ Errors: `400` validation; `404 Base not found` / `Employment status not found` /
 
 Ordered by `emp_number`. Query parameters, all optional:
 
-| Param                     | Meaning                                                                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `record_status`           | `Active` or `Inactive`                                                                                                                              |
-| `personnel_category_UUID` | filter by category (use it for a "Pilots" view)                                                                                                     |
-| `base_UUID`               | filter by base                                                                                                                                      |
-| `search`                  | Case-insensitive search on employee number and first / middle / last name, max 100 chars. Several words must each match something (`adrian reyes`). |
+| Param                     | Meaning                                                                                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record_status`           | `Active` or `Inactive`                                                                                                                                           |
+| `personnel_category_UUID` | filter by category (use it for a "Pilots" view)                                                                                                                  |
+| `base_UUID`               | filter by base                                                                                                                                                   |
+| `search`                  | Case-insensitive search on employee number and first / middle / last name, max 100 chars. Several words must each match something (`adrian reyes`).              |
 | `limit`                   | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response envelope.** Default: 50. **Omitted = legacy array + `X-Total-Count` header.** |
-| `offset`                  | Default 0. Used with `limit` for paging.                                                                                                           |
-| `sort_by`                 | Field to sort by. Allowed: `emp_number`, `f_name`, `l_name`, `created_at`, `updated_at`.                                                           |
-| `sort_order`              | `"asc"` or `"desc"`. Default: `"asc"`.                                                                                                             |
+| `offset`                  | Default 0. Used with `limit` for paging.                                                                                                                         |
+| `sort_by`                 | Field to sort by. Allowed: `emp_number`, `f_name`, `l_name`, `created_at`, `updated_at`.                                                                         |
+| `sort_order`              | `"asc"` or `"desc"`. Default: `"asc"`.                                                                                                                           |
 
 **Response formats:**
 
@@ -688,25 +687,25 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 
 ### Parts endpoints
 
-| Method and path                                            | Purpose                                                                                                          | Success |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------- |
-| `POST /api/inventory/parts`                                | Create a part, optionally with starting stock                                                                    | 201     |
+| Method and path                                                        | Purpose                                                                                                                                                                                                                                                                                              | Success |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `POST /api/inventory/parts`                                            | Create a part, optionally with starting stock                                                                                                                                                                                                                                                        | 201     |
 | `GET /api/inventory/parts?search=&limit=&offset=&sort_by=&sort_order=` | **Two response formats:**<br>• **Backward compatible**: `?search=` only (no `limit`, `offset`, `sort_by`) → returns array of parts (not paged)<br>• **Paged**: `?limit=&offset=` or `?sort_by=` or `?search=` → returns `{ total, records, page, pageSize, totalPages }` with `X-Total-Count` header | 200     |
-| `GET /api/inventory/parts/:part_UUID`                      | One part                                                                                                         | 200     |
-| `PATCH /api/inventory/parts/:part_UUID`                    | Update part details                                                                                              | 200     |
-| `GET /api/inventory/parts/:part_UUID/stock`                | Stock view (total and per location)                                                                              | 200     |
-| `PUT /api/inventory/parts/:part_UUID/stock/:location_UUID` | Set quantity at a location                                                                                       | 200     |
-| `POST /api/inventory/parts/:part_UUID/stock/:location_UUID/receive` | Receive stock at a location                                                                                | 201     |
+| `GET /api/inventory/parts/:part_UUID`                                  | One part                                                                                                                                                                                                                                                                                             | 200     |
+| `PATCH /api/inventory/parts/:part_UUID`                                | Update part details                                                                                                                                                                                                                                                                                  | 200     |
+| `GET /api/inventory/parts/:part_UUID/stock`                            | Stock view (total and per location)                                                                                                                                                                                                                                                                  | 200     |
+| `PUT /api/inventory/parts/:part_UUID/stock/:location_UUID`             | Set quantity at a location                                                                                                                                                                                                                                                                           | 200     |
+| `POST /api/inventory/parts/:part_UUID/stock/:location_UUID/receive`    | Receive stock at a location                                                                                                                                                                                                                                                                          | 201     |
 
 **Query parameters for `GET /api/inventory/parts`:**
 
-| Parameter    | Type   | Description                                                                 |
-| ------------ | ------ | --------------------------------------------------------------------------- |
-| `search`     | string | Case-insensitive search on part number and name (max 100 chars). Multiple words must each match something (`oil filter`). |
-| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50. |
-| `offset`     | number | Default 0. Used with `limit` for paging.                                   |
+| Parameter    | Type   | Description                                                                                                                                                            |
+| ------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`     | string | Case-insensitive search on part number and name (max 100 chars). Multiple words must each match something (`oil filter`).                                              |
+| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50.                                                              |
+| `offset`     | number | Default 0. Used with `limit` for paging.                                                                                                                               |
 | `sort_by`    | string | Field to sort by. Allowed: `part_number`, `part_name`, `unit_of_measure`, `min_stock_level`, `category`, `total_quantity`, `availability`, `created_at`, `updated_at`. |
-| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"`.                                     |
+| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"`.                                                                                                                                 |
 
 **Response formats:**
 
@@ -733,19 +732,19 @@ Use it to fill the `location_UUID` pickers for `initial_stock` (part create), se
 }
 ```
 
-| Field             | Rule                                                                                                                                                  |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `part_number`     | required, max 50, unique (`409 Part number already exists`)                                                                                           |
-| `part_name`       | required, max 150                                                                                                                                     |
-| `unit_of_measure` | required, max 20                                                                                                                                      |
-| `min_stock_level` | optional whole number ≥ 0, default 0                                                                                                                  |
-| `description`     | optional, max 500                                                                                                                                     |
-| `category`        | optional free text, max 100; `null` or an empty form value stores no category                                                                        |
-| `expiry_date`     | optional date in `YYYY-MM-DD` format; `null` or an empty form value stores no date                                                                    |
-| `serial_number`   | optional text, max 100; `null` or an empty form value stores no serial number                                                                         |
-| `supplier_UUIDs`  | optional array of supplier `organization_UUID` values from `GET /api/lookups`; each value must identify an existing supplier                          |
-| `manufacturer_UUIDs` | optional array of manufacturer `organization_UUID` values from `GET /api/lookups`; each value must identify an existing manufacturer              |
-| `initial_stock`   | optional; `quantity` is a whole number ≥ 1; the location must exist (`404 Location not found`). Creates the stock row plus a `RECEIPT` history entry. |
+| Field                | Rule                                                                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `part_number`        | required, max 50, unique (`409 Part number already exists`)                                                                                           |
+| `part_name`          | required, max 150                                                                                                                                     |
+| `unit_of_measure`    | required, max 20                                                                                                                                      |
+| `min_stock_level`    | optional whole number ≥ 0, default 0                                                                                                                  |
+| `description`        | optional, max 500                                                                                                                                     |
+| `category`           | optional free text, max 100; `null` or an empty form value stores no category                                                                         |
+| `expiry_date`        | optional date in `YYYY-MM-DD` format; `null` or an empty form value stores no date                                                                    |
+| `serial_number`      | optional text, max 100; `null` or an empty form value stores no serial number                                                                         |
+| `supplier_UUIDs`     | optional array of supplier `organization_UUID` values from `GET /api/lookups`; each value must identify an existing supplier                          |
+| `manufacturer_UUIDs` | optional array of manufacturer `organization_UUID` values from `GET /api/lookups`; each value must identify an existing manufacturer                  |
+| `initial_stock`      | optional; `quantity` is a whole number ≥ 1; the location must exist (`404 Location not found`). Creates the stock row plus a `RECEIPT` history entry. |
 
 **PATCH body:** any subset of the fields above. Omitted fields are unchanged; `null` clears `description`, `category`, `expiry_date`, or `serial_number`. For `supplier_UUIDs` and `manufacturer_UUIDs`, omitting the field leaves links unchanged, while `[]` clears all links of that type. A non-empty array replaces the links. Related UUIDs must have the corresponding supplier or manufacturer role (`404` if not). Unknown fields return `400`. Updates to the part and its links are atomic. Returns the full part object. Stock is **not** changed here, use the stock endpoint.
 
@@ -794,12 +793,12 @@ When sending a photo as `multipart/form-data`, send each relationship array as J
 
 ### Restock requests
 
-| Method and path | Purpose |
-| --- | --- |
-| `POST /api/inventory/requests` | Create a persistent restock request |
-| `GET /api/inventory/requests?status=&limit=&offset=` | List requests; requesters see their own, reviewers see all |
-| `GET /api/inventory/requests/:request_UUID` | Retrieve complete details for an owned request or any request as a reviewer |
-| `POST /api/inventory/requests/:request_UUID/decision` | Approve or reject a pending request |
+| Method and path                                       | Purpose                                                                     |
+| ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| `POST /api/inventory/requests`                        | Create a persistent restock request                                         |
+| `GET /api/inventory/requests?status=&limit=&offset=`  | List requests; requesters see their own, reviewers see all                  |
+| `GET /api/inventory/requests/:request_UUID`           | Retrieve complete details for an owned request or any request as a reviewer |
+| `POST /api/inventory/requests/:request_UUID/decision` | Approve or reject a pending request                                         |
 
 Create body: `{ "part_UUID": "…", "location_UUID": "…", "quantity": 5, "needed_by": "2026-12-10", "reason": "Restock for scheduled maintenance" }`. A location is required at request creation so an approval has an explicit stock destination. Quantity must be a positive whole number; the part and location must exist, the part must be active, and `needed_by` must be a real `YYYY-MM-DD` date.
 
@@ -1002,12 +1001,12 @@ Maintenance responses report whether a record is **overdue**; they never change 
 
 ### AD records
 
-| Method and path                                                 | Purpose                                                                                                          | Success |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------- |
-| `POST /api/maintenance/ad-records`                              | Create                                               | 201     |
+| Method and path                                                                              | Purpose                                                                                                                                                                                | Success |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `POST /api/maintenance/ad-records`                                                           | Create                                                                                                                                                                                 | 201     |
 | `GET /api/maintenance/ad-records?aircraft_UUID=&limit=&offset=&search=&sort_by=&sort_order=` | **Two response formats:**<br>• **Legacy**: `?aircraft_UUID=` only → array + `X-Total-Count`<br>• **Paged**: any of `limit`, `offset`, `sort_by`, `search` → envelope + `X-Total-Count` | 200     |
-| `GET /api/maintenance/ad-records/:ad_UUID`                      | One record                                           | 200     |
-| `PATCH /api/maintenance/ad-records/:ad_UUID`                    | Update                                               | 200     |
+| `GET /api/maintenance/ad-records/:ad_UUID`                                                   | One record                                                                                                                                                                             | 200     |
+| `PATCH /api/maintenance/ad-records/:ad_UUID`                                                 | Update                                                                                                                                                                                 | 200     |
 
 **AD record object:**
 
@@ -1058,14 +1057,14 @@ Rules (the server returns `400 Validation failed` with `details`):
 
 ### Query parameters for `GET /api/maintenance/ad-records` (paged format)
 
-| Parameter    | Type   | Description                                                                 |
-| ------------ | ------ | --------------------------------------------------------------------------- |
-| `aircraft_UUID` | string | Filter by aircraft UUID (optional)                                         |
-| `search`     | string | Case-insensitive search on FAA AD number, subject, AD category (max 100 chars). Multiple words must each match something. |
-| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50. |
-| `offset`     | number | Default 0. Used with `limit` for paging.                                   |
-| `sort_by`    | string | Field to sort by. Allowed: `effective_date`, `faa_ad_number`, `ad_category`, `created_at`. |
-| `sort_order` | string | `"asc"` or `"desc"`. Default: `"desc"` (newest effective date first).      |
+| Parameter       | Type   | Description                                                                                                               |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `aircraft_UUID` | string | Filter by aircraft UUID (optional)                                                                                        |
+| `search`        | string | Case-insensitive search on FAA AD number, subject, AD category (max 100 chars). Multiple words must each match something. |
+| `limit`         | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50.                 |
+| `offset`        | number | Default 0. Used with `limit` for paging.                                                                                  |
+| `sort_by`       | string | Field to sort by. Allowed: `effective_date`, `faa_ad_number`, `ad_category`, `created_at`.                                |
+| `sort_order`    | string | `"asc"` or `"desc"`. Default: `"desc"` (newest effective date first).                                                     |
 
 **Response formats:**
 
@@ -1074,12 +1073,12 @@ Rules (the server returns `400 Validation failed` with `details`):
 
 ### CPCP tasks
 
-| Method and path                                                 | Purpose                                                                                                          | Success |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------- |
-| `POST /api/maintenance/cpcp-tasks`                              | Create                                                              | 201     |
+| Method and path                                                                              | Purpose                                                                                                                                                                                | Success |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `POST /api/maintenance/cpcp-tasks`                                                           | Create                                                                                                                                                                                 | 201     |
 | `GET /api/maintenance/cpcp-tasks?aircraft_UUID=&limit=&offset=&search=&sort_by=&sort_order=` | **Two response formats:**<br>• **Legacy**: `?aircraft_UUID=` only → array + `X-Total-Count`<br>• **Paged**: any of `limit`, `offset`, `sort_by`, `search` → envelope + `X-Total-Count` | 200     |
-| `GET /api/maintenance/cpcp-tasks/:cpcp_UUID`                    | One task                                                            | 200     |
-| `PATCH /api/maintenance/cpcp-tasks/:cpcp_UUID`                  | Update                                                              | 200     |
+| `GET /api/maintenance/cpcp-tasks/:cpcp_UUID`                                                 | One task                                                                                                                                                                               | 200     |
+| `PATCH /api/maintenance/cpcp-tasks/:cpcp_UUID`                                               | Update                                                                                                                                                                                 | 200     |
 
 **CPCP task object:**
 
@@ -1122,14 +1121,14 @@ Rules: `last_accomplished_date` cannot be in the future; if both are given, `due
 
 ### Query parameters for `GET /api/maintenance/cpcp-tasks` (paged format)
 
-| Parameter    | Type   | Description                                                                 |
-| ------------ | ------ | --------------------------------------------------------------------------- |
-| `aircraft_UUID` | string | Filter by aircraft UUID (optional)                                         |
-| `search`     | string | Case-insensitive search on task reference, description, remarks (max 100 chars). Multiple words must each match something. |
-| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50. |
-| `offset`     | number | Default 0. Used with `limit` for paging.                                   |
-| `sort_by`    | string | Field to sort by. Allowed: `due_date`, `task_reference`, `created_at`, `last_updated`. |
-| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"` (earliest due date first).           |
+| Parameter       | Type   | Description                                                                                                                |
+| --------------- | ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `aircraft_UUID` | string | Filter by aircraft UUID (optional)                                                                                         |
+| `search`        | string | Case-insensitive search on task reference, description, remarks (max 100 chars). Multiple words must each match something. |
+| `limit`         | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50.                  |
+| `offset`        | number | Default 0. Used with `limit` for paging.                                                                                   |
+| `sort_by`       | string | Field to sort by. Allowed: `due_date`, `task_reference`, `created_at`, `last_updated`.                                     |
+| `sort_order`    | string | `"asc"` or `"desc"`. Default: `"asc"` (earliest due date first).                                                           |
 
 **Response formats:**
 
@@ -1282,16 +1281,16 @@ Reference errors: `404` for unknown aircraft, flight status, flight type, delay 
 - **Legacy**: `aircraft_UUID`, `from`, `to`, `order` only → array + `X-Total-Count`
 - **Paged**: any of `limit`, `offset`, `sort_by`, `search` → envelope + `X-Total-Count`
 
-| Parameter    | Type   | Description                                                                 |
-| ------------ | ------ | --------------------------------------------------------------------------- |
-| `aircraft_UUID` | string | Filter by aircraft UUID (optional)                                         |
-| `from`       | string | Start date (inclusive), `YYYY-MM-DD`                                       |
-| `to`         | string | End date (inclusive), `YYYY-MM-DD`                                         |
-| `search`     | string | Case-insensitive search on route, flight status, flight type, PIC name (max 100 chars). Multiple words must each match something. |
-| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50. |
-| `offset`     | number | Default 0. Used with `limit` for paging.                                   |
-| `sort_by`    | string | Field to sort by. Allowed: `flight_date`, `off_block`, `route`, `created_at`. |
-| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"` (oldest first).                      |
+| Parameter       | Type   | Description                                                                                                                       |
+| --------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `aircraft_UUID` | string | Filter by aircraft UUID (optional)                                                                                                |
+| `from`          | string | Start date (inclusive), `YYYY-MM-DD`                                                                                              |
+| `to`            | string | End date (inclusive), `YYYY-MM-DD`                                                                                                |
+| `search`        | string | Case-insensitive search on route, flight status, flight type, PIC name (max 100 chars). Multiple words must each match something. |
+| `limit`         | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50.                         |
+| `offset`        | number | Default 0. Used with `limit` for paging.                                                                                          |
+| `sort_by`       | string | Field to sort by. Allowed: `flight_date`, `off_block`, `route`, `created_at`.                                                     |
+| `sort_order`    | string | `"asc"` or `"desc"`. Default: `"asc"` (oldest first).                                                                             |
 
 Legacy params `order` (`asc`/`desc`) and `from`/`to` are still supported. The legacy `order` param maps to `sort_order` with `sort_by=flight_date`.
 
@@ -1452,13 +1451,13 @@ The aircraft list for pickers, open to any authenticated account (valid token, *
 - **Legacy** (no paging params): array ordered by registration
 - **Paged** (any of `limit`, `offset`, `sort_by`, `search`): envelope + `X-Total-Count`
 
-| Parameter    | Type   | Description                                                                 |
-| ------------ | ------ | --------------------------------------------------------------------------- |
+| Parameter    | Type   | Description                                                                                                                         |
+| ------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `search`     | string | Case-insensitive search on registration, aircraft type name, status name (max 100 chars). Multiple words must each match something. |
-| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50. |
-| `offset`     | number | Default 0. Used with `limit` for paging.                                   |
-| `sort_by`    | string | Field to sort by. Allowed: `registration`, `current_hours`, `hours_updated_at`. |
-| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"`.                                     |
+| `limit`      | number | 1 to 200. **When provided (or `offset`/`sort_by` provided), enables paged response format.** Default: 50.                           |
+| `offset`     | number | Default 0. Used with `limit` for paging.                                                                                            |
+| `sort_by`    | string | Field to sort by. Allowed: `registration`, `current_hours`, `hours_updated_at`.                                                     |
+| `sort_order` | string | `"asc"` or `"desc"`. Default: `"asc"`.                                                                                              |
 
 It returns the same data as `GET /api/aircraft`: every aircraft with its status object and hours (see the aircraft status object in section 5). It is read-only; changing status or hours still needs `Aircraft` through `/api/aircraft/:aircraft_UUID/status`. `GET /api/aircraft` keeps its `Aircraft` feature gate.
 

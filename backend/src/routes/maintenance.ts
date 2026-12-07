@@ -52,7 +52,11 @@ maintenanceRouter.post("/ad-records", async (req, res) => {
 // -> newest effective date first; X-Total-Count holds the total match count
 // Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 maintenanceRouter.get("/ad-records", async (req, res) => {
-    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    const hasPagingParams =
+        req.query.limit ||
+        req.query.offset ||
+        req.query.sort_by ||
+        req.query.search;
     if (hasPagingParams) {
         const query = parseOrThrow(listAdRecordsQuerySchema, req.query);
         const result = await listAdRecordsWithQuery(query);
@@ -106,7 +110,11 @@ maintenanceRouter.post("/cpcp-tasks", async (req, res) => {
 // BE-10  GET /api/maintenance/cpcp-tasks?aircraft_UUID=&limit=&offset=
 // Backward-compatible: no paging params -> returns array; with paging params -> returns envelope + X-Total-Count
 maintenanceRouter.get("/cpcp-tasks", async (req, res) => {
-    const hasPagingParams = req.query.limit || req.query.offset || req.query.sort_by || req.query.search;
+    const hasPagingParams =
+        req.query.limit ||
+        req.query.offset ||
+        req.query.sort_by ||
+        req.query.search;
     if (hasPagingParams) {
         const query = parseOrThrow(listCpcpTasksQuerySchema, req.query);
         const result = await listCpcpTasksWithQuery(query);

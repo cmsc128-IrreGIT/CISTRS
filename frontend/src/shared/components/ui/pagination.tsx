@@ -1,11 +1,11 @@
-import { useId } from "react";
-import StyledSelect from "./styled_select";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useId } from "react";
 import {
     TABLE_PAGE_BUTTON_STYLE,
     TABLE_PAGE_SIZES,
 } from "../../constants/pagination_constants";
 import Button from "./button";
+import StyledSelect from "./styled_select";
 
 type PaginationProps = {
     page: number;
@@ -16,6 +16,7 @@ type PaginationProps = {
     on_page_size_change: (page_size: number) => void;
     item_label?: string;
     plural_label?: string;
+    note?: string;
     personnel_layout?: boolean;
 };
 
@@ -28,10 +29,16 @@ export default function Pagination({
     on_page_size_change,
     item_label = "record",
     plural_label = `${item_label}s`,
+    note,
     personnel_layout = false,
 }: PaginationProps) {
     const page_size_id = useId();
-    if (!total_items) return null;
+    if (!total_items)
+        return note ? (
+            <p className="mt-3 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">
+                {note}
+            </p>
+        ) : null;
 
     const total_pages = Math.ceil(total_items / page_size);
     const show_page_size =
@@ -45,40 +52,31 @@ export default function Pagination({
         <div
             className={`mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 pt-3${personnel_layout ? " personnel-pagination" : ""}`}
         >
-            {show_page_size &&
-                (personnel_layout ? (
-                    <div className="personnel-page-size flex min-w-0 items-center gap-2 text-sm text-slate-600">
-                        <label htmlFor={page_size_id}>Rows per page</label>
-                        <div className="personnel-page-size-control w-[5rem] shrink-0">
-                            <StyledSelect
-                                id={page_size_id}
-                                value={String(page_size)}
-                                options={TABLE_PAGE_SIZES.map(String)}
-                                on_change={(value) =>
-                                    on_page_size_change(Number(value))
-                                }
-                                className="min-h-10 px-2.5"
-                            />
-                        </div>
-                    </div>
-                ) : (
-                    <label className="flex items-center gap-2 text-sm text-slate-600">
-                        Rows per page
-                        <select
-                            value={page_size}
-                            onChange={(event) =>
-                                on_page_size_change(
-                                    Number(event.currentTarget.value),
-                                )
+            {show_page_size && (
+                <div
+                    className={`flex min-w-0 items-center gap-2 text-sm text-slate-600${personnel_layout ? " personnel-page-size" : ""}`}
+                >
+                    <label htmlFor={page_size_id}>Rows per page</label>
+                    <div
+                        className={`w-[4.5rem] shrink-0${personnel_layout ? " personnel-page-size-control" : ""}`}
+                    >
+                        <StyledSelect
+                            id={page_size_id}
+                            className="min-h-10 px-2! gap-1!"
+                            value={String(page_size)}
+                            options={TABLE_PAGE_SIZES.map(String)}
+                            on_change={(value) =>
+                                on_page_size_change(Number(value))
                             }
-                            className="min-h-10 rounded-md border border-slate-200 bg-white px-2"
-                        >
-                            {TABLE_PAGE_SIZES.map((size) => (
-                                <option key={size}>{size}</option>
-                            ))}
-                        </select>
-                    </label>
-                ))}
+                        />
+                    </div>
+                </div>
+            )}
+            {note && (
+                <p className="min-w-0 flex-1 basis-56 text-xs leading-5 text-slate-500">
+                    {note}
+                </p>
+            )}
             <div
                 className={`ml-auto flex flex-wrap items-center justify-end gap-3${personnel_layout ? " personnel-pagination-summary" : ""}`}
             >

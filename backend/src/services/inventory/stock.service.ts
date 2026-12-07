@@ -211,14 +211,16 @@ export async function recordStockReceiptInTransaction(
 
     const location = await tx.inventoryLocation.findUnique({
         where: { location_UUID },
-        select: { location_UUID: true },
+        select: { location_UUID: true, is_active: true },
     });
     if (!location) throw new HttpError(404, "Location not found");
+    if (!location.is_active) throw new HttpError(409, "Location is disabled");
 
     const supplier = input.supplier_UUID
         ? await tx.supplier.findUnique({
               where: { organization_UUID: input.supplier_UUID },
               select: {
+                  is_active: true,
                   organization: { select: { organization_name: true } },
               },
           })
@@ -226,6 +228,8 @@ export async function recordStockReceiptInTransaction(
     if (input.supplier_UUID && !supplier) {
         throw new HttpError(404, "Supplier not found");
     }
+    if (supplier && !supplier.is_active)
+        throw new HttpError(409, "Supplier is disabled");
 
     const row = await tx.inventoryStatus.findUnique({
         where: { part_UUID_location_UUID: { part_UUID, location_UUID } },

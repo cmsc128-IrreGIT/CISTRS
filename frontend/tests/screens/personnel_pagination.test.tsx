@@ -41,7 +41,9 @@ it("uses the styled Personnel page-size selector and retains page navigation", a
     ).not.toBeInTheDocument();
 });
 
-it("keeps the existing pagination control for other modules", () => {
+it("uses the shared styled pagination control for other modules", async () => {
+    const user = userEvent.setup();
+    const on_page_size_change = vi.fn();
     render(
         <Pagination
             page={1}
@@ -49,10 +51,12 @@ it("keeps the existing pagination control for other modules", () => {
             default_page_size={5}
             total_items={9}
             on_page_change={vi.fn()}
-            on_page_size_change={vi.fn()}
+            on_page_size_change={on_page_size_change}
         />,
     );
-    expect(
-        screen.getByRole("combobox", { name: "Rows per page" }),
-    ).toBeInstanceOf(HTMLSelectElement);
+    const selector = screen.getByRole("combobox", { name: "Rows per page" });
+    expect(selector).toHaveTextContent("5");
+    await user.click(selector);
+    await user.click(screen.getByRole("option", { name: "10" }));
+    expect(on_page_size_change).toHaveBeenCalledWith(10);
 });

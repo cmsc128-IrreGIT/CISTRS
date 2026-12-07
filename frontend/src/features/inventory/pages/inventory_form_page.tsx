@@ -1,3 +1,4 @@
+import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import { useEffect, useRef, useState } from "react";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
 import {
@@ -63,11 +64,9 @@ export default function InventoryFormPage() {
     const lookups = useInventoryLookups();
     const existing_item = items.find((item) => item.part_UUID === item_id);
     const is_editing = Boolean(item_id);
-    const units = [
-        ...new Set(
-            items.map((item) => item.unit_of_measure.trim()).filter(Boolean),
-        ),
-    ].sort();
+    const managed_units = useReferenceOptions("inventory_units");
+    const categories = useReferenceOptions("inventory_categories");
+    const units = [...managed_units].sort();
 
     async function handle_save(
         values: InventoryFormValues,
@@ -165,6 +164,7 @@ export default function InventoryFormPage() {
                     item={existing_item}
                     locations={locations}
                     units={units}
+                    categories={categories}
                     lookups={lookups}
                     on_submit={handle_save}
                     on_cancel={close_form}

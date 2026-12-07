@@ -11,7 +11,7 @@ afterEach(cleanup);
 const valid_values: InventoryFormValues = {
     part_name: "Test Filter",
     part_number: "TEST-001",
-    unit_of_measure: "pieces",
+    unit_of_measure: "pcs",
     min_stock_level: 2,
     description: "",
 };
@@ -34,6 +34,8 @@ function render_form(
         <InventoryForm
             initial_values={initial_values}
             locations={available_locations}
+            units={["pcs", "box"]}
+            categories={["Hydraulic", "Electrical"]}
             on_submit={on_submit}
             on_cancel={on_cancel}
         />,
@@ -44,13 +46,10 @@ async function fill_required(user: ReturnType<typeof userEvent.setup>) {
     await user.type(screen.getByLabelText("Item name *"), " Test Filter ");
     await user.type(screen.getByLabelText("Part number *"), " TEST-001 ");
     await user.click(screen.getByLabelText("Unit *"));
-    await user.click(screen.getByRole("button", { name: "Other…" }));
-    const custom_unit = screen.getByLabelText("Other unit");
-    expect(custom_unit).toHaveFocus();
-    expect(custom_unit.parentElement).toContainElement(
-        screen.getByLabelText("Unit *"),
-    );
-    await user.type(custom_unit, " pieces ");
+    expect(
+        screen.queryByRole("button", { name: "Other…" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "pcs" }));
     await user.clear(screen.getByLabelText("Minimum stock level *"));
     await user.type(screen.getByLabelText("Minimum stock level *"), "2");
 }
@@ -58,7 +57,7 @@ describe("Inventory form", () => {
     it("submits trimmed values and opening stock with a location ID", async () => {
         const { user, on_submit } = render_form();
         await fill_required(user);
-        await user.selectOptions(screen.getByLabelText("Location"), "Store");
+        await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
         await user.clear(screen.getByLabelText("Opening quantity *"));
         await user.type(screen.getByLabelText("Opening quantity *"), "5");
         await user.click(screen.getByRole("button", { name: "Save" }));
@@ -71,7 +70,7 @@ describe("Inventory form", () => {
         const first = render_form();
         await fill_required(first.user);
         await first.user.selectOptions(
-            screen.getByLabelText("Location"),
+            screen.getByLabelText(/^Location/),
             "Store",
         );
         await first.user.clear(screen.getByLabelText("Opening quantity *"));
@@ -83,7 +82,7 @@ describe("Inventory form", () => {
             " Test Filter ",
         );
         expect(screen.getByLabelText("Opening quantity *")).toHaveValue(5);
-        expect(screen.getByLabelText("Location")).toHaveValue("Store");
+        expect(screen.getByLabelText(/^Location/)).toHaveValue("Store");
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect(on_submit).toHaveBeenCalledExactlyOnceWith(valid_values, {
             location_UUID: "location-1",
@@ -138,8 +137,8 @@ describe("Inventory form", () => {
         await user.type(screen.getByLabelText("Opening quantity *"), "5");
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect(on_submit).not.toHaveBeenCalled();
-        expect(screen.getByLabelText("Location")).toBeInvalid();
-        await user.selectOptions(screen.getByLabelText("Location"), "Store");
+        expect(screen.getByLabelText(/^Location/)).toBeInvalid();
+        await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect(on_submit).toHaveBeenCalledOnce();
     });
@@ -164,7 +163,7 @@ describe("Inventory form", () => {
             }),
         );
         expect(screen.getByLabelText("Minimum stock level *")).toHaveValue(1);
-        expect(screen.getByLabelText("Expiry date")).toBeDisabled();
+        expect(screen.getByLabelText("Expiry date")).toBeEnabled();
         expect(on_submit).not.toHaveBeenCalled();
     });
     it("filters storage areas by location and sends the selected area's ID", async () => {
@@ -182,7 +181,7 @@ describe("Inventory form", () => {
                 storage_area: "Bay 1",
             },
         ]);
-        const location = screen.getByLabelText("Location");
+        const location = screen.getByLabelText(/^Location/);
         const area = screen.getByLabelText("Storage area");
         expect(area).toBeDisabled();
         await fill_required(user);
@@ -216,4 +215,16 @@ describe("Inventory form", () => {
         expect(on_cancel).toHaveBeenCalledOnce();
         expect(on_submit).not.toHaveBeenCalled();
     });
+});
+
+it("submits an approved inventory category", async () => {
+    const { user, on_submit } = render_form();
+    await fill_required(user);
+    await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
+    await user.selectOptions(screen.getByLabelText("Category"), "Electrical");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(on_submit).toHaveBeenCalledWith(
+        { ...valid_values, category: "Electrical" },
+        undefined,
+    );
 });

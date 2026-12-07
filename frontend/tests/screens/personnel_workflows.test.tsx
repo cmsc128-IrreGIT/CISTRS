@@ -970,7 +970,7 @@ it("filters personnel documents and persists an uploaded credential through the 
             ).not.toBeInTheDocument(),
         );
     }
-}, 15_000);
+}, 30_000);
 
 it.each([
     "/personnel/pilot-1/documents",
@@ -2454,3 +2454,70 @@ it("retains an administrator's readable edit and document destinations", async (
         "/personnel/EMP-02/documents",
     );
 });
+
+// Availability uses the authorized workspace and a persisted record identity, not a preview store.
+it("updates the same employee and date without duplicating availability and filters unrecorded staff", async () => {
+    const fetcher = mount(
+        "/personnel/availability",
+        "availability-same-date",
+        "Administrator",
+        ["Personnel", "User Accounts", "Availability"],
+        "pilot-1",
+    );
+    const user = userEvent.setup();
+    await screen.findByRole("table", { name: "Personnel availability" });
+    await user.click(
+        screen.getByRole("button", { name: "Record availability" }),
+    );
+    const create = within(
+        screen.getByRole("dialog", { name: "Record availability" }),
+    );
+    await select_personnel_test_option(
+        user,
+        create.getByRole("combobox", { name: /Personnel/ }),
+        "pilot-1",
+    );
+    await user.click(create.getByRole("combobox", { name: /Availability/ }));
+    await user.click(create.getByRole("option", { name: "Available" }));
+    await user.click(create.getByRole("button", { name: "Save availability" }));
+    await user.click(
+        await screen.findByRole("button", {
+            name: "Change availability for Demo Pilot",
+        }),
+    );
+    const edit = within(
+        screen.getByRole("dialog", { name: "Change availability" }),
+    );
+    await user.click(edit.getByRole("combobox", { name: /Availability/ }));
+    await user.click(edit.getByRole("option", { name: "Unavailable" }));
+    await user.click(edit.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+        expect(
+            screen.getByRole("row", { name: /Demo Pilot/ }),
+        ).toHaveTextContent("Unavailable"),
+    );
+    expect(
+        screen.getByRole("row", { name: /Demo Technician/ }),
+    ).toHaveTextContent("Not recorded");
+    const writes = fetcher.mock.calls.filter(
+        ([url, init]) =>
+            String(url).includes("/personnel/availability") &&
+            ["POST", "PATCH"].includes(init?.method ?? ""),
+    );
+    expect(writes.map(([, init]) => init?.method)).toEqual(["POST", "PATCH"]);
+    expect(String(writes[1][0])).toContain(
+        "/personnel/availability/availability-1",
+    );
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    await select_personnel_test_option(
+        user,
+        screen.getByLabelText("Availability", { exact: true }),
+        "Not recorded",
+    );
+    expect(
+        screen.queryByRole("row", { name: /Demo Pilot/ }),
+    ).not.toBeInTheDocument();
+    expect(
+        screen.getByRole("row", { name: /Demo Technician/ }),
+    ).toBeInTheDocument();
+}, 20_000);

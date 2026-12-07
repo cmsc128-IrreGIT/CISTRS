@@ -1,3 +1,4 @@
+import { assertReferenceOptionEnabled } from "./reference_options.service.js";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../lib/httpError.js";
@@ -287,9 +288,11 @@ async function assertReferences(refs: References, selfId?: string) {
     if (refs.personnel_category_UUID) {
         const category = await prisma.personnelCategory.findUnique({
             where: { personnel_category_UUID: refs.personnel_category_UUID },
-            select: { personnel_category_UUID: true },
+            select: { personnel_category_UUID: true, is_active: true },
         });
         if (!category) throw new HttpError(404, "Personnel category not found");
+        if (!category.is_active)
+            throw new HttpError(409, "Personnel category is disabled");
     }
 
     if (refs.position_UUID) {
@@ -450,6 +453,7 @@ export async function createEmployee(
 
         await assertNoDuplicate(input);
         await assertReferences(input);
+        await assertReferenceOptionEnabled("departments", input.department);
 
         const created = await transactionWithRetry(async (tx) => {
             const department = await resolve_department(
@@ -553,13 +557,21 @@ export type ListEmployeesQuery = z.infer<typeof listEmployeesQuerySchema>;
 
 // QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
 export const listEmployeesQuerySchemaV2 = buildListQuerySchema({
-    allowedSortFields: ["emp_number", "f_name", "l_name", "created_at", "updated_at"],
+    allowedSortFields: [
+        "emp_number",
+        "f_name",
+        "l_name",
+        "created_at",
+        "updated_at",
+    ],
     defaultSortField: "emp_number",
     searchFields: ["emp_number", "f_name", "m_name", "l_name"],
     requireAllSearchTokens: true,
     extraFields: {
         record_status: z.enum(["Active", "Inactive"]).optional(),
-        personnel_category_UUID: uuidField("personnel_category_UUID").optional(),
+        personnel_category_UUID: uuidField(
+            "personnel_category_UUID",
+        ).optional(),
         base_UUID: uuidField("base_UUID").optional(),
     },
 });
@@ -576,10 +588,30 @@ export async function listEmployees(query: ListEmployeesQuery) {
         ...(tokens.length > 0 && {
             AND: tokens.map((token) => ({
                 OR: [
-                    { emp_number: { contains: token, mode: "insensitive" as const } },
-                    { f_name: { contains: token, mode: "insensitive" as const } },
-                    { m_name: { contains: token, mode: "insensitive" as const } },
-                    { l_name: { contains: token, mode: "insensitive" as const } },
+                    {
+                        emp_number: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                    {
+                        f_name: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                    {
+                        m_name: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                    {
+                        l_name: {
+                            contains: token,
+                            mode: "insensitive" as const,
+                        },
+                    },
                 ],
             })),
         }),
@@ -600,25 +632,49 @@ export async function listEmployees(query: ListEmployeesQuery) {
 }
 
 export async function listEmployeesWithQuery(query: ListEmployeesQueryV2) {
-    type EmployeeWithRelations = Prisma.EmployeeGetPayload<{ include: typeof employeeInclude }>;
+    type EmployeeWithRelations = Prisma.EmployeeGetPayload<{
+        include: typeof employeeInclude;
+    }>;
 
     const builder = createQuery<EmployeeWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         model: prisma.employee as any,
         include: employeeInclude,
-        search: { fields: ["emp_number", "f_name", "m_name", "l_name"], requireAllTokens: true },
-        sort: { allowedFields: ["emp_number", "f_name", "l_name", "created_at", "updated_at"], defaultField: "emp_number" },
+        search: {
+            fields: ["emp_number", "f_name", "m_name", "l_name"],
+            requireAllTokens: true,
+        },
+        sort: {
+            allowedFields: [
+                "emp_number",
+                "f_name",
+                "l_name",
+                "created_at",
+                "updated_at",
+            ],
+            defaultField: "emp_number",
+        },
     });
 
-    if (query.record_status) builder.filter("record_status", "eq", query.record_status);
-    if (query.personnel_category_UUID) builder.filter("personnel_category_UUID", "eq", query.personnel_category_UUID);
+    if (query.record_status)
+        builder.filter("record_status", "eq", query.record_status);
+    if (query.personnel_category_UUID)
+        builder.filter(
+            "personnel_category_UUID",
+            "eq",
+            query.personnel_category_UUID,
+        );
     if (query.base_UUID) builder.filter("base_UUID", "eq", query.base_UUID);
     builder.search(typeof query.search === "string" ? query.search : "");
     builder.sort(
         typeof query.sort_by === "string" ? query.sort_by : undefined,
-        (typeof query.sort_order === "string" ? query.sort_order : "asc") as "asc" | "desc",
+        (typeof query.sort_order === "string" ? query.sort_order : "asc") as
+            "asc" | "desc",
     );
-    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+    builder.page(
+        typeof query.limit === "number" ? query.limit : 50,
+        typeof query.offset === "number" ? query.offset : 0,
+    );
 
     const result = await builder.execute();
 
@@ -763,6 +819,11 @@ export async function updateEmployee(
         );
 
         await assertReferences(changes, emp_UUID);
+        if (changes.department !== undefined)
+            await assertReferenceOptionEnabled(
+                "departments",
+                changes.department,
+            );
 
         const data: Prisma.EmployeeUncheckedUpdateInput = {
             ...changes,
@@ -955,9 +1016,11 @@ async function assertLicenseReferences(input: {
     if (input.license_type_UUID) {
         const type = await prisma.licenseType.findUnique({
             where: { license_type_UUID: input.license_type_UUID },
-            select: { license_type_UUID: true },
+            select: { license_type_UUID: true, is_active: true },
         });
         if (!type) throw new HttpError(404, "License type not found");
+        if (!type.is_active)
+            throw new HttpError(409, "License type is disabled");
     }
     if (input.renewal_status_UUID) {
         const status = await prisma.renewalStatus.findUnique({
@@ -1039,9 +1102,13 @@ export async function updateLicense(
     if (input.license_type_UUID || input.renewal_status_UUID) {
         await assertLicenseReferences({
             license_type_UUID:
-                input.license_type_UUID ?? existing.license_type_UUID,
+                input.license_type_UUID !== existing.license_type_UUID
+                    ? input.license_type_UUID
+                    : undefined,
             renewal_status_UUID:
-                input.renewal_status_UUID ?? existing.renewal_status_UUID,
+                input.renewal_status_UUID !== existing.renewal_status_UUID
+                    ? input.renewal_status_UUID
+                    : undefined,
         });
     }
 

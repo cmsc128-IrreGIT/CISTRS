@@ -24,22 +24,48 @@ import {
     it,
     vi,
 } from "vitest";
-import {
-    cleanup,
-    fireEvent,
-    render,
-    screen,
-    within,
-} from "@testing-library/react";
+import { cleanup, render, screen, renderHook } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { create_preview_store } from "../../src/shared/data/create_preview_store";
 import RecordForm from "../../src/shared/components/records/record_form";
 import useDashboardSummary from "../../src/features/dashboard/hooks/use_dashboard_summary";
-import { aircraft_store } from "../../src/features/aircraft/data/aircraft_store";
-import { maintenance_store } from "../../src/features/maintenance/data/maintenance_store";
-import AvailabilityPage from "../../src/features/personnel/pages/availability_page";
 
+const dashboard = vi.hoisted(() => ({
+    aircraft: [{ status: "Operational" }, { status: "Under maintenance" }],
+    tasks: [1, 2, 3].map((n) => ({
+        cpcp_UUID: `task-${n}`,
+        task_reference: `CPCP-${n}`,
+        aircraft: { registration: "RP-C1234" },
+        assignee: { f_name: "Pat", l_name: "Lee" },
+        due_date: "2026-11-12" as string | null,
+        due_hours: null,
+        due_status: "Current",
+        overdue: false,
+        last_accomplished_date: null,
+    })),
+}));
+vi.mock("../../src/features/aircraft/hooks/use_aircraft", () => ({
+    useAircraftData: () => ({
+        aircraft: dashboard.aircraft,
+        statuses: [
+            { status_name: "Operational" },
+            { status_name: "Under maintenance" },
+        ],
+    }),
+}));
+vi.mock("../../src/features/maintenance/hooks/use_maintenance_records", () => ({
+    default: () => ({ ads: [], tasks: dashboard.tasks }),
+}));
+vi.mock("../../src/features/logbook/hooks/use_logbook", () => ({
+    useLogbookData: () => ({ records: [] }),
+}));
+vi.mock("../../src/features/personnel/hooks/use_personnel", () => ({
+    default: () => ({ records: [] }),
+}));
+vi.mock("../../src/features/personnel/hooks/use_availability", () => ({
+    default: () => ({ records: [], refresh: vi.fn() }),
+}));
 vi.mock("../../src/features/inventory/hooks/use_inventory", () => ({
     default: () => ({
         items: [],
@@ -97,6 +123,7 @@ afterAll(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 describe("preview records", () => {
     it("adds records and updates them without changing the previous snapshot", () => {
@@ -151,160 +178,34 @@ describe("preview records", () => {
             person: "person-1",
         });
     });
-    it("updates dashboard aircraft, pending maintenance, and due counts from stores", () => {
+    it("updates dashboard aircraft, pending maintenance, and due counts from loaded records", () => {
         vi.setSystemTime(new Date("2026-11-11T12:00:00"));
-        function Summary() {
-            const summary = useDashboardSummary();
-            const pendingMaintenance = summary.pending_maintenance ?? [];
-            return (
-                <div>
-                    {summary.aircraft_status_data[0].value} operational /{" "}
-                    {pendingMaintenance.length} pending / {summary.due_count}{" "}
-                    due
-                </div>
-            );
-        }
-        render(<Summary />);
+        const { result, rerender } = renderHook(() => useDashboardSummary());
         expect(
-            screen.getByText("1 operational / 3 pending / 3 due"),
-        ).toBeTruthy();
-        cleanup();
-        const original = aircraft_store.get_snapshot()[1];
-        aircraft_store.save(
-            { ...original, status: "Operational" },
-            original.id,
-        );
-        maintenance_store
-            .get_snapshot()
-            .filter((task) => task.status !== "Completed")
-            .forEach((task) =>
-                maintenance_store.save(
-                    { ...task, status: "Completed" },
-                    task.id,
-                ),
-            );
-        render(<Summary />);
+            result.current.aircraft_status_data.find(
+                (row) => row.label === "Operational",
+            )?.value,
+        ).toBe(1);
+        expect(result.current.pending_maintenance).toHaveLength(3);
+        expect(result.current.due_count).toBe(3);
+        dashboard.aircraft = dashboard.aircraft.map((row) => ({
+            ...row,
+            status: "Operational",
+        }));
+        dashboard.tasks = dashboard.tasks.map((row) => ({
+            ...row,
+            due_date: null,
+            due_hours: null,
+            overdue: false,
+            due_status: "Not Scheduled",
+        }));
+        rerender();
         expect(
-            screen.getByText("2 operational / 0 pending / 0 due"),
-        ).toBeTruthy();
-        vi.useRealTimers();
-    });
-    it("replaces availability for the same person and date", async () => {
-        const user = userEvent.setup();
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(async () =>
-                Response.json([
-                    {
-                        emp_UUID: "personnel-demo-1",
-                        emp_number: "EMP-01",
-                        f_name: "Demo",
-                        l_name: "Employee",
-                        position: { position_name: "Technician" },
-                    },
-                    {
-                        emp_UUID: "personnel-demo-2",
-                        emp_number: "EMP-02",
-                        f_name: "Demo",
-                        l_name: "Pilot",
-                        position: { position_name: "Pilot" },
-                    },
-                ]),
-            ),
-        );
-        render(
-            <MemoryRouter>
-                <AvailabilityPage />
-            </MemoryRouter>,
-        );
-        await screen.findByRole("table", { name: "Personnel availability" });
-        for (const value of ["Available", "Unavailable"]) {
-            await user.click(
-                screen.getByRole("button", { name: "Record availability" }),
-            );
-            const dialog = within(
-                screen.getByRole("dialog", { name: "Record availability" }),
-            );
-            await select_personnel_test_option(
-                user,
-                dialog.getByRole("combobox", { name: /^Personnel/ }),
-                "personnel-demo-1",
-            );
-            select_personnel_test_date(
-                dialog.getByLabelText(/^Date/),
-                "2026-10-07",
-            );
-            await user.click(
-                dialog.getByRole("combobox", { name: /Availability/ }),
-            );
-            await user.click(
-                dialog.getByRole("option", { name: value, exact: true }),
-            );
-            await user.click(
-                dialog.getByRole("button", { name: "Save availability" }),
-            );
-            expect(
-                screen.queryByRole("dialog", { name: "Record availability" }),
-            ).not.toBeInTheDocument();
-        }
-
-        const register = within(
-            screen.getByRole("table", { name: "Personnel availability" }),
-        );
-        expect(register.getAllByRole("row")).toHaveLength(3);
-        expect(
-            within(
-                register.getByRole("row", { name: /Demo Employee/ }),
-            ).getByText("Unavailable"),
-        ).toBeInTheDocument();
-        expect(
-            within(register.getByRole("row", { name: /Demo Pilot/ })).getByText(
-                "Not recorded",
-            ),
-        ).toBeInTheDocument();
-        await select_personnel_test_option(
-            user,
-            screen.getByLabelText("Availability"),
-            "Not recorded",
-        );
-        expect(
-            register.queryByRole("row", { name: /Demo Employee/ }),
-        ).not.toBeInTheDocument();
-        expect(
-            register.getByRole("row", { name: /Demo Pilot/ }),
-        ).toBeInTheDocument();
+            result.current.aircraft_status_data.find(
+                (row) => row.label === "Operational",
+            )?.value,
+        ).toBe(2);
+        expect(result.current.pending_maintenance).toHaveLength(0);
+        expect(result.current.due_count).toBe(0);
     });
 });
-
-async function select_personnel_test_option(
-    user: ReturnType<typeof userEvent.setup>,
-    control: HTMLElement,
-    value: string,
-) {
-    await user.click(control);
-    const option = within(screen.getByRole("listbox"))
-        .getAllByRole("option")
-        .find((item) => item.getAttribute("data-value") === value);
-    if (!option) throw new Error(`Option not found: ${value}`);
-    await user.click(option);
-}
-
-function select_personnel_test_date(control: HTMLElement, date: string) {
-    fireEvent.click(control);
-    const picker = within(screen.getByRole("dialog", { name: "Choose date" }));
-    const month = picker.getByRole("button", { name: "Calendar month" });
-    if (month.getAttribute("data-month") !== date.slice(0, 7)) {
-        fireEvent.click(month);
-        fireEvent.change(picker.getByLabelText("Calendar year"), {
-            target: { value: date.slice(0, 4) },
-        });
-        const month_name = new Intl.DateTimeFormat("en-GB", {
-            month: "long",
-            timeZone: "UTC",
-        }).format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
-        fireEvent.click(
-            picker.getByRole("button", { name: month_name, exact: true }),
-        );
-    }
-    fireEvent.click(picker.getByRole("button", { name: date, exact: true }));
-}

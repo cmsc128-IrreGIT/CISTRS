@@ -1,8 +1,26 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { create_notifications_store } from "../../src/features/notifications/data/notifications_store";
 import { notification_service } from "../../src/features/notifications/services/notification_service";
 import type { NotificationRecord } from "../../src/features/notifications/types/notification_types";
 
+import {
+    notificationsApi,
+    type NotificationItem,
+} from "../../src/shared/api/client";
+
+afterEach(() => vi.restoreAllMocks());
+const api_row: NotificationItem = {
+    recipient_UUID: "recipient-1",
+    notification_UUID: "notification-1",
+    title: "Demo",
+    message: "Demo",
+    severity: "Info",
+    category: "Inventory",
+    event_code: "INV_LOW_STOCK",
+    created_at: "2026-10-08T00:00:00Z",
+    read_at: null,
+    is_read: false,
+};
 const seed: NotificationRecord[] = [
     {
         id: "1",
@@ -41,24 +59,56 @@ describe("notification read state", () => {
             "Notification not found.",
         );
     });
-    it("keeps read changes scoped to the preview account", async () => {
-        const first = notification_service("first-account");
-        const other = notification_service("other-account");
-        await first.mark_all_read();
-        expect((await first.list()).every((row) => row.read_at !== null)).toBe(
-            true,
-        );
-        expect((await other.list()).some((row) => row.read_at === null)).toBe(
-            true,
-        );
+    it("loads every page and returns separate normalized records", async () => {
+        const list = vi
+            .spyOn(notificationsApi, "list")
+            .mockResolvedValueOnce({
+                items: [api_row],
+                total: 2,
+                unread_count: 2,
+                page: 1,
+                limit: 100,
+            })
+            .mockResolvedValueOnce({
+                items: [{ ...api_row, recipient_UUID: "recipient-2" }],
+                total: 2,
+                unread_count: 2,
+                page: 2,
+                limit: 100,
+            });
+        const rows = await notification_service().list();
+        expect(list).toHaveBeenNthCalledWith(1, { limit: 100, page: 1 });
+        expect(list).toHaveBeenNthCalledWith(2, { limit: 100, page: 2 });
+        expect(rows.map((row) => row.id)).toEqual([
+            "recipient-1",
+            "recipient-2",
+        ]);
+        expect(rows[0]).toMatchObject({
+            category: "inventory",
+            to: "/inventory",
+            read_at: null,
+        });
+        rows[0].title = "Changed";
+        expect(api_row.title).toBe("Demo");
     });
-    it("returns list copies and rejects an unknown notification through the service", async () => {
-        const inbox = notification_service("copy-test");
-        const rows = await inbox.list();
-        rows[0].title = "Mutated copy";
-        expect((await inbox.list())[0].title).not.toBe("Mutated copy");
-        await expect(inbox.set_read("missing", true)).rejects.toThrow(
-            "Notification not found.",
+    it("delegates recipient read and category bulk read to the authenticated API", async () => {
+        const markRead = vi
+            .spyOn(notificationsApi, "markRead")
+            .mockResolvedValue({
+                recipient_UUID: "recipient-1",
+                is_read: true,
+            });
+        const markAll = vi
+            .spyOn(notificationsApi, "markAllRead")
+            .mockResolvedValue({ updated: 1 });
+        const inbox = notification_service();
+        await inbox.set_read("recipient-1", true);
+        await inbox.mark_all_read("inventory");
+        expect(markRead).toHaveBeenCalledWith("recipient-1");
+        expect(markAll).toHaveBeenCalledWith("Inventory");
+        await expect(inbox.set_read("recipient-1", false)).rejects.toThrow(
+            "not supported",
         );
+        expect(markRead).toHaveBeenCalledTimes(1);
     });
 });

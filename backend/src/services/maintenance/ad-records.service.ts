@@ -1,3 +1,4 @@
+import { assertReferenceOptionEnabled } from "../reference_options.service.js";
 import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/httpError.js";
@@ -161,6 +162,11 @@ export async function createAdRecord(input: CreateAdInput) {
     await assertActiveEmployee(input.mechanic_emp_UUID, "Mechanic");
 
     const created = await transactionWithRetry(async (tx) => {
+        await assertReferenceOptionEnabled(
+            "ad_categories",
+            input.ad_category,
+            tx,
+        );
         return tx.adRecord.create({
             data: {
                 aircraft_UUID: input.aircraft_UUID,
@@ -221,7 +227,12 @@ export async function listAdRecords(filters: ListQuery) {
 
 // QueryBuilder-powered list with unified filter/sort/search/paging (BE-40)
 export const listAdRecordsQuerySchema = buildListQuerySchema({
-    allowedSortFields: ["effective_date", "faa_ad_number", "ad_category", "created_at"],
+    allowedSortFields: [
+        "effective_date",
+        "faa_ad_number",
+        "ad_category",
+        "created_at",
+    ],
     defaultSortField: "effective_date",
     searchFields: ["faa_ad_number", "subject", "ad_category"],
     requireAllSearchTokens: true,
@@ -233,27 +244,42 @@ export const listAdRecordsQuerySchema = buildListQuerySchema({
 export type ListAdRecordsQueryV2 = z.infer<typeof listAdRecordsQuerySchema>;
 
 export async function listAdRecordsWithQuery(query: ListAdRecordsQueryV2) {
-    type AdRowWithRelations = Prisma.AdRecordGetPayload<{ include: typeof adInclude }>;
+    type AdRowWithRelations = Prisma.AdRecordGetPayload<{
+        include: typeof adInclude;
+    }>;
 
     const builder = createQuery<AdRowWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         model: prisma.adRecord as any,
         include: adInclude,
-        search: { fields: ["faa_ad_number", "subject", "ad_category"], requireAllTokens: true },
+        search: {
+            fields: ["faa_ad_number", "subject", "ad_category"],
+            requireAllTokens: true,
+        },
         sort: {
-            allowedFields: ["effective_date", "faa_ad_number", "ad_category", "created_at"],
+            allowedFields: [
+                "effective_date",
+                "faa_ad_number",
+                "ad_category",
+                "created_at",
+            ],
             defaultField: "effective_date",
             defaultOrder: "desc",
         },
     });
 
-    if (query.aircraft_UUID) builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
+    if (query.aircraft_UUID)
+        builder.filter("aircraft_UUID", "eq", query.aircraft_UUID);
     builder.search(typeof query.search === "string" ? query.search : "");
     builder.sort(
         typeof query.sort_by === "string" ? query.sort_by : undefined,
-        (typeof query.sort_order === "string" ? query.sort_order : "desc") as "asc" | "desc",
+        (typeof query.sort_order === "string" ? query.sort_order : "desc") as
+            "asc" | "desc",
     );
-    builder.page(typeof query.limit === "number" ? query.limit : 50, typeof query.offset === "number" ? query.offset : 0);
+    builder.page(
+        typeof query.limit === "number" ? query.limit : 50,
+        typeof query.offset === "number" ? query.offset : 0,
+    );
 
     const result = await builder.execute();
 
@@ -336,6 +362,15 @@ export async function updateAdRecord(ad_UUID: string, input: UpdateAdInput) {
 
     // Optimistic lock: update only if updated_at hasn't changed
     const count = await transactionWithRetry(async (tx) => {
+        if (
+            input.ad_category !== undefined &&
+            input.ad_category !== existing.ad_category
+        )
+            await assertReferenceOptionEnabled(
+                "ad_categories",
+                input.ad_category,
+                tx,
+            );
         return tx.adRecord.updateMany({
             where: { ad_UUID, updated_at: existing.updated_at },
             data,

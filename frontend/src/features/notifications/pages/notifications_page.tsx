@@ -12,6 +12,7 @@ import { button_styles } from "../../../shared/styles/button_styles";
 import { useAuth } from "../../auth/hooks/auth_context";
 import NotificationItem from "../components/notification_item";
 import { notification_categories } from "../config/notification_categories";
+import { get_default_inbox_view } from "../config/inbox_preference";
 import useNotifications from "../hooks/use_notifications";
 import type { NotificationCategory } from "../types/notification_types";
 import { notification_date_group } from "../utils/notification_time";
@@ -33,10 +34,24 @@ const route_features: Record<string, string> = {
 
 export default function NotificationsPage() {
     const { user } = useAuth();
-    return user && <Inbox key={user.account_UUID} features={user.features} />;
+    return (
+        user && (
+            <Inbox
+                key={user.account_UUID}
+                account_id={user.account_UUID}
+                features={user.features}
+            />
+        )
+    );
 }
 
-function Inbox({ features }: { features: string[] }) {
+function Inbox({
+    features,
+    account_id,
+}: {
+    features: string[];
+    account_id: string;
+}) {
     const {
         notifications: inbox,
         loading,
@@ -52,7 +67,9 @@ function Inbox({ features }: { features: string[] }) {
             features.includes(label) ||
             inbox.some((row) => row.category === key),
     );
-    const [unread_only, set_unread_only] = useState(false);
+    const [unread_only, set_unread_only] = useState(
+        () => get_default_inbox_view(account_id) === "unread",
+    );
     const [category, set_category] = useState<NotificationCategory | "all">(
         "all",
     );
@@ -75,11 +92,6 @@ function Inbox({ features }: { features: string[] }) {
                 await setRead(id, true); // Only mark as read (backend doesn't support unread)
             else await markAllRead(category === "all" ? undefined : category);
         } catch (err) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Could not update notifications. Please try again.",
-            );
             toast.error(
                 err instanceof Error
                     ? err.message
@@ -134,7 +146,7 @@ function Inbox({ features }: { features: string[] }) {
                 )}
                 <div className="flex items-center gap-2">
                     <Link
-                        to="/notifications/preferences"
+                        to="/settings?tab=notifications"
                         className={button_styles("secondary")}
                     >
                         <Settings2 size={16} aria-hidden="true" /> Notification

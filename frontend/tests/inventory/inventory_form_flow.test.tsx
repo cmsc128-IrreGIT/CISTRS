@@ -7,6 +7,11 @@ import InventoryFormPage from "../../src/features/inventory/pages/inventory_form
 import * as services from "../../src/features/inventory/services/inventory_services";
 import type { InventoryItem } from "../../src/features/inventory/types/inventory_types";
 
+vi.mock("../../src/shared/hooks/use_reference_options", () => ({
+    default: (catalog: string) =>
+        catalog === "inventory_units" ? ["pcs"] : ["Hydraulic"],
+}));
+
 const item: InventoryItem = {
     part_UUID: "part-1",
     part_number: "H-001",
@@ -49,7 +54,13 @@ afterEach(() => {
 });
 
 function render_route(path: string) {
-    vi.spyOn(services, "get_inventory_locations").mockResolvedValue([]);
+    vi.spyOn(services, "get_inventory_locations").mockResolvedValue([
+        {
+            location_UUID: "test-location",
+            location_name: "Store",
+            storage_area: null,
+        },
+    ]);
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
         configurable: true,
         value(this: HTMLDialogElement) {
@@ -130,6 +141,7 @@ it("keeps the add form and optional details open after a failed save, then refre
     );
     const description = screen.getByLabelText("Description");
     await user.type(description, "Replacement hose");
+    await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
     const save = screen.getByRole("button", { name: "Save" });
     await user.click(save);
     const alert = await screen.findByRole("alert");
@@ -174,7 +186,7 @@ it("prefills edit fields and returns to the item after saving supported fields",
     const name = screen.getByLabelText("Item name *");
     expect(name).toHaveValue(item.part_name);
     expect(screen.getByLabelText("Category")).toHaveValue("Hydraulic");
-    expect(screen.getByLabelText("Category")).toBeDisabled();
+    expect(screen.getByLabelText("Category")).toBeEnabled();
     expect(screen.getByLabelText("Current quantity")).toHaveValue("3");
     await user.clear(name);
     await user.type(name, "Hydraulic hose B");

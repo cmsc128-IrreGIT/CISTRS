@@ -1,3 +1,4 @@
+import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import {
     find_personnel_route_record,
     personnel_profile_path,
@@ -194,6 +195,7 @@ export default function PersonnelFormPage() {
 }
 
 function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
+    const departments = useReferenceOptions("departments");
     const { rows, can_manage, save, employee_id } = usePersonnelDirectory();
     const [params] = useSearchParams();
     const navigate = useNavigate();
@@ -540,10 +542,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
     function department_field() {
         const selected = fields.department ?? initial?.department ?? "";
         const names = department_options(
-            [
-                ...(lookups.data?.departments ?? []),
-                ...rows.map((row) => row.department),
-            ],
+            departments,
             custom_department ? "" : selected,
         );
         return (

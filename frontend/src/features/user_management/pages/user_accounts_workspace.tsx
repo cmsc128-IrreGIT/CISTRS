@@ -1,7 +1,6 @@
 import { Navigate, Outlet } from "react-router";
 import { ApiError } from "../../../shared/api/client";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
-import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
 import { useAuth } from "../../auth/hooks/auth_context";
@@ -21,7 +20,6 @@ function AccountsOutlet({ owner }: { owner: string }) {
     if (accounts.error || accounts.loading)
         return (
             <section className="space-y-4">
-                <WorkspaceBreadcrumbs current="User Accounts" />
                 <Card>
                     {accounts.error ? (
                         <>

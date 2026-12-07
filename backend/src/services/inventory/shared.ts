@@ -125,7 +125,8 @@ export async function lockPart(
 export async function assertLocationExists(location_UUID: string) {
     const location = await prisma.inventoryLocation.findUnique({
         where: { location_UUID },
-        select: { location_UUID: true },
+        select: { location_UUID: true, is_active: true },
     });
     if (!location) throw new HttpError(404, "Location not found");
+    if (!location.is_active) throw new HttpError(409, "Location is disabled");
 }

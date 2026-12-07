@@ -8,22 +8,22 @@ datasource db {
 }
 
 model Part {
-  part_UUID           String             @id @default(uuid()) @db.Uuid
-  part_number         String             @unique
+  part_UUID           String                    @id @default(uuid()) @db.Uuid
+  part_number         String                    @unique
   part_name           String
   unit_of_measure     String
-  min_stock_level     Int                @default(0)
+  min_stock_level     Int                       @default(0)
   description         String?
   category            String?
-  expiry_date         DateTime?          @db.Date
+  expiry_date         DateTime?                 @db.Date
   serial_number       String?
   photo_path          String?
-  decommissioned_at   DateTime?          @db.Timestamptz(6)
-  decommissioned_by   String?            @db.Uuid
+  decommissioned_at   DateTime?                 @db.Timestamptz(6)
+  decommissioned_by   String?                   @db.Uuid
   decommission_reason String?
-  created_at          DateTime           @default(now()) @db.Timestamptz(6)
-  updated_at          DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
-  decommissioner      Employee?          @relation("PartDecommissionedBy", fields: [decommissioned_by], references: [emp_UUID], onDelete: Restrict)
+  created_at          DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime                  @default(now()) @updatedAt @db.Timestamptz(6)
+  decommissioner      Employee?                 @relation("PartDecommissionedBy", fields: [decommissioned_by], references: [emp_UUID], onDelete: Restrict)
   inventory_status    InventoryStatus[]
   restock_requests    InventoryRestockRequest[]
   manufacturers       PartManufacturer[]
@@ -34,7 +34,8 @@ model Part {
 }
 
 model InventoryLocation {
-  location_UUID    String            @id @default(uuid()) @db.Uuid
+  is_active        Boolean                   @default(true)
+  location_UUID    String                    @id @default(uuid()) @db.Uuid
   location_name    String
   storage_area     String
   inventory_status InventoryStatus[]
@@ -122,15 +123,17 @@ model Organization {
 }
 
 model Supplier {
-  organization_UUID       String                  @id @db.Uuid
+  is_active              Boolean                @default(true)
+  organization_UUID      String                 @id @db.Uuid
   inventory_transactions InventoryTransaction[]
-  parts                   PartSupplier[]
-  organization            Organization            @relation(fields: [organization_UUID], references: [organization_UUID], onDelete: Cascade)
+  parts                  PartSupplier[]
+  organization           Organization           @relation(fields: [organization_UUID], references: [organization_UUID], onDelete: Cascade)
 
   @@map("supplier")
 }
 
 model Manufacturer {
+  is_active         Boolean            @default(true)
   organization_UUID String             @id @db.Uuid
   organization      Organization       @relation(fields: [organization_UUID], references: [organization_UUID], onDelete: Cascade)
   parts             PartManufacturer[]
@@ -234,6 +237,7 @@ model EmploymentStatus {
 }
 
 model PersonnelCategory {
+  is_active               Boolean    @default(true)
   personnel_category_UUID String     @id @default(uuid()) @db.Uuid
   category_name           String     @unique
   description             String
@@ -243,60 +247,60 @@ model PersonnelCategory {
 }
 
 model Employee {
-  emp_UUID                String                  @id @default(uuid()) @db.Uuid
-  emp_number              String                  @unique
-  f_name                  String
-  m_name                  String?
-  l_name                  String
-  suffix                  String?
-  date_of_birth           DateTime                @db.Date
-  sex                     Sex
-  blood_type              String?
-  photo                   String?
-  date_hired              DateTime                @db.Date
-  department              String
-  record_status           RecordStatus            @default(Active)
-  supervisor_emp_UUID     String?                 @db.Uuid
-  base_UUID               String                  @db.Uuid
-  emp_status_UUID         String                  @db.Uuid
-  position_UUID           String                  @db.Uuid
-  personnel_category_UUID String                  @db.Uuid
-  created_at              DateTime                @default(now()) @db.Timestamptz(6)
-  updated_at              DateTime                @default(now()) @updatedAt @db.Timestamptz(6)
-  created_by              String?                 @db.Uuid
-  updated_by              String?                 @db.Uuid
-  availability            AvailabilityType        @default(Available)
-  ad_records              AdRecord[]
-  cpcp_tasks              CpcpTask[]
-  emergency_contacts      EmergencyContact[]
-  base                    Base                    @relation(fields: [base_UUID], references: [base_UUID])
-  creator                 Employee?               @relation("EmployeeCreatedBy", fields: [created_by], references: [emp_UUID])
-  employees_created       Employee[]              @relation("EmployeeCreatedBy")
-  employment_status       EmploymentStatus        @relation(fields: [emp_status_UUID], references: [emp_status_UUID])
-  personnel_category      PersonnelCategory       @relation(fields: [personnel_category_UUID], references: [personnel_category_UUID])
-  position                Position                @relation(fields: [position_UUID], references: [position_UUID])
-  supervisor              Employee?               @relation("EmployeeSupervisor", fields: [supervisor_emp_UUID], references: [emp_UUID])
-  subordinates            Employee[]              @relation("EmployeeSupervisor")
-  updater                 Employee?               @relation("EmployeeUpdatedBy", fields: [updated_by], references: [emp_UUID])
-  employees_updated       Employee[]              @relation("EmployeeUpdatedBy")
-  availability_records    EmployeeAvailability[]
-  contacts                EmployeeContact[]
-  licenses                EmployeeLicense[]
-  sectors_entered         FlightSector[]          @relation("SectorEntryBy")
-  sectors_as_observer     FlightSector[]          @relation("SectorObserver")
-  sectors_as_pic          FlightSector[]          @relation("SectorPic")
-  sectors_as_sic          FlightSector[]          @relation("SectorSic")
-  fuel_issued             FuelTransaction[]       @relation("FuelIssuedTo")
-  fuel_recorded           FuelTransaction[]       @relation("FuelRecordedBy")
-  inventory_transactions  InventoryTransaction[]  @relation("TransactionUpdatedBy")
+  emp_UUID                  String                    @id @default(uuid()) @db.Uuid
+  emp_number                String                    @unique
+  f_name                    String
+  m_name                    String?
+  l_name                    String
+  suffix                    String?
+  date_of_birth             DateTime                  @db.Date
+  sex                       Sex
+  blood_type                String?
+  photo                     String?
+  date_hired                DateTime                  @db.Date
+  department                String
+  record_status             RecordStatus              @default(Active)
+  supervisor_emp_UUID       String?                   @db.Uuid
+  base_UUID                 String                    @db.Uuid
+  emp_status_UUID           String                    @db.Uuid
+  position_UUID             String                    @db.Uuid
+  personnel_category_UUID   String                    @db.Uuid
+  created_at                DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime                  @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by                String?                   @db.Uuid
+  updated_by                String?                   @db.Uuid
+  availability              AvailabilityType          @default(Available)
+  ad_records                AdRecord[]
+  cpcp_tasks                CpcpTask[]
+  emergency_contacts        EmergencyContact[]
+  base                      Base                      @relation(fields: [base_UUID], references: [base_UUID])
+  creator                   Employee?                 @relation("EmployeeCreatedBy", fields: [created_by], references: [emp_UUID])
+  employees_created         Employee[]                @relation("EmployeeCreatedBy")
+  employment_status         EmploymentStatus          @relation(fields: [emp_status_UUID], references: [emp_status_UUID])
+  personnel_category        PersonnelCategory         @relation(fields: [personnel_category_UUID], references: [personnel_category_UUID])
+  position                  Position                  @relation(fields: [position_UUID], references: [position_UUID])
+  supervisor                Employee?                 @relation("EmployeeSupervisor", fields: [supervisor_emp_UUID], references: [emp_UUID])
+  subordinates              Employee[]                @relation("EmployeeSupervisor")
+  updater                   Employee?                 @relation("EmployeeUpdatedBy", fields: [updated_by], references: [emp_UUID])
+  employees_updated         Employee[]                @relation("EmployeeUpdatedBy")
+  availability_records      EmployeeAvailability[]
+  contacts                  EmployeeContact[]
+  licenses                  EmployeeLicense[]
+  sectors_entered           FlightSector[]            @relation("SectorEntryBy")
+  sectors_as_observer       FlightSector[]            @relation("SectorObserver")
+  sectors_as_pic            FlightSector[]            @relation("SectorPic")
+  sectors_as_sic            FlightSector[]            @relation("SectorSic")
+  fuel_issued               FuelTransaction[]         @relation("FuelIssuedTo")
+  fuel_recorded             FuelTransaction[]         @relation("FuelRecordedBy")
+  inventory_transactions    InventoryTransaction[]    @relation("TransactionUpdatedBy")
   restock_requests_created  InventoryRestockRequest[] @relation("RestockRequestRequester")
   restock_requests_reviewed InventoryRestockRequest[] @relation("RestockRequestReviewer")
-  decommissioned_parts    Part[]                  @relation("PartDecommissionedBy")
-  medical_certificates    MedicalCertificate[]
-  notifications           NotificationRecipient[]
-  personal_documents      PersonalDocument[]
-  training_records        TrainingRecord[]
-  user_account            UserAccount?
+  decommissioned_parts      Part[]                    @relation("PartDecommissionedBy")
+  medical_certificates      MedicalCertificate[]
+  notifications             NotificationRecipient[]
+  personal_documents        PersonalDocument[]
+  training_records          TrainingRecord[]
+  user_account              UserAccount?
 
   @@index([supervisor_emp_UUID])
   @@index([base_UUID])
@@ -348,6 +352,7 @@ model PersonalDocument {
 }
 
 model LicenseType {
+  is_active         Boolean           @default(true)
   license_type_UUID String            @id @default(uuid()) @db.Uuid
   license_type_name String            @unique
   description       String
@@ -406,6 +411,7 @@ model MedicalCertificate {
 }
 
 model TrainingType {
+  is_active          Boolean          @default(true)
   training_type_UUID String           @id @default(uuid()) @db.Uuid
   training_name      String           @unique
   description        String?
@@ -415,6 +421,7 @@ model TrainingType {
 }
 
 model TrainingProvider {
+  is_active              Boolean          @default(true)
   training_provider_UUID String           @id @default(uuid()) @db.Uuid
   provider_name          String           @unique
   records                TrainingRecord[]
@@ -522,6 +529,7 @@ model AircraftStatus {
 }
 
 model AircraftType {
+  is_active          Boolean    @default(true)
   aircraft_type_UUID String     @id @default(uuid()) @db.Uuid
   type_name          String     @unique
   description        String
@@ -676,6 +684,7 @@ model CpcpTask {
 }
 
 model FlightStatus {
+  is_active          Boolean        @default(true)
   flight_status_UUID String         @id @default(uuid()) @db.Uuid
   status_name        String         @unique
   description        String
@@ -685,6 +694,7 @@ model FlightStatus {
 }
 
 model FlightType {
+  is_active        Boolean        @default(true)
   flight_type_UUID String         @id @default(uuid()) @db.Uuid
   type_name        String         @unique
   description      String
@@ -694,6 +704,7 @@ model FlightType {
 }
 
 model DelayCategory {
+  is_active           Boolean        @default(true)
   delay_category_UUID String         @id @default(uuid()) @db.Uuid
   category_name       String         @unique
   description         String
@@ -936,4 +947,17 @@ enum AircraftComplianceRequirement {
   Airworthiness
 
   @@map("aircraft_compliance_requirement")
+}
+
+model ReferenceOption {
+  is_active   Boolean  @default(true)
+  id          String   @id @default(uuid()) @db.Uuid
+  catalog     String
+  name        String
+  normalized  String
+  description String   @default("")
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([catalog, normalized])
+  @@map("reference_option")
 }
