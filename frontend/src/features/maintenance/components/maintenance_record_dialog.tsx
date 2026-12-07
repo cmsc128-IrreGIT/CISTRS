@@ -148,6 +148,10 @@ export default function MaintenanceRecordDialog({
                 : {}),
         }));
     }
+    function update_field(name: FieldName, value: string) {
+        set_draft((current) => ({ ...current, [name]: value }));
+        clear_field_error(name);
+    }
     async function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         if (loading || saving) return;
@@ -385,10 +389,9 @@ export default function MaintenanceRecordDialog({
                     onSubmit={submit}
                     onChange={(event) => {
                         const field = changedFormField(event);
-                        if (!field) return;
-                        const { name, value } = field;
-                        set_draft((current) => ({ ...current, [name]: value }));
-                        clear_field_error(name as FieldName);
+                        if (!field || field instanceof HTMLSelectElement)
+                            return;
+                        update_field(field.name as FieldName, field.value);
                     }}
                     noValidate
                 >
@@ -432,6 +435,12 @@ export default function MaintenanceRecordDialog({
                                             required
                                             name="aircraft_UUID"
                                             value={draft.aircraft_UUID ?? ""}
+                                            onChange={(event) =>
+                                                update_field(
+                                                    "aircraft_UUID",
+                                                    event.currentTarget.value,
+                                                )
+                                            }
                                             className={INVENTORY_FORM_INPUT}
                                         >
                                             <option value="">
@@ -466,6 +475,12 @@ export default function MaintenanceRecordDialog({
                                             draft.employee ??
                                             selected_employee?.emp_UUID ??
                                             ""
+                                        }
+                                        onChange={(event) =>
+                                            update_field(
+                                                "employee",
+                                                event.currentTarget.value,
+                                            )
                                         }
                                         className={INVENTORY_FORM_INPUT}
                                     >
