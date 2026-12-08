@@ -6,6 +6,7 @@ import { prisma } from "../../lib/prisma.js";
 import { getStock, recordStockReceiptInTransaction } from "./stock.service.js";
 import { quantityField } from "./shared.js";
 import { transactionWithRetry } from "../../lib/dbErrors.js";
+import { restock_date_is_valid } from "./restock_date.js";
 
 const requestDateField = z
     .string()
@@ -19,6 +20,10 @@ const requestDateField = z
             date.toISOString().slice(0, 10) === value
         );
     }, "Required-by date must be a valid date")
+    .refine(
+        (value) => restock_date_is_valid(value),
+        "Required-by date must be today or later",
+    )
     .transform((value) => new Date(`${value}T00:00:00.000Z`));
 
 export const createRestockRequestSchema = z

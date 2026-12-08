@@ -1,6 +1,7 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import { personnel_profile_path } from "../utils/personnel_routes";
 import StyledSelect from "../../../shared/components/ui/styled_select";
-import { ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
+import { Plus, SlidersHorizontal } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { Link, Navigate, Outlet, useSearchParams } from "react-router";
 import SearchInput from "../../../shared/components/forms/search_input";
@@ -173,8 +174,7 @@ export default function PersonnelPage() {
                     aria-label={`View ${row.name}`}
                     className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-link"
                 >
-                    View details
-                    <ChevronRight size={16} aria-hidden="true" />
+                    <ViewDetailsLabel />
                 </Link>
             ),
         },

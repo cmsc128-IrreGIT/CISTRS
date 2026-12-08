@@ -1,8 +1,9 @@
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
 import FormSelect from "../../../shared/components/ui/form_select";
 import { useMemo, useState } from "react";
 import { Link, Outlet } from "react-router";
 import { Download, Plus } from "lucide-react";
-import DatePicker from "../../../shared/components/forms/date_picker";
+import DateRangePicker from "../../../shared/components/forms/date_range_picker";
 import { today_local } from "../../../shared/utils/local_date";
 import SearchInput from "../../../shared/components/forms/search_input";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
@@ -91,7 +92,13 @@ export default function LogbookPage() {
                 Logbook
             </h1>
             <Card>
-                <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
+                <ResponsiveFilterToolbar expand_aircraft_on_focus aircraft_active={Boolean(aircraft)} expand_search_on_focus
+                    active_count={
+                        [aircraft, from_date || to_date].filter(Boolean).length
+                    }
+                    search_active={Boolean(search.trim())}
+                    className="record-range-toolbar filter-toolbar mb-4 rounded-lg bg-slate-50 p-3 logbook-inline-toolbar"
+                >
                     <div className="filter-toolbar-search grid gap-1.5">
                         <p
                             aria-hidden="true"
@@ -100,13 +107,14 @@ export default function LogbookPage() {
                             Search entries
                         </p>
                         <SearchInput
+                            rotating_placeholders={["By route", "By aircraft", "By pilot", "By delay"]}
                             label="Search entries"
                             value={search}
                             on_change={set_search}
-                            placeholder="Route, aircraft, pilot, or delay"
+                            placeholder="Search flights"
                         />
                     </div>
-                    <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
+                    <label data-logbook-aircraft-filter="" className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         Aircraft
                         <FormSelect
                             className={filter_style}
@@ -126,36 +134,24 @@ export default function LogbookPage() {
                             ))}
                         </FormSelect>
                     </label>
-                    <div className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        <label htmlFor="logbook_from_date">From date</label>
-                        <DatePicker
-                            id="logbook_from_date"
-                            name="from_date"
-                            label="From date"
-                            className={filter_style}
-                            value={from_date}
-                            max_date={to_date || today_local()}
-                            on_change={set_from_date}
-                            clearable
-                        />
-                    </div>
-                    <div className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
-                        <label htmlFor="logbook_to_date">To date</label>
-                        <DatePicker
-                            id="logbook_to_date"
-                            name="to_date"
-                            label="To date"
-                            className={filter_style}
-                            value={to_date}
+                    <div className="filter-toolbar-field record-range-field grid gap-1.5 text-sm text-slate-700">
+                        <label htmlFor="logbook_date_range">Date range</label>
+                        <DateRangePicker
+                            id="logbook_date_range"
+                            from={from_date}
+                            to={to_date}
                             max_date={today_local()}
-                            min_date={from_date || undefined}
-                            on_change={set_to_date}
-                            clearable
+                            className={filter_style}
+                            on_change={(start, end) => {
+                                set_from_date(start);
+                                set_to_date(end);
+                            }}
                         />
                     </div>
                     <div className="filter-toolbar-actions">
                         {is_filtered && (
                             <Button
+                                data-compact-filter-clear=""
                                 variant="ghost"
                                 onClick={() => {
                                     set_search("");
@@ -182,7 +178,7 @@ export default function LogbookPage() {
                             <Plus size={16} aria-hidden="true" /> Add flight
                         </Link>
                     </div>
-                </div>
+                </ResponsiveFilterToolbar>
                 {is_loading ? (
                     <LoadingState message="Loading logbook entries…" />
                 ) : error ? (

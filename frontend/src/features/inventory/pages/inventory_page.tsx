@@ -104,6 +104,7 @@ export default function InventoryPage() {
                                 <>
                                     {is_filtered && (
                                         <Button
+                                            data-compact-filter-clear=""
                                             variant="ghost"
                                             onClick={clear_filters}
                                         >

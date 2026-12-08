@@ -13,6 +13,15 @@ export function is_restock_request_movement(row: InventoryTransaction) {
     );
 }
 
+// Only system-generated RESTOCK references contain an internal request UUID.
+// Preserve real work-order and delivery references exactly as entered.
+export function visible_stock_reference(reference?: string | null): string {
+    const value = reference?.trim() ?? "";
+    return /^RESTOCK-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value)
+        ? "Restock approval"
+        : value;
+}
+
 export function format_movement(row: InventoryTransaction) {
     return (
         STOCK_MOVEMENT_LABELS[row.transaction_type.toUpperCase()] ??

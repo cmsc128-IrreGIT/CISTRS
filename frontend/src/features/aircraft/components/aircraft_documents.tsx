@@ -1,3 +1,4 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
 import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import {
@@ -7,7 +8,7 @@ import {
     useState,
     type SubmitEvent,
 } from "react";
-import { ChevronRight, Download, Plus, Trash2, Pencil } from "lucide-react";
+import { Download, Plus, Trash2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { AuthContext } from "../../auth/hooks/auth_context";
 import ErrorState from "../../../shared/components/feedback/error_state";
@@ -166,11 +167,7 @@ function DocumentWorkspace({ aircraft_id, registration }: Props) {
                                         })
                                     }
                                 >
-                                    View details{" "}
-                                    <ChevronRight
-                                        size={14}
-                                        aria-hidden="true"
-                                    />
+                                    <ViewDetailsLabel />
                                 </Button>
                             ),
                         },

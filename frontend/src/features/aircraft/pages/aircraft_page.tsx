@@ -1,3 +1,5 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
 import FormSelect from "../../../shared/components/ui/form_select";
 import { Plus } from "lucide-react";
 import { useContext, useState } from "react";
@@ -74,7 +76,16 @@ export default function AircraftPage() {
                 Aircraft
             </h1>
             <Card>
-                <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
+                <ResponsiveFilterToolbar
+                    active_count={Number(Boolean(status))}
+                    search_active={Boolean(search.trim())}
+                    on_clear={() => {
+                        set_search("");
+                        set_status("");
+                        footer.on_page_change(1);
+                    }}
+                    className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3"
+                >
                     <div className="filter-toolbar-search grid gap-1.5">
                         <p
                             aria-hidden="true"
@@ -122,7 +133,7 @@ export default function AircraftPage() {
                             </Button>
                         </div>
                     )}
-                </div>
+                </ResponsiveFilterToolbar>
                 {loading ? (
                     <ScreenLoading compact label="Loading aircraft..." />
                 ) : error ? (
@@ -183,7 +194,7 @@ export default function AircraftPage() {
                                             aria-label={`View ${row.registration}`}
                                             className="inline-flex min-h-11 items-center font-medium text-link"
                                         >
-                                            View details
+                                            <ViewDetailsLabel />
                                         </Link>
                                     </div>
                                 ),

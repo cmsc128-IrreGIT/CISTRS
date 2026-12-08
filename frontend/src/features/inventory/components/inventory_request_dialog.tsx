@@ -27,7 +27,8 @@ import { format_signed_quantity } from "../utils/stock_history";
 import {
     inventory_location_label,
     inventory_request_date,
-    inventory_today,
+    inventory_request_today,
+    inventory_request_date_is_valid,
 } from "../utils/inventory_workflows";
 import {
     WorkflowActions,
@@ -58,6 +59,11 @@ export function RequestStockDialog({
         if (saving.current) return;
         const values = new FormData(event.currentTarget);
         const reason = String(values.get("reason") ?? "").trim();
+        const needed_by = String(values.get("needed_by") ?? "").trim();
+        if (!inventory_request_date_is_valid(needed_by)) {
+            set_error("Required-by date must be today or later.");
+            return;
+        }
         if (!reason) {
             set_error("Enter a reason for the request.");
             return;
@@ -84,7 +90,7 @@ export function RequestStockDialog({
                 part_UUID: part.part_UUID,
                 location_UUID: location.location_UUID,
                 quantity: Number(values.get("quantity")),
-                needed_by: String(values.get("needed_by")),
+                needed_by,
                 reason,
             });
             on_saved();
@@ -152,8 +158,8 @@ export function RequestStockDialog({
                         <WorkflowDateField
                             name="needed_by"
                             label="Required by"
-                            default_value={inventory_today()}
-                            min_date={inventory_today()}
+                            default_value={inventory_request_today()}
+                            min_date={inventory_request_today()}
                             required
                         />
                         <WorkflowSelect
@@ -413,7 +419,7 @@ export function RequestDetailsDialog({
                         {returning ? (
                             <Button
                                 type="submit"
-                                className="bg-[#0b2238]!"
+                                variant="danger"
                                 is_loading={is_saving}
                             >
                                 Reject request
@@ -421,7 +427,7 @@ export function RequestDetailsDialog({
                         ) : (
                             <>
                                 <Button
-                                    variant="secondary"
+                                    variant="danger"
                                     disabled={is_saving}
                                     onClick={() => {
                                         set_error(null);

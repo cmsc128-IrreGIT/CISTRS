@@ -529,6 +529,7 @@ export default function InventoryForm({
                     </p>
                     <ImagePicker
                         id="part_photo"
+                        item_photo
                         name="photo"
                         file={photo_file}
                         current_url={api_asset_url(item?.photo_url)}

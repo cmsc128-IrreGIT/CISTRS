@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { add_inventory_request_preview } from "../../src/features/inventory/hooks/use_inventory_request_previews";
 import DashboardPage from "../../src/features/dashboard/pages/dashboard_page";
 import { availability_service } from "../../src/features/personnel/services/personnel_service";
 import Sidebar from "../../src/shared/components/navigation/sidebar";
@@ -10,6 +9,7 @@ import useInventory from "../../src/features/inventory/hooks/use_inventory";
 import {
     get_inventory,
     get_inventory_history,
+    get_open_restock_request_count,
 } from "../../src/features/inventory/services/inventory_services";
 import { aircraft_compliance_service } from "../../src/features/aircraft/services/aircraft_compliance_service";
 vi.mock(
@@ -80,6 +80,7 @@ vi.mock("../../src/features/inventory/services/inventory_services", () => ({
         ]),
     ),
     get_inventory_history: vi.fn().mockResolvedValue([]),
+    get_open_restock_request_count: vi.fn().mockResolvedValue(0),
 }));
 afterEach(() => {
     localStorage.clear();
@@ -87,6 +88,7 @@ afterEach(() => {
     state.oil_decommissioned = false;
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+    vi.mocked(get_open_restock_request_count).mockReset().mockResolvedValue(0);
 });
 function show() {
     return render(
@@ -605,37 +607,59 @@ it.each([
     },
 );
 
-it("links the dashboard to Restock Requests and counts only open restock previews", async () => {
+it("links the dashboard to the live pending restock request count", async () => {
+    state.position = "Inventory Officer";
+    state.features = ["Dashboard", "Inventory"];
+    vi.mocked(get_open_restock_request_count).mockResolvedValue(3);
+    show();
+    expect(
+        await screen.findByRole("link", { name: /^Open stock requests\s*3$/ }),
+    ).toHaveAttribute("href", "/inventory/requests");
+    expect(get_open_restock_request_count).toHaveBeenCalledWith(
+        expect.any(AbortSignal),
+    );
+});
+
+it("shows a genuine zero pending request count", async () => {
     state.position = "Inventory Officer";
     state.features = ["Dashboard", "Inventory"];
     show();
     expect(
-        screen.getByRole("link", { name: /^Open stock requests\s*0$/ }),
-    ).toHaveAttribute("href", "/inventory/requests");
+        await screen.findByRole("link", { name: /^Open stock requests\s*0$/ }),
+    ).toBeInTheDocument();
+});
+
+it("does not report zero when the restock count fails and supports retry", async () => {
+    state.position = "Inventory Officer";
+    state.features = ["Dashboard", "Inventory"];
+    vi.mocked(get_open_restock_request_count)
+        .mockRejectedValueOnce(new Error("Network failure"))
+        .mockResolvedValueOnce(2);
+    show();
     expect(
-        screen.queryByRole("heading", { name: "Stock requests" }),
-    ).not.toBeInTheDocument();
-    const part = {
-        part_UUID: "test-part",
-        part_number: "P-1",
-        part_name: "Test item",
-        unit_of_measure: "unit",
-    };
-    act(() => {
-        add_inventory_request_preview(
-            { kind: "CORRECTION", part, quantity: 1, reason: "Count" },
-            "Preview reviewer",
-        );
-        add_inventory_request_preview(
-            { kind: "RESTOCK", part, quantity: 3, reason: "Low stock" },
-            "Preview requester",
-        );
-    });
-    expect(
-        screen.getByRole("link", { name: /^Open stock requests\s*1$/ }),
+        await screen.findByRole("link", {
+            name: /^Open stock requests\s*Unavailable$/,
+        }),
     ).toBeInTheDocument();
     expect(
-        screen.queryByText("1 open restock request in this session."),
+        screen.queryByRole("link", { name: /^Open stock requests\s*0$/ }),
+    ).not.toBeInTheDocument();
+    await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Retry stock requests" }));
+    expect(
+        await screen.findByRole("link", { name: /^Open stock requests\s*2$/ }),
+    ).toBeInTheDocument();
+});
+
+it("does not fetch the restock count for a pilot without inventory access", async () => {
+    state.position = "Captain";
+    state.features = ["Dashboard", "Aircraft", "Logbook", "Availability"];
+    show();
+    await screen.findByRole("heading", { name: "Overview" });
+    expect(get_open_restock_request_count).not.toHaveBeenCalled();
+    expect(
+        screen.queryByRole("link", { name: /^Open stock requests/ }),
     ).not.toBeInTheDocument();
 });
 

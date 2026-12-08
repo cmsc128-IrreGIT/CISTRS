@@ -1,3 +1,4 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import { Link } from "react-router";
 import DataTable, {
     type TableColumn,
@@ -98,7 +99,7 @@ const columns: TableColumn<InventoryItem>[] = [
                 aria-label={`View ${row.part_name}`}
                 className="inline-flex min-h-8 items-center rounded font-semibold text-link"
             >
-                View details
+                <ViewDetailsLabel />
             </Link>
         ),
     },

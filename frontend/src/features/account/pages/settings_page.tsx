@@ -1,3 +1,4 @@
+import DisplayContrastPreference from "../components/display_contrast_preference";
 import {
     ChevronRight,
     Bell,
@@ -443,6 +444,7 @@ export default function SettingsPage() {
                                 />
                             </div>
                         </div>
+                        <DisplayContrastPreference />
                     </Card>
                 )}
                 {current.id === "notifications" && (

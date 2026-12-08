@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useContext, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import Button from "../../../shared/components/ui/button";
@@ -80,7 +80,12 @@ function InventoryRestockRequestsPage({
             header: "Date requested",
             render: (row) => inventory_request_date(row.created_at),
         },
-        { id: "item", header: "Item", render: (row) => row.part.part_name },
+        {
+            id: "item",
+            cell_class_name: "min-w-36 wrap-anywhere",
+            header: "Item",
+            render: (row) => row.part.part_name,
+        },
         {
             id: "quantity",
             header: copy.quantity_header,
@@ -127,9 +132,18 @@ function InventoryRestockRequestsPage({
                     className="text-link"
                     onClick={() => set_selected(row)}
                 >
-                    {row.status === "PENDING" && can_review
-                        ? "Review"
-                        : "View details"}
+                    {row.status === "PENDING" && can_review ? (
+                        "Review"
+                    ) : (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            View details{" "}
+                            <ChevronRight
+                                size={14}
+                                className="shrink-0"
+                                aria-hidden="true"
+                            />
+                        </span>
+                    )}
                 </Button>
             ),
         },
@@ -144,14 +158,17 @@ function InventoryRestockRequestsPage({
             <Card>
                 <InventoryTabs />
                 {!correction && (
-                    <div className="mb-4 flex justify-end">
-                        <Button
-                            className={button_styles("primary")}
-                            disabled={!items.length}
-                            onClick={() => set_creating(true)}
-                        >
-                            <Plus size={16} aria-hidden="true" /> Request stock
-                        </Button>
+                    <div className="cistrs-mobile-filter-shell">
+                        <div className="mb-4 flex justify-end cistrs-standalone-mobile-actions">
+                            <Button
+                                className={button_styles("primary")}
+                                disabled={!items.length}
+                                onClick={() => set_creating(true)}
+                            >
+                                <Plus size={16} aria-hidden="true" /> Request
+                                stock
+                            </Button>
+                        </div>
                     </div>
                 )}
                 {error || requests.error ? (

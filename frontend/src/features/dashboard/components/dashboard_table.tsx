@@ -23,7 +23,10 @@ export default function DashboardTable({
             tabIndex={scroll ? 0 : undefined}
             className={`thin-scrollbar rounded-md border border-[#dbe3ed] ${scroll ? "dashboard-scroll" : "overflow-x-auto"}`}
         >
-            <table className="w-full text-left text-sm">
+            <table
+                data-cistrs-striped-table=""
+                className="w-full text-left text-sm"
+            >
                 <caption className="sr-only">{caption}</caption>
                 <thead
                     className={`bg-[#0b2238] text-white ${scroll ? "sticky top-0 z-10" : ""}`}
@@ -41,8 +44,13 @@ export default function DashboardTable({
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-[#dbe3ed] bg-[#f4f7fa] font-medium">
-                    {rows.map(({ id, cells }) => (
-                        <tr key={id}>
+                    {rows.map(({ id, cells }, cistrs_row_index) => (
+                        <tr
+                            data-cistrs-row-tone={
+                                cistrs_row_index % 2 === 0 ? "odd" : "even"
+                            }
+                            key={id}
+                        >
                             {cells.map((cell, index) => (
                                 <td
                                     key={index}

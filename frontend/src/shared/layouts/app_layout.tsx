@@ -1,3 +1,4 @@
+import useDisplayContrast from "../hooks/use_display_contrast";
 import { Suspense } from "react";
 import { Outlet, useLocation, useMatch } from "react-router";
 import { administration_path_active } from "../components/navigation/administration";
@@ -9,6 +10,7 @@ import { useSidebarPosition } from "../hooks/use_sidebar_preference";
 import { WORKSPACE_CONTENT_WIDTH } from "../styles/layout_styles";
 
 export default function AppLayout() {
+    const display_contrast = useDisplayContrast();
     const sidebar_position = useSidebarPosition();
     const is_dashboard = Boolean(useMatch("/dashboard"));
     const is_inventory = Boolean(useMatch("/inventory/*"));
@@ -45,6 +47,7 @@ export default function AppLayout() {
         : "";
     return (
         <div
+            data-display-contrast={display_contrast}
             className={`grid min-h-dvh grid-cols-[minmax(0,1fr)] ${sidebar_position === "right" ? "md:grid-cols-[minmax(0,1fr)_auto]" : "md:grid-cols-[auto_minmax(0,1fr)]"} ${workspace_background ? "bg-linear-to-br from-[#e8edf3] via-[#edf1f5] to-[#e2e8f0]" : "bg-[#e8edf3]"} ${report_print_style}`}
         >
             <a

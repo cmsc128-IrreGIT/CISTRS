@@ -38,27 +38,27 @@ const activity_page = {
     ],
 };
 
-function choose_date(label: string, value: string) {
-    fireEvent.click(screen.getByRole("button", { name: label }));
-    const calendar = screen.getByRole("dialog", {
-        name: `Choose ${label.toLowerCase()}`,
+function choose_range_day(calendar: HTMLElement, value: string) {
+    const custom = within(calendar).queryByRole("button", {
+        name: "Custom range",
     });
-    const target = new Date(`${value}T12:00:00`);
-    const month = new Intl.DateTimeFormat(undefined, {
-        month: "long",
-        year: "numeric",
-    }).format(target);
+    if (custom) fireEvent.click(custom);
+    const target_month = value.slice(0, 7);
+    const month_button = within(calendar).getByRole("button", {
+        name: "Calendar month",
+    });
     for (
         let i = 0;
-        i < 36 && !within(calendar).queryByRole("heading", { name: month });
+        i < 120 && month_button.getAttribute("data-month") !== target_month;
         i++
     ) {
-        const visible = new Date(
-            within(calendar).getByRole("heading").textContent + " 1",
-        );
+        const current = month_button.getAttribute("data-month")!;
         fireEvent.click(
             within(calendar).getByRole("button", {
-                name: visible > target ? "Previous month" : "Next month",
+                name:
+                    current > target_month
+                        ? "Previous range month"
+                        : "Next range month",
             }),
         );
     }
@@ -118,8 +118,12 @@ describe("inventory change history", () => {
             screen.getByLabelText("Action"),
             "UPDATE",
         );
-        choose_date("From", "2026-03-01");
-        choose_date("To", "2026-03-31");
+        fireEvent.click(screen.getByRole("button", { name: "Date range" }));
+        const calendar = screen.getByRole("dialog", {
+            name: "Choose date range",
+        });
+        choose_range_day(calendar, "2026-03-01");
+        choose_range_day(calendar, "2026-03-31");
 
         await waitFor(() => {
             expect(get_inventory_changes_mock).toHaveBeenLastCalledWith(
@@ -132,5 +136,110 @@ describe("inventory change history", () => {
                 expect.any(AbortSignal),
             );
         });
+    });
+
+    it("applies a complete range only, sorts endpoints and clears the filter", async () => {
+        get_inventory_changes_mock.mockResolvedValue(activity_page);
+        render_page();
+        await screen.findByText("Oil filter (PN-1)");
+        const calls = get_inventory_changes_mock.mock.calls.length;
+        fireEvent.click(screen.getByRole("button", { name: "Date range" }));
+        const calendar = screen.getByRole("dialog", {
+            name: "Choose date range",
+        });
+        choose_range_day(calendar, "2026-03-15");
+        expect(get_inventory_changes_mock).toHaveBeenCalledTimes(calls);
+        choose_range_day(calendar, "2026-03-14");
+        await waitFor(() =>
+            expect(get_inventory_changes_mock).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    from: "2026-03-14",
+                    to: "2026-03-15",
+                }),
+                expect.any(AbortSignal),
+            ),
+        );
+        expect(
+            screen.queryByRole("dialog", { name: "Choose date range" }),
+        ).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Date range" }));
+        fireEvent.click(screen.getByRole("button", { name: "All dates" }));
+        await waitFor(() =>
+            expect(get_inventory_changes_mock).toHaveBeenLastCalledWith(
+                expect.objectContaining({ from: undefined, to: undefined }),
+                expect.any(AbortSignal),
+            ),
+        );
+        expect(
+            screen.queryByRole("button", { name: "Retry" }),
+        ).not.toBeInTheDocument();
+    });
+
+    it("keeps the active filters when a custom selection is cancelled and allows a single day", async () => {
+        get_inventory_changes_mock.mockResolvedValue(activity_page);
+        render_page();
+        await screen.findByText("Oil filter (PN-1)");
+        const calls = get_inventory_changes_mock.mock.calls.length;
+        fireEvent.click(screen.getByRole("button", { name: "Date range" }));
+        let calendar = screen.getByRole("dialog", {
+            name: "Choose date range",
+        });
+        choose_range_day(calendar, "2026-03-15");
+        fireEvent.keyDown(calendar, { key: "Escape" });
+        expect(get_inventory_changes_mock).toHaveBeenCalledTimes(calls);
+        fireEvent.click(screen.getByRole("button", { name: "Date range" }));
+        calendar = screen.getByRole("dialog", { name: "Choose date range" });
+        choose_range_day(calendar, "2026-03-15");
+        choose_range_day(calendar, "2026-03-15");
+        await waitFor(() =>
+            expect(get_inventory_changes_mock).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    from: "2026-03-15",
+                    to: "2026-03-15",
+                }),
+                expect.any(AbortSignal),
+            ),
+        );
+    });
+
+    it("shows only quick ranges until custom is requested, then returns without changing the filter", async () => {
+        get_inventory_changes_mock.mockResolvedValue(activity_page);
+        render_page();
+        await screen.findByText("Oil filter (PN-1)");
+        const calls = get_inventory_changes_mock.mock.calls.length;
+        fireEvent.click(screen.getByRole("button", { name: "Date range" }));
+        const popup = screen.getByRole("dialog", { name: "Choose date range" });
+        expect(
+            within(popup).getByRole("button", { name: "All dates" }),
+        ).toHaveAttribute("aria-pressed", "true");
+        expect(
+            within(popup).queryByRole("button", { name: "Calendar month" }),
+        ).not.toBeInTheDocument();
+        fireEvent.click(
+            within(popup).getByRole("button", { name: "Custom range" }),
+        );
+        expect(
+            within(popup).getByRole("button", { name: "Calendar month" }),
+        ).toBeInTheDocument();
+        expect(
+            within(popup).queryByRole("button", { name: "Last 7 days" }),
+        ).not.toBeInTheDocument();
+        fireEvent.click(
+            within(popup).getByRole("button", { name: "Back to date ranges" }),
+        );
+        expect(
+            within(popup).getByRole("button", { name: "Last 7 days" }),
+        ).toBeInTheDocument();
+        expect(get_inventory_changes_mock).toHaveBeenCalledTimes(calls);
+        fireEvent.click(within(popup).getByRole("button", { name: "Today" }));
+        await waitFor(() =>
+            expect(get_inventory_changes_mock).toHaveBeenCalledTimes(calls + 1),
+        );
+        expect(
+            screen.queryByRole("dialog", { name: "Choose date range" }),
+        ).not.toBeInTheDocument();
+        const last_query = get_inventory_changes_mock.mock.calls.at(-1)?.[0];
+        expect(last_query?.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(last_query?.to).toBe(last_query?.from);
     });
 });

@@ -74,6 +74,7 @@ export default function DataTable<T>({
             className={`thin-scrollbar overflow-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-[#1d4ed8] ${bounded ? "max-h-[min(45dvh,24rem)] sm:max-h-[min(55dvh,32rem)]" : ""}`}
         >
             <table
+                data-cistrs-striped-table=""
                 role={mobile_cards ? "table" : undefined}
                 className={`w-full text-left text-sm ${fixed_width ? "table-fixed" : ""}`}
                 style={fixed_width ? { minWidth: min_width } : undefined}
@@ -141,13 +142,18 @@ export default function DataTable<T>({
                             </td>
                         </tr>
                     ) : (
-                        rows.map((row) => {
+                        rows.map((row, cistrs_row_index) => {
                             const footer = render_row_footer?.(row);
                             const has_footer =
                                 footer != null && footer !== false;
                             return (
                                 <Fragment key={get_row_key(row)}>
                                     <tr
+                                        data-cistrs-row-tone={
+                                            cistrs_row_index % 2 === 0
+                                                ? "odd"
+                                                : "even"
+                                        }
                                         data-row-has-footer={
                                             has_footer ? "" : undefined
                                         }
@@ -202,6 +208,11 @@ export default function DataTable<T>({
                                     </tr>
                                     {has_footer && (
                                         <tr
+                                            data-cistrs-row-tone={
+                                                cistrs_row_index % 2 === 0
+                                                    ? "odd"
+                                                    : "even"
+                                            }
                                             data-table-row-footer=""
                                             role={
                                                 mobile_cards ? "row" : undefined

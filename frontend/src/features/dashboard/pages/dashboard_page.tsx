@@ -26,7 +26,7 @@ import {
     is_pilot_or_captain,
 } from "../../../shared/components/navigation/workspace";
 import { INVENTORY_REQUESTS_PATH } from "../../inventory/constants/inventory_constants";
-import { useInventoryRequestPreviews } from "../../inventory/hooks/use_inventory_request_previews";
+import useOpenRestockCount from "../hooks/use_open_restock_count";
 import AircraftStatusCard from "../components/aircraft_status_card";
 import DashboardDate from "../components/dashboard_date";
 import dashboard_quick_access from "../components/dashboard_quick_access";
@@ -79,9 +79,12 @@ export default function DashboardPage() {
     const document_activity = useRecentDocumentActivity(
         show_aircraft_activity ? user?.emp_UUID : undefined,
     );
-    const request_previews = useInventoryRequestPreviews();
-    const open_requests = request_previews.filter(
-        ({ kind, status }) => kind === "RESTOCK" && status === "PENDING",
+    const uses_requests =
+        can_manage_inventory &&
+        (config.metrics.includes("requests") ||
+            config.panels.includes("requests"));
+    const request_count = useOpenRestockCount(
+        uses_requests ? (user?.account_UUID ?? user?.emp_UUID) : undefined,
     );
     const uses_inventory = config.panels.includes("stock");
     const uses_availability = config.panels.includes("availability");
@@ -227,7 +230,9 @@ export default function DashboardPage() {
         },
         requests: {
             label: "Open stock requests",
-            value: open_requests.length,
+            value: request_count.loading
+                ? "Loading…"
+                : (request_count.count ?? "Unavailable"),
             icon: ClipboardCheck,
             to: INVENTORY_REQUESTS_PATH,
         },
@@ -425,9 +430,13 @@ export default function DashboardPage() {
                 footer={{ label: "View requests", to: INVENTORY_REQUESTS_PATH }}
             >
                 <p className="rounded-md bg-[#f4f7fa] p-2.5 text-sm text-slate-600">
-                    {open_requests.length === 0
-                        ? "No open restock requests in this session."
-                        : `${open_requests.length} open restock ${open_requests.length === 1 ? "request" : "requests"} in this session.`}
+                    {request_count.loading
+                        ? "Loading stock requests…"
+                        : request_count.count === null
+                          ? "Stock requests could not be loaded."
+                          : request_count.count === 0
+                            ? "No open restock requests."
+                            : `${request_count.count} open restock ${request_count.count === 1 ? "request" : "requests"}.`}
                 </p>
             </DashboardPanel>
         ),
@@ -699,6 +708,21 @@ export default function DashboardPage() {
                     ]}
                     today={summary.today}
                 />
+            )}
+            {uses_requests && request_count.error && (
+                <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+                >
+                    <span>Could not load the open stock request count.</span>
+                    <button
+                        type="button"
+                        className="rounded-md px-3 py-2 font-semibold text-[#1d4ed8] hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+                        onClick={request_count.reload}
+                    >
+                        Retry stock requests
+                    </button>
+                </div>
             )}
             {config.panels.length > 0 && (
                 <div

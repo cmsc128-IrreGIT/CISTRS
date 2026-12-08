@@ -1,3 +1,4 @@
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
 import FormSelect from "../../../shared/components/ui/form_select";
 import type { ReactNode } from "react";
 import FormField from "../../../shared/components/forms/form_field";
@@ -33,7 +34,18 @@ export default function InventoryListFilters({
     ].sort((first, second) => first[1].localeCompare(second[1]));
 
     return (
-        <div className="filter-toolbar mb-5 rounded-md bg-[#f5f8fa] p-4">
+        <ResponsiveFilterToolbar
+            active_count={
+                [
+                    filters.category,
+                    filters.location,
+                    filters.stock_filter,
+                ].filter(Boolean).length
+            }
+            search_active={Boolean(filters.search.trim())}
+            on_clear={action ? undefined : filters.clear_filters}
+            className="filter-toolbar inline-record-toolbar mb-5 rounded-md bg-[#f5f8fa] p-4"
+        >
             <div className="filter-toolbar-search">
                 <p className="mb-1 text-sm font-medium text-[#0b2238]">
                     Search inventory
@@ -115,6 +127,6 @@ export default function InventoryListFilters({
                 </FormField>
             </div>
             {action && <div className="filter-toolbar-actions">{action}</div>}
-        </div>
+        </ResponsiveFilterToolbar>
     );
 }

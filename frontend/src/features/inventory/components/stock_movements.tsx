@@ -1,3 +1,4 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import { Link } from "react-router";
 import { employee_name } from "../../../shared/utils/employee_name";
 import DataTable, {
@@ -19,6 +20,7 @@ import {
 } from "../utils/inventory_workflows";
 import type { InventoryTransaction } from "../types/inventory_types";
 import {
+    visible_stock_reference,
     format_movement,
     format_quantity_change,
     format_signed_quantity,
@@ -128,11 +130,11 @@ export function StockMovementTable({
             width: 210,
             header: "Reference / recipient",
             render: (row) => {
-                if (is_restock_request_movement(row)) return "—";
+                if (is_restock_request_movement(row)) return "Restock approval";
                 return (
                     <>
                         <span className="block font-medium wrap-anywhere">
-                            {row.reference?.trim() ||
+                            {visible_stock_reference(row.reference) ||
                                 row.recipient?.trim() ||
                                 "—"}
                         </span>
@@ -168,7 +170,7 @@ export function StockMovementTable({
                     aria-label={`View movement for ${row.status.part.part_name}`}
                     onClick={() => on_view(row)}
                 >
-                    View details
+                    <ViewDetailsLabel />
                 </button>
             ),
         },
@@ -238,7 +240,9 @@ export function StockMovementDetails({
                                           id: "reference",
                                           label: "Reference",
                                           value:
-                                              selected.reference?.trim() || "—",
+                                              visible_stock_reference(
+                                                  selected.reference,
+                                              ) || "—",
                                       },
                                       {
                                           id: "recipient",

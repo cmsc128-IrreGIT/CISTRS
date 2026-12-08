@@ -1,3 +1,5 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
 import FormSelect from "../../../shared/components/ui/form_select";
 import {
     CircleAlert,
@@ -226,7 +228,11 @@ export default function MaintenancePage({
                         </Link>
                     ))}
                 </WorkspaceTabs>
-                <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
+                <ResponsiveFilterToolbar
+                    active_count={[registration, status].filter(Boolean).length}
+                    search_active={Boolean(search.trim())}
+                    className="filter-toolbar inline-record-toolbar mb-4 rounded-lg bg-slate-50 p-3"
+                >
                     <div className="filter-toolbar-search grid gap-1.5">
                         <p
                             aria-hidden="true"
@@ -278,6 +284,7 @@ export default function MaintenancePage({
                     <div className="filter-toolbar-actions">
                         {(search || status || registration) && (
                             <Button
+                                data-compact-filter-clear=""
                                 variant="ghost"
                                 onClick={() => {
                                     set_search("");
@@ -309,7 +316,7 @@ export default function MaintenancePage({
                             </Button>
                         )}
                     </div>
-                </div>
+                </ResponsiveFilterToolbar>
                 {tab === "overview" && !data.loading && !data.error && (
                     <div className="mb-4 space-y-3">
                         {summary_loading ? (
@@ -563,7 +570,7 @@ export default function MaintenancePage({
                                                         })
                                                     }
                                                 >
-                                                    View details
+                                                    <ViewDetailsLabel />
                                                 </button>
                                             </div>
                                         ),
