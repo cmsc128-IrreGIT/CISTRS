@@ -2,7 +2,7 @@ import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { ApiError } from "../../../shared/api/client";
-import DatePicker from "../../../shared/components/forms/date_picker";
+import DateRangePicker from "../../../shared/components/forms/date_range_picker";
 import { today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
@@ -70,17 +70,14 @@ export default function LogbookExportDialog({
     });
     const [state, set_state] = useState<ExportState>({ stage: "criteria" });
     const [field_errors, set_field_errors] = useState<FieldErrors>({});
-    const to_date_ref = useRef<HTMLButtonElement>(null);
+    const range_ref = useRef<HTMLButtonElement>(null);
 
-    function change_date(name: "from" | "to", date: string) {
-        set_settings((current) => ({ ...current, [name]: date }));
+    function change_range(from: string, to: string) {
+        set_settings((current) => ({ ...current, from, to }));
         set_field_errors((current) => ({
             ...current,
-            [name]: undefined,
-            to:
-                name === "to" || current.to === date_order_error
-                    ? undefined
-                    : current.to,
+            from: undefined,
+            to: undefined,
         }));
     }
 
@@ -138,7 +135,7 @@ export default function LogbookExportDialog({
         }
         set_field_errors(next_errors);
         if (Object.keys(next_errors).length) {
-            if (next_errors.to) to_date_ref.current?.focus();
+            if (next_errors.from || next_errors.to) range_ref.current?.focus();
             return;
         }
         void prepare();
@@ -203,41 +200,24 @@ export default function LogbookExportDialog({
                                 )}
                             </FormField>
                             <FormField
-                                label="From date"
+                                label="Date range"
                                 required
-                                error={field_errors.from}
+                                error={field_errors.from || field_errors.to}
                             >
                                 {(props) => (
-                                    <DatePicker
-                                        {...props}
-                                        name="from"
-                                        label="From date"
-                                        className={input_style}
-                                        value={settings.from}
-                                        max_date={today_local()}
-                                        on_change={(date) =>
-                                            change_date("from", date)
+                                    <DateRangePicker
+                                        id={props.id}
+                                        aria-describedby={
+                                            props["aria-describedby"]
                                         }
-                                    />
-                                )}
-                            </FormField>
-                            <FormField
-                                label="To date"
-                                required
-                                error={field_errors.to}
-                            >
-                                {(props) => (
-                                    <DatePicker
-                                        {...props}
-                                        name="to"
-                                        label="To date"
+                                        aria-invalid={props["aria-invalid"]}
                                         className={input_style}
-                                        value={settings.to}
+                                        from={settings.from}
+                                        to={settings.to}
                                         max_date={today_local()}
-                                        trigger_ref={to_date_ref}
-                                        on_change={(date) =>
-                                            change_date("to", date)
-                                        }
+                                        allow_all_dates={false}
+                                        trigger_ref={range_ref}
+                                        on_change={change_range}
                                     />
                                 )}
                             </FormField>

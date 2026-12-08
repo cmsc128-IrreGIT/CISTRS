@@ -92,7 +92,10 @@ export default function LogbookPage() {
                 Logbook
             </h1>
             <Card>
-                <ResponsiveFilterToolbar expand_aircraft_on_focus aircraft_active={Boolean(aircraft)} expand_search_on_focus
+                <ResponsiveFilterToolbar
+                    expand_aircraft_on_focus
+                    aircraft_active={Boolean(aircraft)}
+                    expand_search_on_focus
                     active_count={
                         [aircraft, from_date || to_date].filter(Boolean).length
                     }
@@ -107,14 +110,22 @@ export default function LogbookPage() {
                             Search entries
                         </p>
                         <SearchInput
-                            rotating_placeholders={["By route", "By aircraft", "By pilot", "By delay"]}
+                            rotating_placeholders={[
+                                "By route",
+                                "By aircraft",
+                                "By pilot",
+                                "By delay",
+                            ]}
                             label="Search entries"
                             value={search}
                             on_change={set_search}
                             placeholder="Search flights"
                         />
                     </div>
-                    <label data-logbook-aircraft-filter="" className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
+                    <label
+                        data-logbook-aircraft-filter=""
+                        className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700"
+                    >
                         Aircraft
                         <FormSelect
                             className={filter_style}

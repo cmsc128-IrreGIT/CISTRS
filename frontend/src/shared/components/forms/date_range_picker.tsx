@@ -1,5 +1,6 @@
 import { CalendarDays, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import type { RefObject } from "react";
 import useAnchoredPopup from "../../hooks/use_anchored_popup";
 import { today_local } from "../../utils/local_date";
 import DateRangeCalendar from "./date_range_calendar";
@@ -9,6 +10,10 @@ type Props = {
     from: string;
     to: string;
     max_date?: string;
+    allow_all_dates?: boolean;
+    trigger_ref?: RefObject<HTMLButtonElement | null>;
+    "aria-describedby"?: string;
+    "aria-invalid"?: true;
     className: string;
     on_change: (from: string, to: string) => void;
 };
@@ -70,6 +75,10 @@ export default function DateRangePicker({
     from,
     to,
     max_date = today_local(),
+    allow_all_dates = true,
+    trigger_ref,
+    "aria-describedby": described_by,
+    "aria-invalid": invalid,
     className,
     on_change,
 }: Props) {
@@ -78,11 +87,18 @@ export default function DateRangePicker({
     const [draft_start, set_draft_start] = useState("");
     const [draft_end, set_draft_end] = useState<string | null>(null);
     const wrapper = useRef<HTMLDivElement>(null);
-    const trigger = useRef<HTMLButtonElement>(null);
+    const own_trigger = useRef<HTMLButtonElement>(null);
+    const trigger = trigger_ref ?? own_trigger;
     const popup = useRef<HTMLDivElement>(null);
     const popup_id = useId();
-    const text = range_label(from, to);
-    const active_preset = presets.find((preset) => {
+    const text =
+        !allow_all_dates && (!from || !to)
+            ? "Choose date range"
+            : range_label(from, to);
+    const available_presets = allow_all_dates
+        ? presets
+        : presets.filter((preset) => preset !== "All dates");
+    const active_preset = available_presets.find((preset) => {
         const [start, end] = preset_range(preset, max_date);
         return start === from && end === to;
     });
@@ -113,6 +129,7 @@ export default function DateRangePicker({
 
     function apply(start: string, end: string) {
         if (
+            (!allow_all_dates && (!start || !end)) ||
             (start && start > max_date) ||
             (end && end > max_date) ||
             (start && end && start > end)
@@ -139,7 +156,10 @@ export default function DateRangePicker({
                 id={id}
                 type="button"
                 aria-label="Date range"
-                aria-describedby={id + "-value"}
+                aria-describedby={[id + "-value", described_by]
+                    .filter(Boolean)
+                    .join(" ")}
+                aria-invalid={invalid}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 aria-controls={open ? popup_id : undefined}
@@ -218,7 +238,7 @@ export default function DateRangePicker({
                                 role="group"
                                 aria-label="Quick date ranges"
                             >
-                                {presets.map((preset) => {
+                                {available_presets.map((preset) => {
                                     const [start, end] = preset_range(
                                         preset,
                                         max_date,
@@ -250,8 +270,12 @@ export default function DateRangePicker({
                                     aria-label="Custom range"
                                     className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
                                     onClick={() => {
-                                        set_draft_start("");
-                                        set_draft_end(null);
+                                        // Required export ranges open at the existing selection.
+                                        const complete =
+                                            !allow_all_dates &&
+                                            Boolean(from && to);
+                                        set_draft_start(complete ? from : "");
+                                        set_draft_end(complete ? to : null);
                                         set_custom_open(true);
                                     }}
                                 >

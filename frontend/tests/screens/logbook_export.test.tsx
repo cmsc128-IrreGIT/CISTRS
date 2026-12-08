@@ -74,16 +74,24 @@ async function open_export() {
     );
     return { user, dialog };
 }
-function choose_october_date(dialog: HTMLElement, label: string, date: string) {
-    fireEvent.click(within(dialog).getByRole("button", { name: label }));
-    const calendar = within(dialog).getByRole("dialog", {
-        name: `Choose ${label.toLowerCase()}`,
+function choose_export_range(dialog: HTMLElement, from: string, to: string) {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Date range" }));
+    const popup = within(dialog).getByRole("dialog", {
+        name: "Choose date range",
     });
-    const day = calendar.querySelector<HTMLButtonElement>(
-        `[data-date="${date}"]`,
+    expect(
+        within(popup).queryByRole("button", { name: "All dates" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+        within(popup).getByRole("button", { name: "Custom range" }),
     );
-    expect(day).toBeEnabled();
-    fireEvent.click(day!);
+    const day = (date: string) =>
+        within(popup).getByRole("button", { name: date, exact: true });
+    expect(day(from)).toBeEnabled();
+    fireEvent.click(day(from));
+    expect(popup).toBeInTheDocument();
+    fireEvent.click(day(to));
+    expect(popup).not.toBeInTheDocument();
 }
 it("prepares the selected aircraft and downloads the returned CSV", async () => {
     const result = report();
@@ -111,25 +119,23 @@ it("prepares the selected aircraft and downloads the returned CSV", async () => 
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
 });
-it("validates the date range and preserves criteria after an empty response", async () => {
+it("selects a complete date range and preserves criteria after an empty response", async () => {
     const prepare = vi
         .spyOn(logbook_service, "prepare_export")
         .mockRejectedValue(
             new ApiError(404, "No logbook records match the export request"),
         );
     const { user, dialog } = await open_export();
-    choose_october_date(dialog, "From date", "2026-10-10");
-    await user.click(
-        within(dialog).getByRole("button", { name: "Prepare report" }),
-    );
-    expect(
-        screen.getByText("End date must be on or after the start date."),
-    ).toBeInTheDocument();
+    choose_export_range(dialog, "2026-10-10", "2026-10-11");
     expect(prepare).not.toHaveBeenCalled();
-    choose_october_date(dialog, "To date", "2026-10-11");
     await user.click(
         within(dialog).getByRole("button", { name: "Prepare report" }),
     );
+    expect(prepare).toHaveBeenCalledWith({
+        aircraft_UUID: "aircraft-1",
+        from: "2026-10-10",
+        to: "2026-10-11",
+    });
     const empty = await screen.findByRole("dialog", {
         name: "No records to export",
     });
@@ -139,8 +145,9 @@ it("validates the date range and preserves criteria after an empty response", as
     const returned = screen.getByRole("dialog", {
         name: "Export logbook records",
     });
-    expect(returned.querySelector('[name="from"]')).toHaveValue("2026-10-10");
-    expect(returned.querySelector('[name="to"]')).toHaveValue("2026-10-11");
+    expect(
+        within(returned).getByRole("button", { name: "Date range" }),
+    ).toHaveTextContent("Oct 10 – Oct 11, 2026");
 });
 it("retries a failed preparation without discarding the selected criteria", async () => {
     const result = report();

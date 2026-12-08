@@ -1,0 +1,136 @@
+/* Custom time popup; native input stays available for keyboard entry and FormData. */
+.cistrs-time-picker {
+    position: relative;
+    min-width: 0;
+    width: 100%;
+}
+.cistrs-time-picker > input[type="time"] {
+    padding-inline-end: 2.5rem;
+}
+.cistrs-time-picker > input[type="time"]::-webkit-calendar-picker-indicator {
+    display: none;
+}
+.cistrs-time-trigger {
+    position: absolute;
+    inset-inline-end: 0.25rem;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    width: 2rem;
+    display: grid;
+    place-items: center;
+    border-radius: 0.375rem;
+    color: #475569;
+}
+.cistrs-time-trigger:hover {
+    background: #f1f5f9;
+    color: #0b2238;
+}
+.cistrs-time-trigger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.cistrs-time-popover {
+    padding: 0.75rem;
+    background: white;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    box-shadow: 0 8px 24px #0b223826;
+    color: #152e45;
+}
+.cistrs-time-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    padding-bottom: 0.625rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+.cistrs-time-heading span {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.cistrs-time-columns {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.375rem;
+    padding-block: 0.625rem;
+}
+.cistrs-time-column {
+    min-width: 0;
+}
+.cistrs-time-column-label {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: #475569;
+    text-align: center;
+    margin-bottom: 0.375rem;
+}
+.cistrs-time-options {
+    max-height: 9rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 0.125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+.cistrs-time-options button {
+    flex: none;
+    min-height: 1.875rem;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: #334155;
+}
+.cistrs-time-options button:hover {
+    background: #f1f5f9;
+}
+.cistrs-time-options button[aria-checked="true"] {
+    background: #0b2238;
+    color: white;
+    font-weight: 600;
+}
+.cistrs-time-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.5rem;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 0.625rem;
+}
+.cistrs-time-actions button {
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+.cistrs-time-clear {
+    margin-right: auto;
+    color: #475569;
+}
+.cistrs-time-clear:hover {
+    background: #f1f5f9;
+}
+.cistrs-time-apply {
+    background: #0b2238;
+    color: white;
+}
+.cistrs-time-apply:hover {
+    background: #183d59;
+}
+.cistrs-time-picker button:focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 1px;
+}
+[data-display-contrast="high"] .cistrs-time-popover {
+    border-color: #64748b;
+}
+[data-display-contrast="high"]
+    .cistrs-time-options
+    button:not([aria-checked="true"]) {
+    color: #0b2238;
+}

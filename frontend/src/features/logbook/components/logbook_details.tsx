@@ -21,26 +21,32 @@ import {
 import LogbookFuelDialog from "./logbook_fuel_dialog";
 
 // CISTRS: logbook detail groups.
+// CISTRS: compact responsive logbook detail layout.
+const detail_grid_classes = {
+    1: "grid-cols-1",
+    2: "grid-cols-1 @min-[26rem]/workspace:grid-cols-2",
+    3: "grid-cols-1 @min-[26rem]/workspace:grid-cols-2 @min-[48rem]/workspace:grid-cols-3",
+    4: "grid-cols-1 @min-[26rem]/workspace:grid-cols-2 @min-[50rem]/workspace:grid-cols-4",
+    6: "grid-cols-1 @min-[26rem]/workspace:grid-cols-2 @min-[48rem]/workspace:grid-cols-3 @min-[72rem]/workspace:grid-cols-6",
+} as const;
 function LogbookDetailGroup({
     title,
     entries,
     fuel = false,
+    columns = 2,
 }: {
     title: string;
     entries: DetailEntry[];
     fuel?: boolean;
+    columns?: keyof typeof detail_grid_classes;
 }) {
     return (
         <section aria-label={title} className="min-w-0">
-            <h3 className="mb-3 text-sm font-semibold text-[#0b2238]">
+            <h3 className="mb-2.5 text-sm font-semibold text-[#0b2238]">
                 {title}
             </h3>
             <dl
-                className={
-                    fuel
-                        ? "grid min-w-0 gap-2 grid-cols-1 @min-[36rem]/workspace:grid-cols-3"
-                        : "grid min-w-0 gap-x-5 gap-y-3 grid-cols-1 @min-[26rem]/workspace:grid-cols-2"
-                }
+                className={`grid min-w-0 gap-x-5 gap-y-3 ${detail_grid_classes[columns]}`}
             >
                 {entries.map(({ id, label, value }) => (
                     <div
@@ -137,40 +143,44 @@ export default function LogbookDetails({ entry }: { entry: LogbookEntry }) {
             </div>
             <section
                 aria-label="Flight summary"
-                className="rounded-lg border border-slate-200 bg-white p-4"
+                className="rounded-lg border border-slate-200 bg-slate-100 p-4"
             >
-                <div className="space-y-4 divide-y divide-slate-200">
-                    <LogbookDetailGroup
-                        title="Flight information"
-                        entries={[
-                            {
-                                id: "type",
-                                label: "Flight type",
-                                value: entry.flight_type.type_name,
-                            },
-                            {
-                                id: "day_night",
-                                label: "Day / night",
-                                value: entry.day_night ?? "Not recorded",
-                            },
-                            {
-                                id: "flight_time",
-                                label: "Flight time",
-                                value:
-                                    entry.flight_time === null
-                                        ? "Not recorded"
-                                        : `${entry.flight_time} h`,
-                            },
-                            {
-                                id: "pax",
-                                label: "Passengers",
-                                value: entry.pax_count,
-                            },
-                        ]}
-                    />
-                    <div className="pt-4">
+                <div className="grid min-w-0 gap-y-4 @min-[68rem]/workspace:grid-cols-4">
+                    <div className="min-w-0 @min-[68rem]/workspace:col-span-4">
+                        <LogbookDetailGroup
+                            title="Flight information"
+                            columns={4}
+                            entries={[
+                                {
+                                    id: "type",
+                                    label: "Flight type",
+                                    value: entry.flight_type.type_name,
+                                },
+                                {
+                                    id: "day_night",
+                                    label: "Day / night",
+                                    value: entry.day_night ?? "Not recorded",
+                                },
+                                {
+                                    id: "flight_time",
+                                    label: "Flight time",
+                                    value:
+                                        entry.flight_time === null
+                                            ? "Not recorded"
+                                            : `${entry.flight_time} h`,
+                                },
+                                {
+                                    id: "pax",
+                                    label: "Passengers",
+                                    value: entry.pax_count,
+                                },
+                            ]}
+                        />
+                    </div>
+                    <div className="min-w-0 border-t border-slate-200 pt-4 @min-[68rem]/workspace:col-span-3 @min-[68rem]/workspace:pr-5">
                         <LogbookDetailGroup
                             title="Flight crew"
+                            columns={3}
                             entries={[
                                 {
                                     id: "pic",
@@ -202,9 +212,10 @@ export default function LogbookDetails({ entry }: { entry: LogbookEntry }) {
                             ]}
                         />
                     </div>
-                    <div className="pt-4">
+                    <div className="min-w-0 border-t border-slate-200 pt-4 @min-[68rem]/workspace:border-l @min-[68rem]/workspace:pl-5">
                         <LogbookDetailGroup
                             title="Record information"
+                            columns={1}
                             entries={[
                                 {
                                     id: "entered_by",
@@ -230,9 +241,10 @@ export default function LogbookDetails({ entry }: { entry: LogbookEntry }) {
                     />
                 </summary>
                 <div className="border-t border-slate-200 p-4">
-                    <div className="space-y-4 divide-y divide-slate-200">
+                    <div className="grid min-w-0 gap-4">
                         <LogbookDetailGroup
                             title="Flight timings"
+                            columns={6}
                             entries={[
                                 ...(
                                     [
@@ -256,9 +268,10 @@ export default function LogbookDetails({ entry }: { entry: LogbookEntry }) {
                                 })),
                             ]}
                         />
-                        <div className="pt-4">
+                        <div className="min-w-0 border-t border-slate-200 pt-4">
                             <LogbookDetailGroup
                                 title="Fuel consumption"
+                                columns={3}
                                 fuel
                                 entries={[
                                     {
@@ -288,9 +301,10 @@ export default function LogbookDetails({ entry }: { entry: LogbookEntry }) {
                                 ]}
                             />
                         </div>
-                        <div className="pt-4">
+                        <div className="min-w-0 border-t border-slate-200 pt-4">
                             <LogbookDetailGroup
                                 title="Delay and quality assurance"
+                                columns={3}
                                 entries={[
                                     {
                                         id: "delay",
