@@ -22,7 +22,7 @@ model Part {
   decommissioned_by   String?                   @db.Uuid
   decommission_reason String?
   created_at          DateTime                  @default(now()) @db.Timestamptz(6)
-  updated_at          DateTime                  @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_at          DateTime                  @default(now()) @updatedAt @db.Timestamptz(3)
   decommissioner      Employee?                 @relation("PartDecommissionedBy", fields: [decommissioned_by], references: [emp_UUID], onDelete: Restrict)
   inventory_status    InventoryStatus[]
   restock_requests    InventoryRestockRequest[]
@@ -266,7 +266,7 @@ model Employee {
   position_UUID             String                    @db.Uuid
   personnel_category_UUID   String                    @db.Uuid
   created_at                DateTime                  @default(now()) @db.Timestamptz(6)
-  updated_at                DateTime                  @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_at                DateTime                  @default(now()) @updatedAt @db.Timestamptz(3)
   created_by                String?                   @db.Uuid
   updated_by                String?                   @db.Uuid
   availability              AvailabilityType          @default(Available)
@@ -546,7 +546,7 @@ model Aircraft {
   current_hours        Decimal                    @default(0) @db.Decimal(10, 2)
   hours_updated_at     DateTime                   @default(now()) @db.Timestamptz(6)
   created_at           DateTime                   @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime                   @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_at           DateTime                   @default(now()) @updatedAt @db.Timestamptz(3)
   ad_records           AdRecord[]
   status               AircraftStatus             @relation(fields: [aircraft_status_UUID], references: [aircraft_status_UUID])
   type                 AircraftType               @relation(fields: [aircraft_type_UUID], references: [aircraft_type_UUID])
@@ -626,7 +626,7 @@ model AircraftComplianceRecord {
   expiry_date     DateTime?                     @db.Date
   remarks         String?
   created_at      DateTime                      @default(now()) @db.Timestamptz(6)
-  updated_at      DateTime                      @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_at      DateTime                      @default(now()) @updatedAt @db.Timestamptz(3)
   aircraft        Aircraft                      @relation(fields: [aircraft_UUID], references: [aircraft_UUID], onDelete: Restrict)
 
   @@unique([aircraft_UUID, requirement])
@@ -652,7 +652,7 @@ model AdRecord {
   remarks                 String?
   pdf_link                String?
   created_at              DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at              DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_at              DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
   aircraft                Aircraft  @relation(fields: [aircraft_UUID], references: [aircraft_UUID])
   mechanic                Employee  @relation(fields: [mechanic_emp_UUID], references: [emp_UUID])
 
@@ -671,7 +671,7 @@ model CpcpTask {
   due_hours              Decimal?  @db.Decimal(10, 2)
   due_date               DateTime? @db.Date
   last_accomplished_date DateTime? @db.Date
-  last_updated           DateTime  @updatedAt @db.Timestamptz(6)
+  last_updated           DateTime  @updatedAt @db.Timestamptz(3)
   remarks                String?
   created_at             DateTime  @default(now()) @db.Timestamptz(6)
   aircraft               Aircraft  @relation(fields: [aircraft_UUID], references: [aircraft_UUID])
@@ -741,7 +741,7 @@ model FlightSector {
   delay_cause         String?
   qa_check_status     String?
   created_at          DateTime          @default(now()) @db.Timestamptz(6)
-  updated_at          DateTime          @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_at          DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
   aircraft            Aircraft          @relation(fields: [aircraft_UUID], references: [aircraft_UUID])
   delay_category      DelayCategory?    @relation(fields: [delay_category_UUID], references: [delay_category_UUID])
   entered_by          Employee          @relation("SectorEntryBy", fields: [entry_by], references: [emp_UUID])
@@ -775,7 +775,7 @@ model FuelTransaction {
   quantity_gal          Decimal       @db.Decimal(10, 2)
   remarks               String?
   created_at            DateTime      @default(now()) @db.Timestamptz(6)
-  updated_at            DateTime      @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_at            DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
   aircraft              Aircraft      @relation(fields: [aircraft_UUID], references: [aircraft_UUID])
   receiver              Employee      @relation("FuelIssuedTo", fields: [issued_to], references: [emp_UUID])
   recorder              Employee      @relation("FuelRecordedBy", fields: [recorded_by], references: [emp_UUID])
