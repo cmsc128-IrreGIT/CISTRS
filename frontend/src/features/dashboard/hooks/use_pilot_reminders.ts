@@ -1,65 +1,42 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../shared/api/client";
+import type { PersonnelEmployeeResponse } from "../../personnel/types/personnel_types";
 
-type Licence = {
-    emp_license_UUID: string;
-    expiry_date: string | null;
-    license_type: { license_type_name: string };
-};
-
-type Employee = { emp_UUID: string; licenses: Licence[] };
-
-export default function usePilotReminders(employee_id?: string) {
+export default function usePilotReminders(
+    employee_id?: string,
+    account_id?: string,
+) {
     const [attempt, set_attempt] = useState(0);
     const [result, set_result] = useState<{
-        employee_id: string;
-        attempt: number;
-        licences: Licence[];
+        key: string;
+        record: PersonnelEmployeeResponse | null;
         error: boolean;
     }>();
-
+    const key = `${account_id ?? ""}:${employee_id ?? ""}:${attempt}`;
     useEffect(() => {
         if (!employee_id) return;
         const controller = new AbortController();
-
-        async function load(id: string) {
-            try {
-                // The reminder belongs to the signed-in employee, not the entire staff list.
-                const employee = await api<Employee>(
-                    `/personnel/employees/${encodeURIComponent(id)}`,
-                    { signal: controller.signal },
-                );
-                const licences = employee.licenses ?? [];
+        void api<PersonnelEmployeeResponse>(
+            `/personnel/record-view/${encodeURIComponent(employee_id)}`,
+            { signal: controller.signal },
+        )
+            .then((record) => {
+                if (record.emp_UUID !== employee_id)
+                    throw new Error("Invalid personal record");
                 if (!controller.signal.aborted)
-                    set_result({
-                        employee_id: id,
-                        attempt,
-                        licences,
-                        error: false,
-                    });
-            } catch {
+                    set_result({ key, record, error: false });
+            })
+            .catch(() => {
                 if (!controller.signal.aborted)
-                    set_result({
-                        employee_id: id,
-                        attempt,
-                        licences: [],
-                        error: true,
-                    });
-            }
-        }
-
-        void load(employee_id);
+                    set_result({ key, record: null, error: true });
+            });
         return () => controller.abort();
-    }, [employee_id, attempt]);
-
-    const current =
-        result?.employee_id === employee_id && result?.attempt === attempt
-            ? result
-            : undefined;
+    }, [employee_id, key]);
+    const current = employee_id && result?.key === key ? result : undefined;
     return {
-        licences: current?.licences ?? [],
+        record: current?.record ?? null,
         loading: Boolean(employee_id && !current),
-        error: current?.error ?? false,
-        reload: () => set_attempt((previous) => previous + 1),
+        error: Boolean(current?.error),
+        reload: () => set_attempt((value) => value + 1),
     };
 }

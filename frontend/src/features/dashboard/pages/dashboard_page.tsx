@@ -35,7 +35,9 @@ import DashboardOverview, {
 } from "../components/dashboard_overview";
 import DashboardPanel from "../components/dashboard_panel";
 import PendingMaintenanceCard from "../components/pending_maintenance_card";
-import RecentActivityTable from "../components/recent_activity_table";
+import RecentActivityTable, {
+    type ActivityView,
+} from "../components/recent_activity_table";
 import StockAlertsCard from "../components/out_of_stock_card";
 import {
     dashboard_list_limit,
@@ -45,6 +47,21 @@ import useDashboardSummary from "../hooks/use_dashboard_summary";
 import useRecentComplianceActivity from "../hooks/use_recent_compliance_activity";
 import useRecentDocumentActivity from "../hooks/use_recent_document_activity";
 import usePilotReminders from "../hooks/use_pilot_reminders";
+import RestockMonitorCard from "../components/restock_monitor_card";
+import PersonalRemindersCard from "../components/personal_reminders_card";
+import LatestFlightCard from "../components/latest_flight_card";
+import QualificationAlertsCard from "../components/qualification_alerts_card";
+import {
+    useRecentAuditActivity,
+    useRecentRestockActivity,
+    useFlightReminders,
+    useQualificationReminders,
+} from "../hooks/use_recent_system_activity";
+import {
+    curated_audit_rows,
+    dashboard_audit_sources,
+    restock_activity_rows,
+} from "../utils/dashboard_recent_activity";
 import "../dashboard.css";
 
 const retry_style =
@@ -71,8 +88,15 @@ export default function DashboardPage() {
         can_manage_inventory,
         pilot,
     );
-    const show_aircraft_activity =
-        workspace === "administrator" && features.includes("Aircraft");
+    const show_aircraft_activity = features.includes("Aircraft");
+    const audit_sources = dashboard_audit_sources(features);
+    const account_key = user?.account_UUID ?? user?.emp_UUID;
+    const audit_activity = useRecentAuditActivity(
+        audit_sources.length ? account_key : undefined,
+    );
+    const restock_activity = useRecentRestockActivity(
+        can_manage_inventory ? account_key : undefined,
+    );
     const compliance_activity = useRecentComplianceActivity(
         show_aircraft_activity ? user?.emp_UUID : undefined,
     );
@@ -88,6 +112,11 @@ export default function DashboardPage() {
     );
     const uses_inventory = config.panels.includes("stock");
     const uses_availability = config.panels.includes("availability");
+    // Keep the two personal panels together, without changing other role layouts.
+    const split_pilot_panels = pilot && uses_availability;
+    const operational_panels = split_pilot_panels
+        ? config.panels.filter((key) => key !== "availability")
+        : config.panels;
     const can_view_availability = has_availability_access(features, pilot);
     const can_read_availability = has_availability_read_access(features, pilot);
     const summary = useDashboardSummary(
@@ -97,23 +126,29 @@ export default function DashboardPage() {
             ? user?.emp_UUID
             : undefined,
         config.metrics.includes("staff_availability"),
+        features.includes("Inventory"),
     );
     const reminders = usePilotReminders(
-        (workspace === "pilot" || workspace === "pilot_mechanic") &&
-            uses_availability &&
-            features.includes("Personnel")
-            ? user?.emp_UUID
+        uses_availability && pilot ? user?.emp_UUID : undefined,
+        account_key,
+    );
+    const show_flight =
+        uses_availability &&
+        pilot &&
+        features.includes("Logbook") &&
+        features.includes("Notifications");
+    const flight = useFlightReminders(show_flight ? account_key : undefined);
+    const qualification = useQualificationReminders(
+        config.panels.includes("qualification_alerts")
+            ? account_key
             : undefined,
     );
     const { inventory, transactions } = summary;
-    const failed =
-        (uses_inventory && inventory.error && transactions.error) ||
-        reminders.error;
+    const failed = uses_inventory && inventory.error && transactions.error;
 
     function retry() {
         if (uses_inventory && inventory.error) void inventory.reload();
         if (uses_inventory && transactions.error) void transactions.reload();
-        if (reminders.error) reminders.reload();
     }
 
     if (failed) {
@@ -144,29 +179,7 @@ export default function DashboardPage() {
             </section>
         );
     }
-
-    if (reminders.loading) return <ScreenLoading label="Loading dashboard…" />;
-
     const availability = summary.current_availability?.status;
-    const dated_licences = [...reminders.licences]
-        .filter((row) => row.expiry_date)
-        .sort((first, second) =>
-            (first.expiry_date ?? "").localeCompare(second.expiry_date ?? ""),
-        );
-    const licence =
-        dated_licences.find(
-            (row) =>
-                new Date(`${row.expiry_date?.slice(0, 10)}T00:00:00`) >=
-                summary.today,
-        ) ?? dated_licences.at(-1);
-    const expiry = licence?.expiry_date;
-    const days_until_expiry = expiry
-        ? Math.round(
-              (Date.parse(`${expiry.slice(0, 10)}T00:00:00`) -
-                  summary.today.getTime()) /
-                  86_400_000,
-          )
-        : Number.NaN;
     const metrics = {
         management: {
             label: "System Management",
@@ -329,6 +342,7 @@ export default function DashboardPage() {
         work: "/maintenance",
         availability: "/personnel/availability",
         logbook: "/logbook",
+        qualification_alerts: "/notifications",
     };
     const covered_paths = [
         ...config.metrics
@@ -410,6 +424,7 @@ export default function DashboardPage() {
         aircraft: (
             <AircraftStatusCard
                 data={summary.aircraft_status_data}
+                aircraft={summary.aircraft_state.aircraft}
                 loading={summary.aircraft_state.loading}
                 error={summary.aircraft_state.error}
                 on_retry={summary.aircraft_state.reload}
@@ -425,20 +440,13 @@ export default function DashboardPage() {
             />
         ),
         requests: (
-            <DashboardPanel
-                title="Stock requests"
-                footer={{ label: "View requests", to: INVENTORY_REQUESTS_PATH }}
-            >
-                <p className="rounded-md bg-[#f4f7fa] p-2.5 text-sm text-slate-600">
-                    {request_count.loading
-                        ? "Loading stock requests…"
-                        : request_count.count === null
-                          ? "Stock requests could not be loaded."
-                          : request_count.count === 0
-                            ? "No open restock requests."
-                            : `${request_count.count} open restock ${request_count.count === 1 ? "request" : "requests"}.`}
-                </p>
-            </DashboardPanel>
+            <RestockMonitorCard
+                key={account_key}
+                account_id={can_manage_inventory ? account_key : undefined}
+            />
+        ),
+        qualification_alerts: (
+            <QualificationAlertsCard key={account_key} feed={qualification} />
         ),
         work: (
             <DashboardPanel
@@ -464,30 +472,32 @@ export default function DashboardPage() {
                         </button>
                     </div>
                 ) : summary.completed_work.length ? (
-                    <ul className="space-y-2">
-                        {summary.completed_work
-                            .slice(0, dashboard_list_limit)
-                            .map((row) => (
-                                <li
-                                    key={row.id}
-                                    className="rounded-md bg-[#f4f7fa] p-2.5 text-sm"
-                                >
-                                    <div className="flex flex-wrap items-start justify-between gap-2">
-                                        <Link
-                                            to={`/maintenance/${row.id}`}
-                                            className="font-semibold text-link"
-                                        >
-                                            {row.title}
-                                        </Link>
-                                        <StatusBadge tone="success">
-                                            Accomplishment recorded
-                                        </StatusBadge>
-                                    </div>
-                                    <p className="mt-1 text-xs text-slate-600">
-                                        {row.aircraft}
-                                    </p>
-                                </li>
-                            ))}
+                    <ul
+                        className="space-y-2 dashboard-scroll thin-scrollbar"
+                        aria-label="Recent maintenance accomplishments"
+                        tabIndex={0}
+                    >
+                        {summary.completed_work.map((row) => (
+                            <li
+                                key={row.id}
+                                className="rounded-md bg-[#f4f7fa] p-2.5 text-sm"
+                            >
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <Link
+                                        to={`/maintenance/${row.id}`}
+                                        className="font-semibold text-link"
+                                    >
+                                        {row.title}
+                                    </Link>
+                                    <StatusBadge tone="success">
+                                        Accomplishment recorded
+                                    </StatusBadge>
+                                </div>
+                                <p className="mt-1 text-xs text-slate-600">
+                                    {row.aircraft}
+                                </p>
+                            </li>
+                        ))}
                     </ul>
                 ) : (
                     <p className="text-sm text-slate-600">
@@ -497,84 +507,39 @@ export default function DashboardPage() {
             </DashboardPanel>
         ),
         availability: (
-            <DashboardPanel
-                title="My availability & reminders"
-                footer={
-                    can_view_availability
-                        ? {
-                              label: "Manage availability",
-                              to: "/personnel/availability",
-                          }
-                        : undefined
+            <PersonalRemindersCard
+                latest_flight={
+                    split_pilot_panels &&
+                    features.includes("Logbook") &&
+                    user?.emp_UUID ? (
+                        <LatestFlightCard
+                            records={summary.recent_logbook}
+                            employee_id={user.emp_UUID}
+                            loading={summary.logbook_state.is_loading}
+                            error={summary.logbook_state.error}
+                            reload={summary.logbook_state.reload}
+                        />
+                    ) : null
                 }
-            >
-                <div className="space-y-2 text-sm">
-                    {summary.availability_state.error && (
-                        <div role="alert">
-                            <p className="text-red-700">
-                                {summary.availability_state.error}
-                            </p>
-                            <button
-                                type="button"
-                                className={retry_style}
-                                onClick={summary.availability_state.reload}
-                            >
-                                Retry availability
-                            </button>
-                        </div>
-                    )}
-                    <div className="rounded-md bg-[#f4f7fa] p-2.5">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                            <span className="font-semibold">Availability</span>
-                            {metrics.availability.value}
-                        </div>
-                        <p className="mt-1 text-xs text-slate-600">
-                            <DashboardDate
-                                value={
-                                    summary.current_availability?.date ??
-                                    summary.today.toISOString()
-                                }
-                            />
-                        </p>
-                    </div>
-                    <div className="rounded-md bg-[#f4f7fa] p-2.5">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                            <span className="font-semibold">
-                                Licence renewal
-                            </span>
-                            {expiry && days_until_expiry <= 30 && (
-                                <StatusBadge
-                                    tone={
-                                        days_until_expiry < 0
-                                            ? "danger"
-                                            : "warning"
-                                    }
-                                >
-                                    {days_until_expiry < 0
-                                        ? "Expired"
-                                        : "Expires soon"}
-                                </StatusBadge>
-                            )}
-                        </div>
-                        <p className="mt-1 text-xs text-slate-600">
-                            {expiry ? (
-                                <>
-                                    {licence.license_type.license_type_name} ·{" "}
-                                    <DashboardDate value={expiry} />
-                                </>
-                            ) : (
-                                "No renewal date recorded."
-                            )}
-                        </p>
-                    </div>
-                </div>
-            </DashboardPanel>
+                split={split_pilot_panels}
+                key={`${account_key}:${show_flight}:${split_pilot_panels}`}
+                today={summary.today}
+                employee_id={user?.emp_UUID}
+                value={metrics.availability.value}
+                records={summary.availability_state.records}
+                availability_loading={summary.availability_state.loading}
+                availability_error={summary.availability_state.error}
+                reload_availability={summary.availability_state.reload}
+                reminders={reminders}
+                flight={flight}
+                show_flight={show_flight}
+            />
         ),
     };
     const activity = {
         inventory: {
             to: "/inventory/history",
-            rows: uses_inventory
+            rows: features.includes("Inventory")
                 ? summary.recent_changes.map((row) => {
                       const type = row.transaction_type.toUpperCase();
                       const part = row.status.part;
@@ -627,9 +592,39 @@ export default function DashboardPage() {
                 processed_by: employee_name(row.entered_by),
             })),
         },
-    }[config.activity];
+    };
+    const own_availability_activity =
+        uses_availability && pilot && !audit_sources.includes("Availability")
+            ? summary.availability_state.records
+                  .filter(
+                      (row) =>
+                          row.personnel === user?.emp_UUID &&
+                          Number.isFinite(Date.parse(row.updated_at)),
+                  )
+                  .map((row) => ({
+                      id: `personal-availability-${row.id}`,
+                      source: "Availability" as const,
+                      date: row.updated_at,
+                      activity: (
+                          <Link
+                              className="text-link"
+                              to="/personnel/availability"
+                          >
+                              {row.status} recorded
+                          </Link>
+                      ),
+                      reference: row.date,
+                  }))
+            : [];
     const activity_rows = [
-        ...activity.rows,
+        ...own_availability_activity,
+        ...activity.inventory.rows,
+        ...(can_manage_inventory
+            ? restock_activity_rows(restock_activity.rows)
+            : []),
+        ...curated_audit_rows(audit_activity.rows, audit_sources),
+        ...(features.includes("Maintenance") ? activity.maintenance.rows : []),
+        ...(features.includes("Logbook") ? activity.logbook.rows : []),
         ...compliance_activity.rows.map((row) => ({
             id: `aircraft-compliance-${row.audit_UUID}`,
             source: "Aircraft" as const,
@@ -666,27 +661,131 @@ export default function DashboardPage() {
             processed_by: row.actor_name || row.actor_username,
         })),
     ].sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
-    const activity_loading =
-        config.activity === "maintenance"
-            ? summary.maintenance_state.loading
-            : config.activity === "logbook"
-              ? summary.logbook_state.is_loading
-              : uses_inventory && transactions.is_loading;
-    const activity_error =
-        config.activity === "maintenance"
-            ? summary.maintenance_state.error
-            : config.activity === "logbook"
-              ? summary.logbook_state.error
-              : uses_inventory
-                ? transactions.error
-                : "";
-    function retry_activity() {
-        if (config.activity === "maintenance")
-            summary.maintenance_state.reload();
-        else if (config.activity === "logbook")
-            void summary.logbook_state.reload();
-        else void transactions.reload();
+    function activity_notice(
+        source: string,
+        loading: boolean,
+        error: unknown,
+        reload: () => void,
+    ) {
+        if (loading)
+            return (
+                <p role="status" className="mb-2 text-sm text-slate-600">
+                    Loading {source.toLowerCase()} activity…
+                </p>
+            );
+        if (!error) return null;
+        return (
+            <div
+                role="alert"
+                className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
+            >
+                {source} activity could not be loaded.
+                <button
+                    type="button"
+                    className="font-semibold text-link"
+                    onClick={reload}
+                >
+                    Retry {source.toLowerCase()} activity
+                </button>
+            </div>
+        );
     }
+    const activity_views: ActivityView[] = [];
+    if (features.includes("Inventory"))
+        activity_views.push({
+            source: "Inventory",
+            history_to: can_manage_inventory
+                ? activity.inventory.to
+                : "/inventory",
+            notice: (
+                <>
+                    {activity_notice(
+                        "Inventory",
+                        transactions.is_loading,
+                        transactions.error,
+                        () => {
+                            void transactions.reload();
+                        },
+                    )}
+                    {can_manage_inventory &&
+                        activity_notice(
+                            "Restock",
+                            restock_activity.loading,
+                            restock_activity.error,
+                            restock_activity.reload,
+                        )}
+                </>
+            ),
+        });
+    if (show_aircraft_activity)
+        activity_views.push({
+            source: "Aircraft",
+            history_to: "/aircraft",
+            notice: (
+                <>
+                    {activity_notice(
+                        "Compliance",
+                        compliance_activity.loading,
+                        compliance_activity.error,
+                        compliance_activity.reload,
+                    )}
+                    {activity_notice(
+                        "Document",
+                        document_activity.loading,
+                        document_activity.error,
+                        document_activity.reload,
+                    )}
+                </>
+            ),
+        });
+    if (features.includes("Maintenance"))
+        activity_views.push({
+            source: "Maintenance",
+            history_to: activity.maintenance.to,
+            notice: activity_notice(
+                "Maintenance",
+                summary.maintenance_state.loading,
+                summary.maintenance_state.error,
+                summary.maintenance_state.reload,
+            ),
+        });
+    if (features.includes("Logbook"))
+        activity_views.push({
+            source: "Logbook",
+            history_to: activity.logbook.to,
+            notice: activity_notice(
+                "Logbook",
+                summary.logbook_state.is_loading,
+                summary.logbook_state.error,
+                () => {
+                    void summary.logbook_state.reload();
+                },
+            ),
+        });
+    for (const source of [
+        "Personnel",
+        "Availability",
+        "System Management",
+    ] as const) {
+        if (audit_sources.includes(source))
+            activity_views.push({ source, history_to: "/audit" });
+    }
+    if (uses_availability && pilot && !audit_sources.includes("Availability"))
+        activity_views.push({
+            source: "Availability",
+            history_to: "/personnel/availability",
+            notice: activity_notice(
+                "Availability",
+                summary.availability_state.loading,
+                summary.availability_state.error,
+                summary.availability_state.reload,
+            ),
+        });
+    const preferred_activity =
+        activity_views.find(
+            ({ source }) => source.toLowerCase() === config.activity,
+        ) ?? activity_views[0];
+    const can_view_audit = features.includes("Audit Trail");
 
     return (
         <section
@@ -724,95 +823,48 @@ export default function DashboardPage() {
                     </button>
                 </div>
             )}
-            {config.panels.length > 0 && (
+            {split_pilot_panels && (
+                <div className="dashboard-pilot-panels">
+                    {panels.availability}
+                </div>
+            )}
+            {operational_panels.length > 0 && (
                 <div
-                    className={`dashboard-grid ${uses_inventory && config.panels.length === 3 ? "dashboard-inventory-layout" : ""}`}
+                    className={`dashboard-grid ${uses_inventory && operational_panels.length === 3 ? "dashboard-inventory-layout" : ""}`}
                 >
-                    {config.panels.map((key) => (
+                    {operational_panels.map((key) => (
                         <Fragment key={key}>{panels[key]}</Fragment>
                     ))}
                 </div>
             )}
-            {activity_loading || activity_error ? (
-                <DashboardPanel title="Recent activity">
-                    {activity_loading ? (
-                        <ScreenLoading compact label="Loading activity…" />
-                    ) : (
-                        <div role="alert">
-                            <p className="text-sm text-slate-600">
-                                Activity could not be loaded.
-                            </p>
-                            <button
-                                type="button"
-                                className={retry_style}
-                                onClick={retry_activity}
-                            >
-                                Retry activity
-                            </button>
-                        </div>
-                    )}
-                </DashboardPanel>
-            ) : (
-                <RecentActivityTable
-                    rows={activity_rows}
-                    notice={
-                        <>
-                            {compliance_activity.loading ? (
-                                <p
-                                    className="mb-2 text-sm text-slate-600"
-                                    role="status"
-                                >
-                                    Loading compliance activity...
-                                </p>
-                            ) : compliance_activity.error ? (
-                                <div
-                                    role="alert"
-                                    className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
-                                >
-                                    Compliance activity could not be loaded.
-                                    <button
-                                        type="button"
-                                        className="font-semibold text-link"
-                                        onClick={compliance_activity.reload}
-                                    >
-                                        Retry compliance activity
-                                    </button>
-                                </div>
-                            ) : null}
-                            {document_activity.loading ? (
-                                <p
-                                    className="mb-2 text-sm text-slate-600"
-                                    role="status"
-                                >
-                                    Loading document activity...
-                                </p>
-                            ) : document_activity.error ? (
-                                <div
-                                    role="alert"
-                                    className="mb-2 flex flex-wrap items-center gap-2 text-sm text-slate-600"
-                                >
-                                    Document activity could not be loaded.
-                                    <button
-                                        type="button"
-                                        className="font-semibold text-link"
-                                        onClick={document_activity.reload}
-                                    >
-                                        Retry document activity
-                                    </button>
-                                </div>
-                            ) : null}
-                        </>
-                    }
-                    history_to={
-                        config.activity !== "inventory" ||
-                        (uses_inventory && can_manage_inventory)
-                            ? activity.to
-                            : show_aircraft_activity
-                              ? "/aircraft"
-                              : undefined
-                    }
-                />
-            )}
+            <RecentActivityTable
+                key={JSON.stringify([
+                    user?.account_UUID,
+                    activity_views.map(({ source }) => source),
+                ])}
+                rows={activity_rows}
+                notice={
+                    audit_sources.length > 0
+                        ? activity_notice(
+                              "Audit",
+                              audit_activity.loading,
+                              audit_activity.error,
+                              audit_activity.reload,
+                          )
+                        : undefined
+                }
+                views={activity_views}
+                history_to={
+                    can_view_audit ? "/audit" : preferred_activity?.history_to
+                }
+                history_label={
+                    can_view_audit
+                        ? "View activity log"
+                        : activity_views.length > 1 && preferred_activity
+                          ? `View ${preferred_activity.source.toLowerCase()} history`
+                          : "View history"
+                }
+            />
         </section>
     );
 }

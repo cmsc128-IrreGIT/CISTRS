@@ -28,7 +28,8 @@ type Panel =
     | "requests"
     | "work"
     | "availability"
-    | "logbook";
+    | "logbook"
+    | "qualification_alerts";
 
 type DashboardConfig = {
     metrics: Metric[];
@@ -52,7 +53,7 @@ const dashboards: Record<Workspace, DashboardConfig> = {
     administrator,
     inventory: {
         metrics: ["inventory", "requests"],
-        panels: ["stock"],
+        panels: ["stock", "requests"],
         activity: "inventory",
     },
     mechanic: {
@@ -143,6 +144,8 @@ export function get_dashboard_config(
         work: maintenance,
         logbook: logbook && !inventory_dashboard,
         availability: metric_access.availability,
+        qualification_alerts:
+            personnel && allowed("Notifications") && !manages_availability,
     };
     const activity_access = {
         inventory: inventory_dashboard,
@@ -157,6 +160,8 @@ export function get_dashboard_config(
             ? "maintenance"
             : "inventory";
     const panels = config.panels.filter((panel) => panel_access[panel]);
+    if (workspace === "default" && panel_access.qualification_alerts)
+        panels.push("qualification_alerts");
     const metrics = config.metrics.filter(
         (metric) =>
             metric_access[metric] &&

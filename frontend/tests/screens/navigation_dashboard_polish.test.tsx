@@ -112,7 +112,7 @@ it("links pending work to its record and identifies overdue work", () => {
     const task_link = screen.getByRole("link", { name: title });
     expect(task_link).toHaveAttribute("href", "/maintenance/task-one");
     expect(task_link).toHaveAttribute("title", title);
-    expect(screen.getByText(/Overdue/)).toBeInTheDocument();
+    expect(screen.getByText(/overdue/i)).toBeInTheDocument();
     expect(screen.getByText("1 Jan 2000")).toBeInTheDocument();
     expect(screen.queryByText("Scheduled")).not.toBeInTheDocument();
 });
@@ -151,7 +151,7 @@ it("keeps all pending tasks in the scroll area and links to the full register", 
     );
 });
 
-it("keeps all supplied recent activity rows in the scrollable table", () => {
+it("retains all loaded recent activity rows in the scrollable table", () => {
     render(
         <MemoryRouter>
             <RecentActivityTable
@@ -168,6 +168,7 @@ it("keeps all supplied recent activity rows in the scrollable table", () => {
     const list = screen.getByRole("region", { name: "Recent activity list" });
     expect(list).toHaveClass("dashboard-scroll", "thin-scrollbar");
     expect(within(list).getAllByRole("row")).toHaveLength(7);
+    expect(within(list).getByText("Movement 6")).toBeInTheDocument();
     const row = within(within(list).getByRole("row", { name: /Movement 1/ }));
     expect(row.getByRole("cell", { name: "—" })).toBeInTheDocument();
     expect(row.getByRole("cell", { name: "Inventory" })).toBeInTheDocument();

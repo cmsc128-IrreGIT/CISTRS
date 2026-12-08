@@ -1,10 +1,14 @@
+import { useState } from "react";
+import { Plane } from "lucide-react";
+import { maintenance_deadline_label } from "../utils/maintenance_deadline_label";
 import { Link } from "react-router";
 import StatusBadge from "../../../shared/components/ui/status_badge";
 import type { MaintenanceSummaryRecord } from "../../maintenance/utils/maintenance_summary";
 import Button from "../../../shared/components/ui/button";
 import DashboardDate from "./dashboard_date";
-import DashboardOverflowText from "./dashboard_overflow_text";
 import DashboardPanel from "./dashboard_panel";
+import DashboardViewHeading from "./dashboard_view_heading";
+import { maintenance_due_soon } from "../utils/dashboard_alerts";
 
 const pending_tasks_path = "/maintenance";
 
@@ -21,18 +25,56 @@ export default function PendingMaintenanceCard({
     on_retry?: () => void;
     show_count?: boolean;
 }) {
-    const sorted = [...maintenance].sort(
+    const [view, set_view] = useState("all");
+    const overdue_records = maintenance.filter((row) => row.overdue);
+    const due_soon = maintenance.filter(maintenance_due_soon);
+    const visible =
+        view === "overdue"
+            ? overdue_records
+            : view === "soon"
+              ? due_soon
+              : maintenance;
+    const sorted = [...visible].sort(
         (first, second) =>
             Number(second.overdue) - Number(first.overdue) ||
+            Number(maintenance_due_soon(second)) -
+                Number(maintenance_due_soon(first)) ||
             (first.due_date || "9999").localeCompare(second.due_date || "9999"),
     );
     return (
         <DashboardPanel
             title="Pending Maintenance"
+            title_control={
+                !loading && !error ? (
+                    <DashboardViewHeading
+                        title="Pending Maintenance"
+                        value={view}
+                        on_change={set_view}
+                        options={[
+                            {
+                                value: "all",
+                                label: "All pending",
+                                count: maintenance.length,
+                            },
+                            {
+                                value: "overdue",
+                                label: "Overdue",
+                                count: overdue_records.length,
+                            },
+                            {
+                                value: "soon",
+                                label: "Due soon",
+                                count: due_soon.length,
+                            },
+                        ]}
+                    />
+                ) : undefined
+            }
             header_end={
                 show_count && !loading && !error ? (
                     <span className="text-xs font-semibold tabular-nums text-slate-600">
-                        {maintenance.length} pending
+                        {visible.length}{" "}
+                        {view === "all" ? "pending" : "records"}
                     </span>
                 ) : undefined
             }
@@ -55,62 +97,84 @@ export default function PendingMaintenanceCard({
                     role="region"
                     aria-label="Pending maintenance list"
                     tabIndex={0}
-                    className="thin-scrollbar dashboard-scroll rounded-md"
+                    className="thin-scrollbar dashboard-scroll dashboard-maintenance-list rounded-md"
                 >
                     <ul className="space-y-2">
                         {sorted.map((record) => {
                             const overdue = record.overdue;
+                            const soon = maintenance_due_soon(record);
                             return (
                                 <li
                                     key={record.id}
-                                    className="rounded-md bg-[#f4f7fa] p-2.5"
+                                    className="dashboard-maintenance-entry rounded-md bg-[#f4f7fa] p-2.5"
                                 >
-                                    <div className="flex items-start gap-2">
+                                    <div className="min-w-0">
                                         <Link
                                             to={`/maintenance/${record.id}`}
-                                            className="min-w-0 flex-1 text-sm font-semibold text-link"
+                                            className="dashboard-maintenance-entry-title text-sm font-semibold text-link"
                                             title={record.title}
                                         >
-                                            <DashboardOverflowText
-                                                text={record.title}
-                                            />
+                                            {record.title}
                                         </Link>
-                                        <StatusBadge
-                                            tone={
-                                                overdue
-                                                    ? "danger"
-                                                    : record.status ===
-                                                        "Current"
-                                                      ? "success"
-                                                      : "neutral"
-                                            }
-                                        >
-                                            {overdue
-                                                ? "Overdue"
-                                                : record.status ||
-                                                  "Not recorded"}
-                                        </StatusBadge>
+                                        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-600">
+                                            <Plane
+                                                size={13}
+                                                aria-hidden="true"
+                                                className="shrink-0"
+                                            />
+                                            <span>
+                                                {record.aircraft ||
+                                                    "Unassigned aircraft"}
+                                            </span>
+                                            {record.maintenance_type && (
+                                                <>
+                                                    <span aria-hidden="true">
+                                                        ·
+                                                    </span>
+                                                    <span>
+                                                        {
+                                                            record.maintenance_type
+                                                        }
+                                                    </span>
+                                                </>
+                                            )}
+                                        </p>
                                     </div>
-                                    <p className="mt-1 text-xs text-slate-600">
-                                        {record.aircraft ||
-                                            "Unassigned aircraft"}
-                                    </p>
-                                    <p
-                                        className={`mt-1 text-sm ${overdue ? "text-red-700" : "text-slate-600"}`}
-                                    >
-                                        {record.due_date ? (
-                                            <>
-                                                Due:{" "}
-                                                <DashboardDate
-                                                    value={record.due_date}
-                                                />
-                                            </>
-                                        ) : record.due_hours !== null ? (
-                                            `Due at ${record.due_hours} aircraft hours`
-                                        ) : (
-                                            "Due date not recorded"
-                                        )}
-                                    </p>
+                                    <div className="dashboard-maintenance-entry-meta">
+                                        <div className="flex justify-end">
+                                            <StatusBadge
+                                                tone={
+                                                    overdue
+                                                        ? "danger"
+                                                        : soon
+                                                          ? "warning"
+                                                          : record.status ===
+                                                              "Current"
+                                                            ? "success"
+                                                            : "neutral"
+                                                }
+                                            >
+                                                {maintenance_deadline_label(
+                                                    record,
+                                                    soon,
+                                                )}
+                                            </StatusBadge>
+                                        </div>
+                                        <p className="text-xs text-slate-600">
+                                            {record.due_date ? (
+                                                <>
+                                                    Due:{" "}
+                                                    <DashboardDate
+                                                        value={record.due_date}
+                                                    />
+                                                </>
+                                            ) : record.due_hours != null ? (
+                                                `Due at ${record.due_hours} h`
+                                            ) : (
+                                                "Due date not recorded"
+                                            )}
+                                        </p>
+                                    </div>
                                 </li>
                             );
                         })}
@@ -118,7 +182,9 @@ export default function PendingMaintenanceCard({
                 </div>
             ) : (
                 <p className="py-2 text-sm text-slate-600">
-                    No pending maintenance records.
+                    {view === "all"
+                        ? "No pending maintenance records."
+                        : "No maintenance records in this view."}
                 </p>
             )}
         </DashboardPanel>

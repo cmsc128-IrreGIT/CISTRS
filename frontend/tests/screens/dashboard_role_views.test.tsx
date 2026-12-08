@@ -361,7 +361,11 @@ it.each([
         "Inventory items",
         ["Stock alerts", "Aircraft status", "Pending Maintenance"],
     ],
-    ["Inventory Staff", "Open stock requests", ["Stock alerts"]],
+    [
+        "Inventory Staff",
+        "Open stock requests",
+        ["Stock alerts", "Restock requests"],
+    ],
     [
         "Mechanic",
         "Accomplishment records",
@@ -371,7 +375,9 @@ it.each([
         "Pilot",
         "Logbook entries",
         [
-            "My availability & reminders",
+            "My availability",
+            "My reminders",
+            "Latest flight",
             "Aircraft status",
             "Pending Maintenance",
         ],
@@ -385,7 +391,9 @@ it.each([
         "Pilot & Mechanic",
         "My availability",
         [
-            "My availability & reminders",
+            "My availability",
+            "My reminders",
+            "Latest flight",
             "Aircraft status",
             "Pending Maintenance",
         ],
@@ -408,7 +416,11 @@ it.each([
         }
         show();
         expect(
-            await screen.findByText(metric, { exact: true }),
+            within(
+                (
+                    await screen.findByRole("heading", { name: "Overview" })
+                ).closest("section")!,
+            ).getByText(metric, { exact: true }),
         ).toBeInTheDocument();
         expect(
             screen
@@ -452,7 +464,7 @@ it("keeps pilot navigation usable and retries failed records", async () => {
             );
         }
 
-        if (url.endsWith("/personnel/employees/e")) {
+        if (url.endsWith("/personnel/record-view/e")) {
             reminder_requests += 1;
             if (reminder_requests === 1) {
                 throw new Error("Network failure");
@@ -469,8 +481,8 @@ it("keeps pilot navigation usable and retries failed records", async () => {
         show();
 
         expect(
-            await screen.findByRole("heading", {
-                name: "We couldn’t load your records",
+            await screen.findByRole("button", {
+                name: "Retry personal reminders",
             }),
         ).toBeInTheDocument();
 
@@ -482,16 +494,17 @@ it("keeps pilot navigation usable and retries failed records", async () => {
             within(nav).getByRole("link", { name: "Aircraft" }),
         ).toHaveAttribute("href", "/aircraft");
 
-        await userEvent
-            .setup()
-            .click(screen.getByRole("button", { name: "Retry" }));
+        await userEvent.setup().click(
+            screen.getByRole("button", {
+                name: "Retry personal reminders",
+            }),
+        );
 
         expect(
-            await screen.findByRole("heading", {
-                name: "My availability & reminders",
-            }),
+            await screen.findByText(
+                "No expired or expiring qualifications recorded within the alert window.",
+            ),
         ).toBeInTheDocument();
-
         expect(reminder_requests).toBe(2);
         expect(get_inventory).not.toHaveBeenCalled();
     } finally {
@@ -532,9 +545,18 @@ it("loads a Captain's own availability with Availability and Logbook access", as
         show();
         expect(
             await screen.findByRole("heading", {
-                name: "My availability & reminders",
+                name: "My availability",
             }),
         ).toBeInTheDocument();
+        expect(
+            screen.getByRole("heading", { name: "My reminders" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole("link", { name: "Manage availability" }),
+        ).toHaveAttribute("href", "/personnel/availability");
+        expect(
+            screen.getByRole("link", { name: "View my records" }),
+        ).toHaveAttribute("href", "/personnel/me");
         expect(list).toHaveBeenCalledWith({
             emp_UUID: "e",
             limit: 200,
@@ -709,6 +731,63 @@ it.each(["First Officer", "Captain"])(
                 name: /My availability.*Unavailable/,
             });
             expect(card).toHaveAttribute("href", "/personnel/availability");
+            const personal = within(
+                screen
+                    .getByRole("heading", { name: "My availability" })
+                    .closest("section")!,
+            );
+            expect(personal.getByText("Today")).toBeInTheDocument();
+            const calendar = within(
+                await personal.findByRole("region", {
+                    name: "Personal availability calendar",
+                }),
+            );
+            const today_button = calendar.getByRole("button", {
+                name: `${today}: Unavailable`,
+            });
+            expect(today_button).toHaveAttribute("aria-current", "date");
+            expect(
+                calendar.queryByRole("status", {
+                    name: "Selected date availability",
+                }),
+            ).not.toBeInTheDocument();
+            expect(calendar.queryByRole("tooltip")).not.toBeInTheDocument();
+            const ui = userEvent.setup();
+            if (future.slice(0, 7) !== today.slice(0, 7))
+                await ui.click(
+                    calendar.getByRole("button", { name: "Next month" }),
+                );
+            const future_button = calendar.getByRole("button", {
+                name: `${future}: Available`,
+            });
+            await ui.click(future_button);
+            expect(
+                within(future_button).getByRole("tooltip"),
+            ).toHaveTextContent("Available");
+            await ui.keyboard("{Escape}");
+            expect(calendar.queryByRole("tooltip")).not.toBeInTheDocument();
+            await ui.click(
+                calendar.getByRole("button", { name: "Next month" }),
+            );
+            expect(
+                calendar.queryByRole("button", {
+                    name: `${future}: Available`,
+                }),
+            ).not.toBeInTheDocument();
+            await ui.click(
+                calendar.getByRole("button", { name: "Previous month" }),
+            );
+            expect(
+                calendar.getByRole("button", { name: `${future}: Available` }),
+            ).toBeInTheDocument();
+            const reminders = within(
+                screen
+                    .getByRole("heading", { name: "My reminders" })
+                    .closest("section")!,
+            );
+            expect(
+                reminders.queryByText("Upcoming availability"),
+            ).not.toBeInTheDocument();
             expect(list).toHaveBeenCalledWith(
                 expect.objectContaining({ emp_UUID: "e" }),
             );
@@ -1130,5 +1209,27 @@ it.each([
         expect(
             overview.queryByText("Active parts and supplies", { exact: true }),
         ).not.toBeInTheDocument();
+    },
+);
+
+it.each([
+    ["First Officer", ["Dashboard", "Availability", "Logbook"], true],
+    ["Captain", ["Dashboard", "Availability", "Logbook"], true],
+    [
+        "Pilot Mechanic",
+        ["Dashboard", "Availability", "Logbook", "Maintenance"],
+        true,
+    ],
+    ["First Officer", ["Dashboard", "Availability"], false],
+    ["Inventory Officer", ["Dashboard", "Availability", "Logbook"], false],
+] as const)(
+    "shows Latest flight only for eligible pilot dashboards: %s %j",
+    (position, features, expected) => {
+        state.position = position;
+        state.features = [...features];
+        show();
+        expect(
+            Boolean(screen.queryByRole("heading", { name: "Latest flight" })),
+        ).toBe(expected);
     },
 );
