@@ -5737,21 +5737,79 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
 /* CISTRS: enhanced opt-in functional contrast. */
 /* CISTRS: refined resting borders. */
 @media screen {
-    [data-display-contrast="high"] #main_content :is(input, textarea):not(:disabled, [aria-disabled="true"])::placeholder {
+    [data-display-contrast="high"]
+        #main_content
+        :is(input, textarea):not(
+            :disabled,
+            [aria-disabled="true"]
+        )::placeholder {
         color: #334155;
         opacity: 1;
     }
-    [data-display-contrast="high"] #main_content :is(.text-slate-400, .text-slate-500, .text-slate-600):not(:disabled, [aria-disabled="true"], .text-white):not(:is([class*="bg-[#"], .bg-slate-800, .bg-slate-900, .bg-blue-700, .bg-blue-800, .bg-emerald-700, .bg-emerald-800, .bg-red-700, .bg-red-800, .text-white, :disabled, [aria-disabled="true"])):not(:is([class*="bg-[#"], .bg-slate-800, .bg-slate-900, .bg-blue-700, .bg-blue-800, .bg-emerald-700, .bg-emerald-800, .bg-red-700, .bg-red-800, .text-white, :disabled, [aria-disabled="true"]) *) {
+    [data-display-contrast="high"]
+        #main_content
+        :is(.text-slate-400, .text-slate-500, .text-slate-600):not(
+            :disabled,
+            [aria-disabled="true"],
+            .text-white
+        ):not(
+            :is(
+                [class*="bg-[#"],
+                .bg-slate-800,
+                .bg-slate-900,
+                .bg-blue-700,
+                .bg-blue-800,
+                .bg-emerald-700,
+                .bg-emerald-800,
+                .bg-red-700,
+                .bg-red-800,
+                .text-white,
+                :disabled,
+                [aria-disabled="true"]
+            )
+        ):not(
+            :is(
+                    [class*="bg-[#"],
+                    .bg-slate-800,
+                    .bg-slate-900,
+                    .bg-blue-700,
+                    .bg-blue-800,
+                    .bg-emerald-700,
+                    .bg-emerald-800,
+                    .bg-red-700,
+                    .bg-red-800,
+                    .text-white,
+                    :disabled,
+                    [aria-disabled="true"]
+                )
+                *
+        ) {
         color: #1e293b;
     }
-    [data-display-contrast="high"] #main_content :is(.filter-toolbar, .cistrs-responsive-toolbar) :is(label, p, svg):is(.text-slate-400, .text-slate-500, .text-slate-600, .text-slate-700):not(.text-white, :disabled, [aria-disabled="true"]):not(:is(.text-white, :disabled, [aria-disabled="true"]) *) {
+    [data-display-contrast="high"]
+        #main_content
+        :is(.filter-toolbar, .cistrs-responsive-toolbar)
+        :is(label, p, svg):is(
+            .text-slate-400,
+            .text-slate-500,
+            .text-slate-600,
+            .text-slate-700
+        ):not(.text-white, :disabled, [aria-disabled="true"]):not(
+            :is(.text-white, :disabled, [aria-disabled="true"]) *
+        ) {
         color: #1e293b;
     }
 }
 
 /* CISTRS: opt-in neutral filter surfaces. */
 @media screen {
-    [data-display-contrast="high"] #main_content :is(.filter-toolbar, .cistrs-responsive-toolbar) {
+    [data-display-contrast="high"]
+        #main_content
+        :is(
+            .filter-toolbar,
+            .cistrs-responsive-toolbar,
+            .cistrs-reference-data-filters
+        ) {
         background-color: #e7edf2;
     }
 }
@@ -5761,23 +5819,34 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
 @container compact-record-filters (width >= 37rem) {
     .filter-toolbar.logbook-inline-toolbar {
         display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.45fr) auto;
+        grid-template-columns:
+            minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.45fr)
+            auto;
         align-items: end;
         gap: 0.5rem;
     }
-    .filter-toolbar.logbook-inline-toolbar > :is(.filter-toolbar-search, .filter-toolbar-field) {
+    .filter-toolbar.logbook-inline-toolbar
+        > :is(.filter-toolbar-search, .filter-toolbar-field) {
         width: 100%;
         min-width: 0;
         max-width: 100%;
         grid-template-columns: minmax(0, 1fr);
     }
-    .filter-toolbar.logbook-inline-toolbar :is(input, select, button[role="combobox"], .cistrs-date-range-trigger) {
+    .filter-toolbar.logbook-inline-toolbar
+        :is(
+            input,
+            select,
+            button[role="combobox"],
+            .cistrs-date-range-trigger
+        ) {
         width: 100%;
         min-width: 0;
         max-width: 100%;
         min-height: 2.75rem;
     }
-    .filter-toolbar.logbook-inline-toolbar > .filter-toolbar-field :is(select, button[role="combobox"], .cistrs-date-range-trigger) {
+    .filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-field
+        :is(select, button[role="combobox"], .cistrs-date-range-trigger) {
         padding-inline: 0.5rem;
     }
     .filter-toolbar.logbook-inline-toolbar .cistrs-date-range-trigger > span {
@@ -5796,7 +5865,9 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
         width: auto;
         max-width: none;
     }
-    .filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > :is(a, button) {
+    .filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > :is(a, button) {
         flex: 0 0 auto;
         min-height: 2.75rem;
         padding-inline: 0.625rem;
@@ -5806,21 +5877,32 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
 }
 /* An active reset action should not force the main controls into a second row. */
 @container compact-record-filters (37rem <= width < 58rem) {
-    .filter-toolbar.logbook-inline-toolbar:has(> .filter-toolbar-actions > [data-compact-filter-clear]) {
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.45fr) auto auto;
+    .filter-toolbar.logbook-inline-toolbar:has(
+            > .filter-toolbar-actions > [data-compact-filter-clear]
+        ) {
+        grid-template-columns:
+            minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.45fr)
+            auto auto;
         column-gap: 0.375rem;
     }
-    .filter-toolbar.logbook-inline-toolbar:has(> .filter-toolbar-actions > [data-compact-filter-clear]) > .filter-toolbar-actions {
+    .filter-toolbar.logbook-inline-toolbar:has(
+            > .filter-toolbar-actions > [data-compact-filter-clear]
+        )
+        > .filter-toolbar-actions {
         display: contents;
     }
-    .filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > [data-compact-filter-clear] {
+    .filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > [data-compact-filter-clear] {
         grid-row: 2;
         grid-column: 1 / -1;
         justify-self: end;
     }
 }
 @container compact-record-filters (width >= 58rem) {
-    .filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > :is(a, button) {
+    .filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > :is(a, button) {
         padding-inline: 0.875rem;
     }
 }
@@ -5834,29 +5916,41 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
         animation: cistrs-search-hint-b 180ms ease-out both;
     }
     @keyframes cistrs-search-hint-a {
-        from { opacity: 0; }
-        to { opacity: 1; }
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
     }
     @keyframes cistrs-search-hint-b {
-        from { opacity: 0; }
-        to { opacity: 1; }
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
     }
 }
 
 /* CISTRS: stable Logbook search slot. */
 /* A changing hint must never influence intrinsic control or track widths. */
-.cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-search {
+.cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+    > .filter-toolbar-search {
     min-width: 0;
     max-width: 100%;
     width: 100%;
     grid-template-columns: minmax(0, 1fr);
 }
-.cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-search > div {
+.cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+    > .filter-toolbar-search
+    > div {
     min-width: 0;
     max-width: 100%;
     width: 100%;
 }
-.cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar input[type="search"] {
+.cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+    input[type="search"] {
     box-sizing: border-box;
     field-sizing: fixed;
     width: 100%;
@@ -5868,43 +5962,60 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
 @container compact-record-filters (width >= 37rem) {
     .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar {
         display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.45fr) max-content max-content;
+        grid-template-columns:
+            minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.45fr)
+            max-content max-content;
         align-items: end;
         gap: 0.5rem;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-search {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-search {
         grid-column: 1;
         grid-row: 1;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-field:not(.record-range-field) {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-field:not(.record-range-field) {
         grid-column: 2;
         grid-row: 1;
         min-width: 0;
         width: 100%;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .record-range-field {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .record-range-field {
         grid-column: 3;
         grid-row: 1;
         min-width: 0;
         width: 100%;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions {
         display: contents;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > :is(a, button):not([data-compact-filter-clear]) {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > :is(a, button):not([data-compact-filter-clear]) {
         grid-row: 1;
         align-self: end;
         width: auto;
         min-width: max-content;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > :is(a, button):not([data-compact-filter-clear]):first-child,
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > [data-compact-filter-clear] + :is(a, button) {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > :is(a, button):not([data-compact-filter-clear]):first-child,
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > [data-compact-filter-clear]
+        + :is(a, button) {
         grid-column: 4;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > :is(a, button):not([data-compact-filter-clear]):last-child {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > :is(a, button):not([data-compact-filter-clear]):last-child {
         grid-column: 5;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions > [data-compact-filter-clear] {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions
+        > [data-compact-filter-clear] {
         grid-column: 1 / -1;
         grid-row: 2;
         justify-self: end;
@@ -5914,16 +6025,21 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
 @container compact-record-filters (34rem <= width < 37rem) {
     .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar {
         display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.45fr);
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(
+                0,
+                1.45fr
+            );
         align-items: end;
         gap: 0.5rem;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-field {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-field {
         min-width: 0;
         width: 100%;
         grid-template-columns: minmax(0, 1fr);
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar > .filter-toolbar-actions {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar
+        > .filter-toolbar-actions {
         grid-column: 1 / -1;
         display: flex;
         flex-wrap: wrap;
@@ -5944,25 +6060,29 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
         align-items: end;
         gap: 0.5rem;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"] > .filter-toolbar-search {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"]
+        > .filter-toolbar-search {
         grid-column: 1;
         grid-row: 1;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"] > .filter-toolbar-field:not(.record-range-field) {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"]
+        > .filter-toolbar-field:not(.record-range-field) {
         grid-column: 2;
         grid-row: 1;
         min-width: 0;
         width: 100%;
         grid-template-columns: minmax(0, 1fr);
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"] > .record-range-field {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"]
+        > .record-range-field {
         grid-column: 3;
         grid-row: 1;
         min-width: 0;
         width: 100%;
         grid-template-columns: minmax(0, 1fr);
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"] > .filter-toolbar-actions {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"]
+        > .filter-toolbar-actions {
         display: flex;
         grid-column: 1 / -1;
         grid-row: 2;
@@ -5975,7 +6095,9 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
         margin: 0;
         gap: 0.5rem;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"] > .filter-toolbar-actions > :is(a, button) {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"]
+        > .filter-toolbar-actions
+        > :is(a, button) {
         flex: 0 0 auto;
         min-width: 0;
         width: auto;
@@ -5983,7 +6105,9 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
         min-height: 2.75rem;
         white-space: nowrap;
     }
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"] > .filter-toolbar-actions > [data-compact-filter-clear] {
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"]
+        > .filter-toolbar-actions
+        > [data-compact-filter-clear] {
         margin-inline-end: auto;
         padding-inline: 0.25rem;
     }
@@ -5997,16 +6121,29 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
         --logbook-date-track: clamp(6.5rem, 18cqw, 15rem);
     }
     .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar[data-search-expanded="true"] {
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, var(--logbook-date-track));
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(
+                0,
+                var(--logbook-date-track)
+            );
     }
 }
 @container compact-record-filters (34rem <= width < 37rem) {
     .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar {
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, var(--logbook-date-track));
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(
+                0,
+                var(--logbook-date-track)
+            );
     }
 }
 @container compact-record-filters (width >= 37rem) {
-    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar:not([data-search-expanded="true"]) {
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, var(--logbook-date-track)) max-content max-content;
+    .cistrs-responsive-toolbar.filter-toolbar.logbook-inline-toolbar:not(
+            [data-search-expanded="true"]
+        ) {
+        grid-template-columns:
+            minmax(0, 1.35fr) minmax(0, 1fr) minmax(
+                0,
+                var(--logbook-date-track)
+            )
+            max-content max-content;
     }
 }

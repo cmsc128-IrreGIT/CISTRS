@@ -289,7 +289,13 @@ function OverviewDetails({ entries }: { entries: OverviewDetailEntries }) {
     );
 }
 
-function OverviewWorkDetails({ entries }: { entries: OverviewDetailEntries }) {
+function OverviewWorkDetails({
+    entries,
+    compact = false,
+}: {
+    entries: OverviewDetailEntries;
+    compact?: boolean;
+}) {
     // Order only the entries already supplied by the page. Do not add private fields.
     const compact_work_order = [
         "Full name",
@@ -313,10 +319,12 @@ function OverviewWorkDetails({ entries }: { entries: OverviewDetailEntries }) {
         .filter((entry) => !is_contact(entry))
         .sort((a, b) => rank(a.label) - rank(b.label));
     const contacts = entries.filter(is_contact);
-    // Basic colleague cards can sit beside a photo; retain their two-column layout.
-    const grid_class =
-        "min-w-0 [&>dl]:gap-x-5 [&>dl]:gap-y-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere" +
-        (contacts.length ? " lg:[&>dl]:grid-cols-3" : "");
+    // Keep the previous mobile layout; compact read-only details on wide desktops.
+    // Keep the full-access work and contact layout unchanged.
+    const grid_class = compact
+        ? "min-w-0 [&>dl]:gap-x-5 [&>dl]:gap-y-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere xl:[&>dl]:grid-cols-3 xl:[&>dl]:gap-y-3"
+        : "min-w-0 [&>dl]:gap-x-5 [&>dl]:gap-y-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere" +
+          (contacts.length ? " lg:[&>dl]:grid-cols-3" : "");
     return (
         <div className="min-w-0 space-y-4">
             <div className={grid_class}>
@@ -572,7 +580,7 @@ export default function PersonnelDetailsPage() {
                                 Work information
                             </h2>
                             <div
-                                className={`grid gap-3 md:gap-5 items-stretch ${!directory.full_access && has_photo ? "md:grid-cols-[12rem_minmax(0,1fr)]" : ""}`}
+                                className={`grid min-w-0 gap-3 md:gap-5 items-stretch ${!directory.full_access && has_photo ? "grid-cols-[minmax(0,1fr)] md:grid-cols-[12rem_minmax(0,1fr)] xl:grid-cols-[10rem_minmax(0,1fr)] xl:min-h-40 xl:gap-4" : ""}`}
                             >
                                 {!directory.full_access && has_photo && (
                                     <PersonnelPhoto
@@ -584,8 +592,11 @@ export default function PersonnelDetailsPage() {
                                         on_saved={directory.reload}
                                     />
                                 )}
-                                <div className="rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0">
+                                <div
+                                    className={`rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0 ${!directory.full_access ? "min-w-0 xl:flex xl:flex-col xl:justify-center" : ""}`}
+                                >
                                     <OverviewWorkDetails
+                                        compact={!directory.full_access}
                                         entries={[
                                             ...(!directory.full_access
                                                 ? [
