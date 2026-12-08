@@ -15,32 +15,51 @@ const hint_interval_ms = 4000;
 const motion_query = "(prefers-reduced-motion: reduce)";
 
 function reduced_motion_snapshot() {
-    return typeof window === "undefined" ||
-        (typeof window.matchMedia === "function" && window.matchMedia(motion_query).matches);
+    return (
+        typeof window === "undefined" ||
+        (typeof window.matchMedia === "function" &&
+            window.matchMedia(motion_query).matches)
+    );
 }
 
 function subscribe_motion(callback: () => void) {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+    if (
+        typeof window === "undefined" ||
+        typeof window.matchMedia !== "function"
+    )
+        return () => {};
     const media = window.matchMedia(motion_query);
     media.addEventListener?.("change", callback);
     return () => media.removeEventListener?.("change", callback);
 }
 
-function useSearchHint(base: string, hints: readonly string[] | undefined, value: string) {
+function useSearchHint(
+    base: string,
+    hints: readonly string[] | undefined,
+    value: string,
+) {
     const [focused, set_focused] = useState(false);
     const [index, set_index] = useState(0);
-    const reduced_motion = useSyncExternalStore(subscribe_motion, reduced_motion_snapshot, () => true);
+    const reduced_motion = useSyncExternalStore(
+        subscribe_motion,
+        reduced_motion_snapshot,
+        () => true,
+    );
     const count = hints?.length ?? 0;
     const enabled = count > 0 && !focused && !value && !reduced_motion;
 
     // One pass, then return to the original placeholder. No continuous motion.
     useEffect(() => {
         if (!enabled || index > count) return;
-        const timer = window.setTimeout(() => set_index((current) => current + 1), hint_interval_ms);
+        const timer = window.setTimeout(
+            () => set_index((current) => current + 1),
+            hint_interval_ms,
+        );
         return () => window.clearTimeout(timer);
     }, [enabled, index, count]);
 
-    const current = enabled && index > 0 && index <= count ? hints?.[index - 1] : undefined;
+    const current =
+        enabled && index > 0 && index <= count ? hints?.[index - 1] : undefined;
     return {
         placeholder: current ?? base,
         animation: current ? (index % 2 ? "a" : "b") : undefined,

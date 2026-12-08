@@ -30,25 +30,64 @@ export default function ResponsiveFilterToolbar({
     return (
         <div className="cistrs-mobile-filter-shell">
             <div
-                data-search-expanded={expand_search_on_focus && (search_engaged || search_active || (expand_aircraft_on_focus && aircraft_active)) ? "true" : undefined}
-                onFocusCapture={expand_search_on_focus ? (event) => {
-                    const target = event.target;
-                    if (!(target instanceof Element)) return;
-                    if (target.closest(".filter-toolbar-search")) {
-                        set_search_engaged(true);
-                    } else if (expand_aircraft_on_focus && target.closest("[data-logbook-aircraft-filter]")) {
-                        // Pointer activation of a custom trigger completes before moving it.
-                        if (!target.matches("button") || target.matches(":focus-visible")) set_search_engaged(true);
-                    }
-                } : undefined}
-                onClickCapture={expand_aircraft_on_focus ? (event) => {
-                    if (event.target instanceof Element && event.target.closest("[data-logbook-aircraft-filter]")) set_search_engaged(true);
-                } : undefined}
-                onBlurCapture={expand_search_on_focus ? (event) => {
-                    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-                        set_search_engaged(false);
-                    }
-                } : undefined}
+                data-search-expanded={
+                    expand_search_on_focus &&
+                    (search_engaged ||
+                        search_active ||
+                        (expand_aircraft_on_focus && aircraft_active))
+                        ? "true"
+                        : undefined
+                }
+                onFocusCapture={
+                    expand_search_on_focus
+                        ? (event) => {
+                              const target = event.target;
+                              if (!(target instanceof Element)) return;
+                              if (target.closest(".filter-toolbar-search")) {
+                                  set_search_engaged(true);
+                              } else if (
+                                  expand_aircraft_on_focus &&
+                                  target.closest(
+                                      "[data-logbook-aircraft-filter]",
+                                  )
+                              ) {
+                                  // Pointer activation of a custom trigger completes before moving it.
+                                  if (
+                                      !target.matches("button") ||
+                                      target.matches(":focus-visible")
+                                  )
+                                      set_search_engaged(true);
+                              }
+                          }
+                        : undefined
+                }
+                onClickCapture={
+                    expand_aircraft_on_focus
+                        ? (event) => {
+                              if (
+                                  event.target instanceof Element &&
+                                  event.target.closest(
+                                      "[data-logbook-aircraft-filter]",
+                                  )
+                              )
+                                  set_search_engaged(true);
+                          }
+                        : undefined
+                }
+                onBlurCapture={
+                    expand_search_on_focus
+                        ? (event) => {
+                              if (
+                                  !(event.relatedTarget instanceof Node) ||
+                                  !event.currentTarget.contains(
+                                      event.relatedTarget,
+                                  )
+                              ) {
+                                  set_search_engaged(false);
+                              }
+                          }
+                        : undefined
+                }
                 className={`${className} cistrs-responsive-toolbar`}
                 data-compact-filters={expanded ? "expanded" : "collapsed"}
             >
