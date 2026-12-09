@@ -9,7 +9,11 @@ export default function DashboardTable({
 }: {
     caption: string;
     headers: ReactNode[];
-    rows: { id: string; cells: ReactNode[] }[];
+    rows: {
+        id: string;
+        cells: ReactNode[];
+        alert_tone?: "danger" | "warning";
+    }[];
     empty: string;
     scroll?: boolean;
 }) {
@@ -44,12 +48,13 @@ export default function DashboardTable({
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-[#dbe3ed] bg-[#f4f7fa] font-medium">
-                    {rows.map(({ id, cells }, cistrs_row_index) => (
+                    {rows.map(({ id, cells, alert_tone }, cistrs_row_index) => (
                         <tr
                             data-cistrs-row-tone={
                                 cistrs_row_index % 2 === 0 ? "odd" : "even"
                             }
                             key={id}
+                            data-alert-tone={alert_tone}
                         >
                             {cells.map((cell, index) => (
                                 <td

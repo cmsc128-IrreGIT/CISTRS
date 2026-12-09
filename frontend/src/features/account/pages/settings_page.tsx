@@ -1,4 +1,5 @@
 import DisplayContrastPreference from "../components/display_contrast_preference";
+import DisplayThemePreference from "../components/display_theme_preference";
 import {
     ChevronRight,
     Bell,
@@ -335,6 +336,7 @@ export default function SettingsPage() {
                 )}
                 {current.id === "display" && (
                     <Card title="Workspace display" header_tone="subtle">
+                        <DisplayThemePreference />
                         <div className="grid min-w-0 grid-cols-1 items-center gap-3 @lg/settings:grid-cols-[minmax(0,1fr)_10rem]">
                             <div>
                                 <label

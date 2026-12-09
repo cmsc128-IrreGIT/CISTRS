@@ -108,6 +108,13 @@ export default function PendingMaintenanceCard({
                             return (
                                 <li
                                     key={record.id}
+                                    data-alert-tone={
+                                        overdue
+                                            ? "danger"
+                                            : soon
+                                              ? "warning"
+                                              : undefined
+                                    }
                                     className="dashboard-maintenance-entry rounded-md bg-[#f4f7fa] p-2.5"
                                 >
                                     <div className="min-w-0">
@@ -145,6 +152,7 @@ export default function PendingMaintenanceCard({
                                     <div className="dashboard-maintenance-entry-meta">
                                         <div className="flex justify-end">
                                             <StatusBadge
+                                                variant="prominent"
                                                 tone={
                                                     overdue
                                                         ? "danger"
