@@ -13,14 +13,18 @@ const tone_styles: Record<StatusTone, string> = {
 type StatusBadgeProps = {
     children: ReactNode;
     tone?: StatusTone;
+    variant?: "default" | "prominent";
 };
 
 export default function StatusBadge({
     children,
     tone = "neutral",
+    variant = "default",
 }: StatusBadgeProps) {
     return (
         <span
+            data-status-tone={tone}
+            data-status-variant={variant}
             className={`inline-flex shrink-0 items-center self-start whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${tone_styles[tone]}`}
         >
             {children}

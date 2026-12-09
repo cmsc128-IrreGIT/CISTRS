@@ -82,6 +82,12 @@ export default function StockAlertsCard({
                     const expires = expiry_alert(item.expiry_date);
                     return {
                         id: item.part_UUID,
+                        alert_tone:
+                            status === "out_of_stock" || expires === "expired"
+                                ? ("danger" as const)
+                                : status === "low_stock" || expires
+                                  ? ("warning" as const)
+                                  : undefined,
                         cells: [
                             <Link
                                 to={`/inventory/${item.part_UUID}`}
@@ -93,6 +99,7 @@ export default function StockAlertsCard({
                             <div className="flex flex-col items-start gap-1">
                                 {status !== "in_stock" && (
                                     <StatusBadge
+                                        variant="prominent"
                                         tone={
                                             status === "out_of_stock"
                                                 ? "danger"
@@ -107,6 +114,7 @@ export default function StockAlertsCard({
                                 {expires && (
                                     <>
                                         <StatusBadge
+                                            variant="prominent"
                                             tone={
                                                 expires === "expired"
                                                     ? "danger"

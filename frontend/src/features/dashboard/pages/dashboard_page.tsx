@@ -316,6 +316,7 @@ export default function DashboardPage() {
             inline_value: true,
             value: (
                 <StatusBadge
+                    variant="prominent"
                     tone={
                         availability === "Available"
                             ? "success"

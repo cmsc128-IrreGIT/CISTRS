@@ -72,6 +72,7 @@ export default function DashboardOverview({
                             <>
                                 <div className="flex min-w-0 items-center gap-2">
                                     <span
+                                        data-overview-icon=""
                                         className={`grid size-6 shrink-0 place-items-center rounded-md ${tone ? "" : "bg-[#e9f0f8]"}`}
                                     >
                                         <Icon size={16} aria-hidden="true" />
@@ -116,6 +117,7 @@ export default function DashboardOverview({
                                 key={label}
                                 to={to}
                                 title={title}
+                                data-overview-tone={tone ?? "neutral"}
                                 className={`${className} hover:brightness-95`}
                             >
                                 {content}
@@ -124,6 +126,7 @@ export default function DashboardOverview({
                             <div
                                 key={label}
                                 title={title}
+                                data-overview-tone={tone ?? "neutral"}
                                 className={className}
                             >
                                 {content}
