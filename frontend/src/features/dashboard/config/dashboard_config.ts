@@ -13,6 +13,9 @@ type Metric =
     | "aircraft"
     | "pending"
     | "due"
+    | "overdue_tasks"
+    | "due_soon_tasks"
+    | "monthly_work"
     | "requests"
     | "work"
     | "availability"
@@ -57,8 +60,8 @@ const dashboards: Record<Workspace, DashboardConfig> = {
         activity: "inventory",
     },
     mechanic: {
-        metrics: ["due", "work"],
-        panels: ["work", "aircraft", "maintenance"],
+        metrics: ["overdue_tasks", "due_soon_tasks", "monthly_work"],
+        panels: ["maintenance", "work", "aircraft"],
         activity: "maintenance",
     },
     pilot: {
@@ -123,6 +126,9 @@ export function get_dashboard_config(
         aircraft,
         pending: maintenance,
         due: maintenance,
+        overdue_tasks: maintenance,
+        due_soon_tasks: maintenance,
+        monthly_work: maintenance,
         work: maintenance,
         checklists: pilot && logbook,
         staff_availability: manages_availability,

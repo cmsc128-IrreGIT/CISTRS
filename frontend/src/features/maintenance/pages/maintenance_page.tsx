@@ -30,6 +30,12 @@ import useMaintenanceRecords from "../hooks/use_maintenance_records";
 import MaintenanceRecordDialog from "../components/maintenance_record_dialog";
 import { maintenance_service } from "../services/maintenance_service";
 import { maintenance_id } from "../types/maintenance_types";
+import { maintenance_summary } from "../utils/maintenance_summary";
+import {
+    matches_maintenance_view,
+    maintenance_view_labels,
+    parse_maintenance_view,
+} from "../utils/maintenance_record_view";
 import {
     format_due_date,
     format_due_interval,
@@ -69,6 +75,7 @@ export default function MaintenancePage({
         ? params.get("tab")!
         : "overview";
     const registration = params.get("aircraft") ?? "";
+    const record_view = parse_maintenance_view(params.get("view"));
     const [search, set_search] = useState("");
     const [status, set_status] = useState("");
     const [editor, set_editor] = useState<Editor | null>(null);
@@ -170,6 +177,11 @@ export default function MaintenancePage({
     const rows = overview_records.filter(
         (row) =>
             (!status || row.due_status === status) &&
+            (!record_view ||
+                matches_maintenance_view(
+                    maintenance_summary(row),
+                    record_view,
+                )) &&
             [
                 row.aircraft.registration,
                 "ad_UUID" in row
@@ -179,7 +191,7 @@ export default function MaintenancePage({
     );
     const { visible_rows, footer } = useTablePagination(
         rows,
-        JSON.stringify([tab, registration, search, status]),
+        JSON.stringify([tab, registration, search, status, record_view]),
     );
     function close_editor() {
         set_editor(null);
@@ -219,7 +231,7 @@ export default function MaintenancePage({
                     {tabs.map(({ id, label, icon: Icon }) => (
                         <Link
                             key={id}
-                            to={`/maintenance?${new URLSearchParams({ tab: id, ...(registration ? { aircraft: registration } : {}) })}`}
+                            to={`/maintenance?${new URLSearchParams({ tab: id, ...(registration ? { aircraft: registration } : {}), ...(record_view ? { view: record_view } : {}) })}`}
                             aria-current={tab === id ? "page" : undefined}
                             className={workspace_tab_style(tab === id)}
                         >
@@ -228,8 +240,32 @@ export default function MaintenancePage({
                         </Link>
                     ))}
                 </WorkspaceTabs>
+                {record_view && (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                        <span>
+                            Showing:{" "}
+                            <strong>
+                                {maintenance_view_labels[record_view]}
+                            </strong>
+                        </span>
+                        <button
+                            type="button"
+                            className="text-link font-medium"
+                            onClick={() => {
+                                const next = new URLSearchParams(params);
+                                next.delete("view");
+                                set_params(next, { replace: true });
+                            }}
+                        >
+                            Remove view filter
+                        </button>
+                    </div>
+                )}
                 <ResponsiveFilterToolbar
-                    active_count={[registration, status].filter(Boolean).length}
+                    active_count={
+                        [registration, status, record_view].filter(Boolean)
+                            .length
+                    }
                     search_active={Boolean(search.trim())}
                     className="filter-toolbar inline-record-toolbar mb-4 rounded-lg bg-slate-50 p-3"
                 >
@@ -282,14 +318,17 @@ export default function MaintenancePage({
                         </FormSelect>
                     </label>
                     <div className="filter-toolbar-actions">
-                        {(search || status || registration) && (
+                        {(search || status || registration || record_view) && (
                             <Button
                                 data-compact-filter-clear=""
                                 variant="ghost"
                                 onClick={() => {
                                     set_search("");
                                     set_status("");
-                                    choose_aircraft("");
+                                    const next = new URLSearchParams(params);
+                                    next.delete("aircraft");
+                                    next.delete("view");
+                                    set_params(next, { replace: true });
                                 }}
                             >
                                 Clear filters

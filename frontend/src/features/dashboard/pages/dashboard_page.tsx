@@ -5,6 +5,7 @@ import {
 import {
     BookOpen,
     CalendarDays,
+    Clock,
     CircleAlert,
     ClipboardCheck,
     Package,
@@ -15,6 +16,7 @@ import {
     Users,
 } from "lucide-react";
 import { Fragment } from "react";
+import { matches_maintenance_view } from "../../maintenance/utils/maintenance_record_view";
 import { Link } from "react-router";
 import { useAuth } from "../../auth/hooks/auth_context";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
@@ -180,7 +182,57 @@ export default function DashboardPage() {
         );
     }
     const availability = summary.current_availability?.status;
+    const overdue_tasks = summary.pending_maintenance.filter((row) =>
+        matches_maintenance_view(row, "overdue"),
+    ).length;
+    const due_soon_tasks = summary.pending_maintenance.filter((row) =>
+        matches_maintenance_view(row, "soon"),
+    ).length;
+    const monthly_work = summary.completed_work.filter((row) =>
+        matches_maintenance_view(row, "month", summary.today),
+    ).length;
+    function maintenance_count(count: number) {
+        return summary.maintenance_state.loading
+            ? "Loading..."
+            : summary.maintenance_state.error
+              ? "Unavailable"
+              : count;
+    }
     const metrics = {
+        overdue_tasks: {
+            label: "Overdue tasks",
+            value: maintenance_count(overdue_tasks),
+            icon: TriangleAlert,
+            tone:
+                !summary.maintenance_state.loading &&
+                !summary.maintenance_state.error &&
+                overdue_tasks > 0
+                    ? "danger"
+                    : undefined,
+            to: "/maintenance?view=overdue",
+        },
+        due_soon_tasks: {
+            label: "Due soon",
+            detail: "30 days / 20 flight hrs",
+            hint: "Not overdue; within 30 calendar days or 20 remaining flight hours",
+            value: maintenance_count(due_soon_tasks),
+            icon: Clock,
+            tone:
+                !summary.maintenance_state.loading &&
+                !summary.maintenance_state.error &&
+                due_soon_tasks > 0
+                    ? "warning"
+                    : undefined,
+            to: "/maintenance?view=soon",
+        },
+        monthly_work: {
+            label: "Accomplishments",
+            detail: "This month",
+            hint: "AD and CPCP records with a latest accomplishment date this month",
+            value: maintenance_count(monthly_work),
+            icon: ClipboardCheck,
+            to: "/maintenance?view=month",
+        },
         management: {
             label: "System Management",
             icon: ShieldCheck,
@@ -346,7 +398,7 @@ export default function DashboardPage() {
     };
     const covered_paths = [
         ...config.metrics
-            .map((key) => (metrics[key] as DashboardSummary).to)
+            .map((key) => (metrics[key] as DashboardSummary).to?.split("?")[0])
             .filter((to): to is string => Boolean(to)),
         ...config.panels.map((key) => panel_paths[key]),
     ];
@@ -472,33 +524,65 @@ export default function DashboardPage() {
                         </button>
                     </div>
                 ) : summary.completed_work.length ? (
-                    <ul
-                        className="space-y-2 dashboard-scroll thin-scrollbar"
+                    <div
+                        role="region"
                         aria-label="Recent maintenance accomplishments"
                         tabIndex={0}
+                        className="thin-scrollbar dashboard-scroll dashboard-maintenance-list rounded-md"
                     >
-                        {summary.completed_work.map((row) => (
-                            <li
-                                key={row.id}
-                                className="rounded-md bg-[#f4f7fa] p-2.5 text-sm"
-                            >
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                    <Link
-                                        to={`/maintenance/${row.id}`}
-                                        className="font-semibold text-link"
-                                    >
-                                        {row.title}
-                                    </Link>
-                                    <StatusBadge tone="success">
-                                        Accomplishment recorded
-                                    </StatusBadge>
-                                </div>
-                                <p className="mt-1 text-xs text-slate-600">
-                                    {row.aircraft}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
+                        <ul className="space-y-2">
+                            {summary.completed_work.map((row) => (
+                                <li
+                                    key={row.id}
+                                    className="dashboard-maintenance-entry rounded-md bg-[#f4f7fa] p-2.5"
+                                >
+                                    <div className="min-w-0">
+                                        <Link
+                                            to={`/maintenance/${row.id}`}
+                                            className="dashboard-maintenance-entry-title text-sm font-semibold text-link"
+                                            title={row.title}
+                                        >
+                                            {row.title}
+                                        </Link>
+                                        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-600">
+                                            <Plane
+                                                size={13}
+                                                aria-hidden="true"
+                                                className="shrink-0"
+                                            />
+                                            <span>
+                                                {row.aircraft ||
+                                                    "Unassigned aircraft"}
+                                            </span>
+                                            {row.maintenance_type && (
+                                                <>
+                                                    <span aria-hidden="true">
+                                                        ·
+                                                    </span>
+                                                    <span>
+                                                        {row.maintenance_type}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </p>
+                                    </div>
+                                    <div className="dashboard-maintenance-entry-meta">
+                                        <div className="flex justify-end">
+                                            <StatusBadge tone="success">
+                                                Accomplished
+                                            </StatusBadge>
+                                        </div>
+                                        <p className="text-xs text-slate-600">
+                                            Performed:{" "}
+                                            <DashboardDate
+                                                value={row.accomplished_date}
+                                            />
+                                        </p>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
                 ) : (
                     <p className="text-sm text-slate-600">
                         No maintenance accomplishments recorded.
@@ -797,6 +881,7 @@ export default function DashboardPage() {
             </h1>
             {(config.metrics.length > 0 || user) && (
                 <DashboardOverview
+                    balanced_four={workspace === "mechanic"}
                     summaries={[
                         ...config.metrics.map((key) => metrics[key]),
                         ...dashboard_quick_access(
@@ -831,6 +916,14 @@ export default function DashboardPage() {
             {operational_panels.length > 0 && (
                 <div
                     className={`dashboard-grid ${uses_inventory && operational_panels.length === 3 ? "dashboard-inventory-layout" : ""}`}
+                    data-compact-maintenance={
+                        workspace === "mechanic" &&
+                        operational_panels.length === 2 &&
+                        operational_panels.includes("work") &&
+                        operational_panels.includes("maintenance")
+                            ? "true"
+                            : undefined
+                    }
                 >
                     {operational_panels.map((key) => (
                         <Fragment key={key}>{panels[key]}</Fragment>

@@ -104,7 +104,7 @@ describe("role-specific dashboard monitoring", () => {
         expect(
             get_dashboard_config("mechanic", ["Maintenance", "Aircraft"], false)
                 .panels,
-        ).toEqual(["work", "aircraft", "maintenance"]);
+        ).toEqual(["maintenance", "work", "aircraft"]);
         expect(
             get_dashboard_config(
                 "inventory_mechanic",

@@ -27,7 +27,9 @@ export default function PendingMaintenanceCard({
 }) {
     const [view, set_view] = useState("all");
     const overdue_records = maintenance.filter((row) => row.overdue);
-    const due_soon = maintenance.filter(maintenance_due_soon);
+    const due_soon = maintenance.filter((record) =>
+        maintenance_due_soon(record),
+    );
     const visible =
         view === "overdue"
             ? overdue_records

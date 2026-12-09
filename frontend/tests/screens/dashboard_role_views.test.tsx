@@ -335,6 +335,23 @@ it.each([
             expect(
                 await activity.findByRole("cell", { name }),
             ).toBeInTheDocument();
+            if (position === "Mechanic") {
+                const recent = within(
+                    await screen.findByRole("region", {
+                        name: "Recent maintenance accomplishments",
+                    }),
+                );
+                expect(
+                    recent.getByRole("link", { name: "Inspection" }),
+                ).toHaveAttribute("href", "/maintenance/task-1");
+                expect(recent.getByText("RP-C200B")).toBeInTheDocument();
+                expect(recent.getByText("CPCP")).toBeInTheDocument();
+                expect(recent.getByText("Accomplished")).toBeInTheDocument();
+                expect(recent.getByText("30 Nov 2026")).toHaveAttribute(
+                    "datetime",
+                    "2026-11-30",
+                );
+            }
         } finally {
             view.unmount();
 
@@ -368,8 +385,8 @@ it.each([
     ],
     [
         "Mechanic",
-        "Accomplishment records",
-        ["Recent maintenance", "Aircraft status", "Pending Maintenance"],
+        "Accomplishments",
+        ["Pending Maintenance", "Recent maintenance", "Aircraft status"],
     ],
     [
         "Pilot",
@@ -1133,6 +1150,17 @@ it("merges only permitted relevant shortcuts into the mechanic overview", async 
         overview.getByRole("link", { name: "Stock availability" }),
     ).toHaveAttribute("href", "/inventory");
     expect(
+        overview.getByText("Overdue tasks", { exact: true }).closest("a"),
+    ).toHaveAttribute("href", "/maintenance?view=overdue");
+    expect(
+        overview.getByText("Due soon", { exact: true }).closest("a"),
+    ).toHaveAttribute("href", "/maintenance?view=soon");
+    expect(
+        overview.getByText("Accomplishments", { exact: true }).closest("a"),
+    ).toHaveAttribute("href", "/maintenance?view=month");
+    expect(overview.getByText("This month")).toBeInTheDocument();
+    expect(overview.getByText("30 days / 20 flight hrs")).toBeInTheDocument();
+    expect(
         overview.queryByRole("link", { name: "Aircraft" }),
     ).not.toBeInTheDocument();
     expect(
@@ -1154,7 +1182,7 @@ it.each([
     [
         "Chief Aircraft Mechanic",
         ["Dashboard", "Aircraft", "Maintenance", "Inventory"],
-        ["Due soon", "Accomplishment records", "Stock availability"],
+        ["Overdue tasks", "Due soon", "Accomplishments", "Stock availability"],
     ],
     [
         "Captain",
@@ -1233,3 +1261,19 @@ it.each([
         ).toBe(expected);
     },
 );
+
+it("uses a compact maintenance pair for mechanics without aircraft access", () => {
+    state.position = "Chief Aircraft Mechanic";
+    state.features = ["Dashboard", "Maintenance", "Inventory"];
+    show();
+    const pending = screen.getByRole("heading", {
+        name: "Pending Maintenance",
+    });
+    const grid = pending.closest(".dashboard-grid")!;
+    expect(grid).toHaveAttribute("data-compact-maintenance", "true");
+    expect(
+        within(grid as HTMLElement)
+            .getAllByRole("heading", { level: 2 })
+            .map((heading) => heading.textContent),
+    ).toEqual(["Pending Maintenance", "Recent maintenance"]);
+});

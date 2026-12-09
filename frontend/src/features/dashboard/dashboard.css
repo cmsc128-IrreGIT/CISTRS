@@ -570,3 +570,39 @@
         flex: 0 0 auto;
     }
 }
+
+/* Mechanic dashboard: natural equal-height maintenance cards. */
+.dashboard-grid[data-compact-maintenance="true"] > section {
+    min-height: 0;
+}
+
+/* Mechanic overview: four, two, or one columns based on workspace width. */
+.dashboard-overview-grid[data-balanced-four="true"] {
+    grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 32rem) {
+    .dashboard-overview-grid[data-balanced-four="true"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@container (min-width: 62rem) {
+    .dashboard-overview-grid[data-balanced-four="true"] {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+/* CISTRS: high contrast maintenance dashboard entries. */
+@media screen {
+    [data-display-contrast="high"] .dashboard-maintenance-entry {
+        background-color: #dce5ee;
+    }
+    [data-display-contrast="high"] .dashboard-maintenance-entry:hover,
+    [data-display-contrast="high"] .dashboard-maintenance-entry:focus-within {
+        background-color: #d1deea;
+    }
+    [data-display-contrast="high"]
+        .dashboard-maintenance-entry
+        p.text-slate-600 {
+        color: #1e293b;
+    }
+}
