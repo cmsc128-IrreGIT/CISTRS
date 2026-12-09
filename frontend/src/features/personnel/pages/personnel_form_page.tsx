@@ -605,7 +605,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                                 maxLength={100}
                                 required
                                 value={selected}
-                                placeholder="Enter department name"
+                                placeholder={"e.g. Flight Operations"}
                                 className={input_style}
                                 onChange={(event) =>
                                     update_field(

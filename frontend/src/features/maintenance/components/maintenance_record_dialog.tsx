@@ -321,6 +321,29 @@ export default function MaintenanceRecordDialog({
                     ) : field.multiline ? (
                         <textarea
                             {...props}
+                            placeholder={
+                                (
+                                    {
+                                        "FAA AD number": "e.g. 2026-01-01",
+                                        Subject: "e.g. Landing gear inspection",
+                                        "Compliance method":
+                                            "e.g. Inspection per service bulletin",
+                                        "Mechanic license number":
+                                            "e.g. AMT-12345",
+                                        "Amendment number": "e.g. 39-12345",
+                                        Frequency:
+                                            "e.g. Every 100 flight hours",
+                                        "Next due hours": "e.g. 1500.00",
+                                        "PDF link":
+                                            "e.g. https://example.com/ad.pdf",
+                                        "Task reference": "e.g. CPCP-001",
+                                        Description:
+                                            "e.g. Replacement part for scheduled maintenance",
+                                        Remarks:
+                                            "e.g. Verified against the work order",
+                                    } as Record<string, string>
+                                )[field.label]
+                            }
                             name={field.name}
                             required={field.required}
                             maxLength={field.max}
@@ -353,6 +376,30 @@ export default function MaintenanceRecordDialog({
                         <>
                             <input
                                 {...props}
+                                placeholder={
+                                    (
+                                        {
+                                            "FAA AD number": "e.g. 2026-01-01",
+                                            Subject:
+                                                "e.g. Landing gear inspection",
+                                            "Compliance method":
+                                                "e.g. Inspection per service bulletin",
+                                            "Mechanic license number":
+                                                "e.g. AMT-12345",
+                                            "Amendment number": "e.g. 39-12345",
+                                            Frequency:
+                                                "e.g. Every 100 flight hours",
+                                            "Next due hours": "e.g. 1500.00",
+                                            "PDF link":
+                                                "e.g. https://example.com/ad.pdf",
+                                            "Task reference": "e.g. CPCP-001",
+                                            Description:
+                                                "e.g. Replacement part for scheduled maintenance",
+                                            Remarks:
+                                                "e.g. Verified against the work order",
+                                        } as Record<string, string>
+                                    )[field.label]
+                                }
                                 name={field.name}
                                 required={field.required}
                                 maxLength={field.max}

@@ -2,6 +2,7 @@ import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import DashboardPanel from "./dashboard_panel";
+import DashboardOverflowText from "./dashboard_overflow_text";
 
 export type DashboardSummary = {
     label: string;
@@ -76,7 +77,7 @@ export default function DashboardOverview({
                                         <Icon size={16} aria-hidden="true" />
                                     </span>
                                     <span className="min-w-0 flex-1 wrap-anywhere">
-                                        <span className="block">{label}</span>
+                                        <DashboardOverflowText text={label} />
                                         {detail && (
                                             <span className="mt-0.5 block text-xs font-normal leading-tight">
                                                 {detail}

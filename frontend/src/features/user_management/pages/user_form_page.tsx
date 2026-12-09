@@ -259,7 +259,9 @@ function CreateAccountDialog({ on_close }: { on_close: () => void }) {
                                             type="password"
                                             minLength={8}
                                             maxLength={72}
-                                            placeholder="Enter temporary password"
+                                            placeholder={
+                                                "Use a unique temporary password"
+                                            }
                                             autoComplete="new-password"
                                             className={account_field_style}
                                         />
@@ -485,6 +487,7 @@ function EditAccessDialog({
                                     {(props) => (
                                         <input
                                             {...props}
+                                            placeholder={"e.g. first.last"}
                                             value={username}
                                             onChange={(event) =>
                                                 set_username(

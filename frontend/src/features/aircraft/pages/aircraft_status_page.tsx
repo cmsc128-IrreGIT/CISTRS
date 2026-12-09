@@ -158,6 +158,7 @@ export default function AircraftStatusPage() {
                                     {(props) => (
                                         <input
                                             {...props}
+                                            placeholder={"e.g. 1250.50"}
                                             required
                                             name="current_hours"
                                             type="number"

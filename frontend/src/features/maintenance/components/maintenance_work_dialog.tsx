@@ -371,7 +371,9 @@ export function MaintenanceWorkDialog({
                                         rows={2}
                                         maxLength={2000}
                                         defaultValue={draft?.description}
-                                        placeholder="Describe the work performed"
+                                        placeholder={
+                                            "e.g. Replaced worn brake pads"
+                                        }
                                         className={`${input_style} resize-y`}
                                     />
                                 )}

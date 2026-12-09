@@ -114,9 +114,7 @@ it("shows the agreed QA and delay hints without setting a default status", () =>
     mount(false);
     expect(screen.getByPlaceholderText("e.g. Pending review")).toHaveValue("");
     expect(
-        screen.getByPlaceholderText(
-            "Describe the reason for the delay, if applicable.",
-        ),
+        screen.getByPlaceholderText("e.g. Weather conditions at destination"),
     ).toHaveValue("");
     expect(
         screen.getByRole("button", { name: "About qa check status" }),

@@ -109,6 +109,8 @@ export function RequestStockDialog({
     return (
         <FormDialog
             title="Request stock"
+            title_help="Requests are saved and sent for review."
+            title_help_label="Help with stock requests"
             compact
             on_close={on_close}
             is_busy={is_saving}
@@ -119,14 +121,19 @@ export function RequestStockDialog({
                     disabled={is_saving}
                 >
                     <WorkflowError message={error} />
-                    <WorkflowNotice>
-                        Requests are saved and sent for review.
-                    </WorkflowNotice>
                     <WorkflowError message={locations.error} />
-                    <p className="text-xs text-slate-600">
-                        <span className="text-red-700">*</span> indicates a
-                        required field.
-                    </p>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-1">
+                        <h3 className="text-base font-bold text-[#0b2238]">
+                            Request details
+                        </h3>
+                        <p
+                            data-request-required-indicator
+                            className="text-xs text-slate-500"
+                        >
+                            <span className="text-red-700">*</span> Required
+                            fields
+                        </p>
+                    </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <FormField label="Item" required>
                             {(props) => (

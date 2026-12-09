@@ -210,6 +210,7 @@ export default function AircraftCreateDialog({
                             {(props) => (
                                 <input
                                     {...props}
+                                    placeholder={"e.g. RP-C1234"}
                                     name="registration"
                                     defaultValue={draft.registration}
                                     required
@@ -295,6 +296,7 @@ export default function AircraftCreateDialog({
                             {(props) => (
                                 <input
                                     {...props}
+                                    placeholder={"e.g. 1250.50"}
                                     name="current_hours"
                                     defaultValue={draft.current_hours}
                                     type="number"

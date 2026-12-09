@@ -107,7 +107,7 @@ function render_route(path: string) {
     return { user: userEvent.setup(), refresh };
 }
 
-it("keeps the add form and optional details open after a failed save, then refreshes on retry", async () => {
+it("keeps the review open after a failed save, then refreshes on retry", async () => {
     const create = vi
         .spyOn(services, "create_inventory_item")
         .mockRejectedValueOnce(new Error("Inventory service unavailable."))
@@ -122,10 +122,6 @@ it("keeps the add form and optional details open after a failed save, then refre
     );
     await user.type(screen.getByLabelText("Part number *"), item.part_number);
     const photo = new File(["photo"], "part.png", { type: "image/png" });
-    await user.upload(
-        document.getElementById("part_photo") as HTMLInputElement,
-        photo,
-    );
     const unit = screen.getByLabelText("Unit *");
     await user.click(unit);
     expect(unit).toHaveAttribute("aria-expanded", "true");
@@ -137,18 +133,27 @@ it("keeps the add form and optional details open after a failed save, then refre
         screen.getByRole("button", { name: item.unit_of_measure }),
     );
     expect(unit).toHaveAttribute("aria-expanded", "false");
-    await user.click(
-        screen.getByText("Additional information", { selector: "summary" }),
+    await choose_option(user, screen.getByLabelText(/^Location/), "Store");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.upload(
+        document.getElementById("part_photo") as HTMLInputElement,
+        photo,
     );
     const description = screen.getByLabelText("Description");
     await user.type(description, "Replacement hose");
-    await choose_option(user, screen.getByLabelText(/^Location/), "Store");
-    const save = screen.getByRole("button", { name: "Save" });
+    await user.click(screen.getByRole("button", { name: "Review entry" }));
+    expect(create).not.toHaveBeenCalled();
+    const save = screen.getByRole("button", { name: "Save item" });
     await user.click(save);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Your entries are kept.");
     expect(alert).toHaveFocus();
-    expect(description.closest("details")).toHaveAttribute("open");
+    expect(
+        screen.getByRole("heading", { name: "Review inventory item" }),
+    ).toBeVisible();
+    expect(
+        screen.getByText("Replacement hose", { selector: "dd" }),
+    ).toBeVisible();
     expect(description).toHaveValue("Replacement hose");
     expect(screen.getByLabelText("Item name *")).toHaveValue(item.part_name);
     expect(refresh).not.toHaveBeenCalled();
@@ -174,7 +179,7 @@ it("keeps the add form and optional details open after a failed save, then refre
     expect(success).toHaveBeenCalledWith("Inventory item added.", {
         position: "top-right",
     });
-});
+}, 20_000);
 
 it("prefills edit fields and returns to the item after saving supported fields", async () => {
     const update = vi

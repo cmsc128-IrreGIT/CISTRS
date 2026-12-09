@@ -302,6 +302,9 @@ export default function PersonnelRecordEditDialog({
                                 {(props) => (
                                     <textarea
                                         {...props}
+                                        placeholder={
+                                            "e.g. Verified against the work order"
+                                        }
                                         name="remarks"
                                         maxLength={1000}
                                         defaultValue={
@@ -358,6 +361,19 @@ function RecordInput({
             {(props) => (
                 <input
                     {...props}
+                    placeholder={
+                        date
+                            ? undefined
+                            : (
+                                  {
+                                      "Document name":
+                                          "e.g. Aircraft registration certificate",
+                                      Reference: "e.g. DOC-2026-001",
+                                      "License number": "e.g. AMT-12345",
+                                      "Issuing authority": "e.g. CAAP",
+                                  } as Record<string, string>
+                              )[label]
+                    }
                     name={name}
                     type={date ? "date" : "text"}
                     maxLength={max}

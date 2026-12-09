@@ -630,7 +630,7 @@ export default function LogbookForm({
                                 required={required}
                                 placeholder={
                                     name === "delay_cause"
-                                        ? "Describe the reason for the delay, if applicable."
+                                        ? "e.g. Weather conditions at destination"
                                         : undefined
                                 }
                                 rows={1}
@@ -647,9 +647,17 @@ export default function LogbookForm({
                                 name={name}
                                 type={type}
                                 placeholder={
-                                    name === "qa_check_status"
-                                        ? "e.g. Pending review"
-                                        : undefined
+                                    (
+                                        {
+                                            Route: "e.g. BCD – MNL",
+                                            "Flight time (hours)": "e.g. 1.50",
+                                            "Passenger count": "e.g. 4",
+                                            "Fuel at departure": "e.g. 60.00",
+                                            "Fuel at arrival": "e.g. 35.00",
+                                            "QA check status":
+                                                "e.g. Pending review",
+                                        } as Record<string, string>
+                                    )[label]
                                 }
                                 required={required}
                                 min={type === "number" ? 0 : undefined}
@@ -1268,6 +1276,9 @@ export default function LogbookForm({
                                                 {(props) => (
                                                     <input
                                                         {...props}
+                                                        placeholder={
+                                                            "e.g. Uptake"
+                                                        }
                                                         name={`fuel_${index}_transaction_type`}
                                                         required
                                                         maxLength={50}
@@ -1303,6 +1314,9 @@ export default function LogbookForm({
                                                 {(props) => (
                                                     <input
                                                         {...props}
+                                                        placeholder={
+                                                            "e.g. 25.50"
+                                                        }
                                                         name={`fuel_${index}_quantity_gal`}
                                                         type="number"
                                                         min="0.01"
@@ -1333,6 +1347,9 @@ export default function LogbookForm({
                                                     {(props) => (
                                                         <textarea
                                                             {...props}
+                                                            placeholder={
+                                                                "e.g. Verified against the work order"
+                                                            }
                                                             rows={2}
                                                             maxLength={500}
                                                             disabled={saving}

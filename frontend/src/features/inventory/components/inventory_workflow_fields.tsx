@@ -47,7 +47,30 @@ export function WorkflowInput({
                         defaultValue={
                             unavailable ? "Unavailable" : default_value
                         }
-                        placeholder={placeholder}
+                        placeholder={
+                            placeholder ??
+                            (unavailable
+                                ? undefined
+                                : ((
+                                      {
+                                          Reason: "e.g. Required for scheduled maintenance",
+                                          Remarks:
+                                              "e.g. Verified against the work order",
+                                          Purpose:
+                                              "e.g. Replacement during scheduled inspection",
+                                          "Reason for rejection":
+                                              "e.g. Requested quantity exceeds available stock",
+                                          Recipient: "e.g. Juan Dela Cruz",
+                                          "Work order / reference":
+                                              "e.g. WO-2026-001",
+                                          "Delivery reference":
+                                              "e.g. DR-2026-001",
+                                          "Supporting reference":
+                                              "e.g. COUNT-2026-001",
+                                      } as Record<string, string>
+                                  )[label] ??
+                                  (type === "number" ? "e.g. 10" : undefined)))
+                        }
                         disabled={unavailable}
                         className={`${INVENTORY_FORM_INPUT} resize-y`}
                         maxLength={500}
@@ -61,7 +84,30 @@ export function WorkflowInput({
                         defaultValue={
                             unavailable ? "Unavailable" : default_value
                         }
-                        placeholder={placeholder}
+                        placeholder={
+                            placeholder ??
+                            (unavailable
+                                ? undefined
+                                : ((
+                                      {
+                                          Reason: "e.g. Required for scheduled maintenance",
+                                          Remarks:
+                                              "e.g. Verified against the work order",
+                                          Purpose:
+                                              "e.g. Replacement during scheduled inspection",
+                                          "Reason for rejection":
+                                              "e.g. Requested quantity exceeds available stock",
+                                          Recipient: "e.g. Juan Dela Cruz",
+                                          "Work order / reference":
+                                              "e.g. WO-2026-001",
+                                          "Delivery reference":
+                                              "e.g. DR-2026-001",
+                                          "Supporting reference":
+                                              "e.g. COUNT-2026-001",
+                                      } as Record<string, string>
+                                  )[label] ??
+                                  (type === "number" ? "e.g. 10" : undefined)))
+                        }
                         disabled={unavailable}
                         className={INVENTORY_FORM_INPUT}
                         maxLength={type === "text" ? 150 : undefined}

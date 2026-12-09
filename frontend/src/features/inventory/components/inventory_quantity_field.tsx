@@ -47,7 +47,7 @@ export default function InventoryQuantityField({
                         max={max}
                         step="1"
                         defaultValue={default_value}
-                        placeholder={placeholder}
+                        placeholder={placeholder ?? "e.g. 10"}
                         onChange={
                             on_value_change &&
                             ((event) =>

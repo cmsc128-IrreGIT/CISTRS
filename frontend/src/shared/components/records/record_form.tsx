@@ -85,6 +85,50 @@ export default function RecordForm({
                             ) : field.type === "textarea" ? (
                                 <textarea
                                     {...props}
+                                    placeholder={
+                                        (
+                                            {
+                                                "Item name":
+                                                    "e.g. Brake pad set",
+                                                "Part number":
+                                                    "e.g. P/N 12345-01",
+                                                "Serial number":
+                                                    "e.g. SN-004821",
+                                                "Document name":
+                                                    "e.g. Aircraft registration certificate",
+                                                Reference: "e.g. DOC-2026-001",
+                                                "Reference number":
+                                                    "e.g. REG-2026-001",
+                                                "License number":
+                                                    "e.g. AMT-12345",
+                                                "Issuing authority":
+                                                    "e.g. CAAP",
+                                                Description:
+                                                    "e.g. Replacement part for scheduled maintenance",
+                                                Remarks:
+                                                    "e.g. Verified against the work order",
+                                                Notes: "e.g. Available after 2 PM",
+                                                Reason: "e.g. Required for scheduled maintenance",
+                                                Purpose:
+                                                    "e.g. Replacement during scheduled inspection",
+                                                Quantity: "e.g. 10",
+                                                Route: "e.g. BCD – MNL",
+                                                "Work order":
+                                                    "e.g. WO-2026-001",
+                                                "Task reference":
+                                                    "e.g. CPCP-001",
+                                                Subject:
+                                                    "e.g. Landing gear inspection",
+                                                "First name": "e.g. Juan",
+                                                "Last name": "e.g. Dela Cruz",
+                                                Username: "e.g. first.last",
+                                                "Contact number":
+                                                    "e.g. 09123456789",
+                                                "Work email":
+                                                    "e.g. juan@example.com",
+                                            } as Record<string, string>
+                                        )[field.label]
+                                    }
                                     name={field.key}
                                     rows={4}
                                     maxLength={2000}
@@ -96,6 +140,64 @@ export default function RecordForm({
                             ) : (
                                 <input
                                     {...props}
+                                    placeholder={
+                                        !field.type ||
+                                        [
+                                            "text",
+                                            "number",
+                                            "email",
+                                            "tel",
+                                            "url",
+                                            "password",
+                                            "search",
+                                        ].includes(field.type)
+                                            ? (
+                                                  {
+                                                      "Item name":
+                                                          "e.g. Brake pad set",
+                                                      "Part number":
+                                                          "e.g. P/N 12345-01",
+                                                      "Serial number":
+                                                          "e.g. SN-004821",
+                                                      "Document name":
+                                                          "e.g. Aircraft registration certificate",
+                                                      Reference:
+                                                          "e.g. DOC-2026-001",
+                                                      "Reference number":
+                                                          "e.g. REG-2026-001",
+                                                      "License number":
+                                                          "e.g. AMT-12345",
+                                                      "Issuing authority":
+                                                          "e.g. CAAP",
+                                                      Description:
+                                                          "e.g. Replacement part for scheduled maintenance",
+                                                      Remarks:
+                                                          "e.g. Verified against the work order",
+                                                      Notes: "e.g. Available after 2 PM",
+                                                      Reason: "e.g. Required for scheduled maintenance",
+                                                      Purpose:
+                                                          "e.g. Replacement during scheduled inspection",
+                                                      Quantity: "e.g. 10",
+                                                      Route: "e.g. BCD – MNL",
+                                                      "Work order":
+                                                          "e.g. WO-2026-001",
+                                                      "Task reference":
+                                                          "e.g. CPCP-001",
+                                                      Subject:
+                                                          "e.g. Landing gear inspection",
+                                                      "First name": "e.g. Juan",
+                                                      "Last name":
+                                                          "e.g. Dela Cruz",
+                                                      Username:
+                                                          "e.g. first.last",
+                                                      "Contact number":
+                                                          "e.g. 09123456789",
+                                                      "Work email":
+                                                          "e.g. juan@example.com",
+                                                  } as Record<string, string>
+                                              )[field.label]
+                                            : undefined
+                                    }
                                     name={field.key}
                                     type={field.type ?? "text"}
                                     maxLength={200}

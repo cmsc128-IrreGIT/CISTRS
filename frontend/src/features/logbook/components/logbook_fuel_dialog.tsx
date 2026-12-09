@@ -1,5 +1,6 @@
 import FormSelect from "../../../shared/components/ui/form_select";
-import { useId, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import StyledSuggestionInput from "../../../shared/components/ui/styled_suggestion_input";
 import type { FormEvent } from "react";
 import { api } from "../../../shared/api/client";
 import DatePicker from "../../../shared/components/forms/date_picker";
@@ -36,7 +37,6 @@ export default function LogbookFuelDialog({
     on_close: () => void;
     on_saved: () => void;
 }) {
-    const fuel_type_suggestions_id = useId();
     const fuel_type_suggestions = [
         ...new Set(
             [
@@ -200,29 +200,18 @@ export default function LogbookFuelDialog({
                         error={field_errors.transaction_type}
                     >
                         {(props) => (
-                            <>
-                                <input
-                                    list={fuel_type_suggestions_id}
-                                    placeholder="Enter or choose a type"
-                                    {...props}
-                                    required
-                                    maxLength={50}
-                                    value={values.transaction_type}
-                                    disabled={saving}
-                                    onChange={(event) =>
-                                        change_value(
-                                            "transaction_type",
-                                            event.currentTarget.value,
-                                        )
-                                    }
-                                    className={INVENTORY_FORM_INPUT}
-                                />
-                                <datalist id={fuel_type_suggestions_id}>
-                                    {fuel_type_suggestions.map((type) => (
-                                        <option key={type} value={type} />
-                                    ))}
-                                </datalist>
-                            </>
+                            <StyledSuggestionInput
+                                {...props}
+                                options={fuel_type_suggestions}
+                                placeholder={"e.g. Uptake"}
+                                maxLength={50}
+                                value={values.transaction_type}
+                                disabled={saving}
+                                on_change={(value) =>
+                                    change_value("transaction_type", value)
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
                         )}
                     </FormField>
                     <FormField
@@ -290,7 +279,9 @@ export default function LogbookFuelDialog({
                         <FormField label="Remarks">
                             {(props) => (
                                 <textarea
-                                    placeholder="Enter remarks (optional)"
+                                    placeholder={
+                                        "e.g. Verified against the work order"
+                                    }
                                     {...props}
                                     rows={3}
                                     maxLength={500}

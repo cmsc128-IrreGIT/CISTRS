@@ -239,7 +239,7 @@ export default function DashboardPage() {
             to: "/administration",
         },
         inventory: {
-            label: "Inventory items",
+            label: "Active inventory items",
             hint: "Active parts and supplies",
             value: inventory.is_loading
                 ? "Loading…"
@@ -282,7 +282,7 @@ export default function DashboardPage() {
             hint: "AD records and CPCP tasks with a due date or aircraft-hour limit",
         },
         due: {
-            label: "Due soon",
+            label: "Maintenance due",
             value: summary.maintenance_state.loading
                 ? "Loading..."
                 : summary.maintenance_state.error
@@ -336,7 +336,7 @@ export default function DashboardPage() {
             to: can_view_availability ? "/personnel/availability" : undefined,
         },
         staff_availability: {
-            label: "Personnel availability",
+            label: "Today's availability",
             value: summary.availability_state.loading ? (
                 "Loading…"
             ) : summary.availability_state.error ? (
@@ -363,7 +363,7 @@ export default function DashboardPage() {
             tone: "warning",
         },
         personnel: {
-            label: "Personnel",
+            label: "Total personnel",
             hint: "Personnel directory records",
             value: summary.personnel_state.loading
                 ? "Loading..."

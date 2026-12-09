@@ -528,11 +528,7 @@ export default function InventoryStockWorkflowDialog({
                                           ? "Quantity issued"
                                           : "Quantity received"
                                 }
-                                placeholder={
-                                    correction
-                                        ? "Enter counted quantity"
-                                        : "Enter quantity"
-                                }
+                                placeholder={correction ? "e.g. 18" : "e.g. 10"}
                                 min={correction ? 0 : 1}
                                 max={
                                     correction && decommissioned
@@ -592,7 +588,7 @@ export default function InventoryStockWorkflowDialog({
                                     name="contact"
                                     error={field_errors.contact}
                                     label="Recipient"
-                                    placeholder="Enter recipient name"
+                                    placeholder="e.g. Juan Dela Cruz"
                                     default_value={draft?.contact}
                                 />
                             )}
@@ -618,7 +614,7 @@ export default function InventoryStockWorkflowDialog({
                                     name="remarks"
                                     error={field_errors.remarks}
                                     label="Reason"
-                                    placeholder="Explain why the count differs"
+                                    placeholder="e.g. Physical count found two fewer items"
                                     required
                                     default_value={draft?.remarks}
                                 />
@@ -635,10 +631,10 @@ export default function InventoryStockWorkflowDialog({
                                 }
                                 placeholder={
                                     correction
-                                        ? "Enter supporting reference"
+                                        ? "e.g. COUNT-2026-001"
                                         : issue
-                                          ? "Enter work order or reference"
-                                          : "Enter delivery reference"
+                                          ? "e.g. WO-2026-001"
+                                          : "e.g. DR-2026-001"
                                 }
                                 default_value={draft?.reference}
                             />
@@ -650,8 +646,8 @@ export default function InventoryStockWorkflowDialog({
                                         label={issue ? "Purpose" : "Remarks"}
                                         placeholder={
                                             issue
-                                                ? "Enter the reason for this issue"
-                                                : "Add notes about this receipt (optional)"
+                                                ? "e.g. Replacement during scheduled inspection"
+                                                : "e.g. Received in good condition"
                                         }
                                         required={issue}
                                         multiline

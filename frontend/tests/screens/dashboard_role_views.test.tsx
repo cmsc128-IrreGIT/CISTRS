@@ -375,7 +375,7 @@ it("does not fetch inventory when the hook is disabled", () => {
 it.each([
     [
         "Accountable Manager",
-        "Inventory items",
+        "Active inventory items",
         ["Stock alerts", "Aircraft status", "Pending Maintenance"],
     ],
     [
@@ -401,7 +401,7 @@ it.each([
     ],
     [
         "Inventory & Mechanic",
-        "Due soon",
+        "Maintenance due",
         ["Stock alerts", "Aircraft status", "Pending Maintenance"],
     ],
     [
@@ -601,7 +601,7 @@ it("excludes decommissioned parts from the Inventory count and stock alerts", as
     show();
     await screen.findByRole("link", { name: "Brake assembly" });
     expect(
-        screen.getByRole("link", { name: /^Inventory items\s*1$/ }),
+        screen.getByRole("link", { name: /^Active inventory items\s*1$/ }),
     ).toBeInTheDocument();
     expect(screen.getByText("1 alert", { exact: true })).toBeInTheDocument();
     expect(
@@ -638,7 +638,7 @@ it.each([
         state.features = [...features];
         show();
         const shortcut = screen.queryByRole("link", {
-            name: /^Personnel availability/,
+            name: /^Today's availability/,
         });
         if (allowed)
             expect(shortcut).toHaveAttribute("href", "/personnel/availability");
@@ -809,7 +809,7 @@ it.each(["First Officer", "Captain"])(
                 expect.objectContaining({ emp_UUID: "e" }),
             );
             expect(
-                screen.queryByRole("link", { name: /^Personnel availability/ }),
+                screen.queryByRole("link", { name: /^Today's availability/ }),
             ).not.toBeInTheDocument();
         } finally {
             list.mockRestore();
@@ -843,7 +843,7 @@ it("shows staff availability counts for today in the administrator Overview", as
     try {
         show();
         const card = await screen.findByRole("link", {
-            name: /Personnel availability.*1 available.*1 unavailable/i,
+            name: /Today's availability.*1 available.*1 unavailable/i,
         });
         expect(card).toHaveAttribute("href", "/personnel/availability");
         expect(list).toHaveBeenCalledWith(
@@ -875,7 +875,7 @@ it.each([
             screen.queryByRole("link", { name: /^My availability/ }),
         ).not.toBeInTheDocument();
         expect(
-            screen.queryByRole("link", { name: /^Personnel availability/ }),
+            screen.queryByRole("link", { name: /^Today's availability/ }),
         ).not.toBeInTheDocument();
         expect(list).not.toHaveBeenCalled();
     } finally {
@@ -895,7 +895,7 @@ it("does not grant availability from User Accounts alone", async () => {
             screen.queryByRole("link", { name: /^My availability/ }),
         ).not.toBeInTheDocument();
         expect(
-            screen.queryByRole("link", { name: /^Personnel availability/ }),
+            screen.queryByRole("link", { name: /^Today's availability/ }),
         ).not.toBeInTheDocument();
         expect(list).not.toHaveBeenCalled();
     } finally {
@@ -1085,10 +1085,10 @@ it("keeps the administrator overview compact with a management card", async () =
     const heading = await screen.findByRole("heading", { name: "Overview" });
     const overview = within(heading.closest("section")!);
     for (const label of [
-        "Inventory items",
-        "Due soon",
-        "Personnel",
-        "Personnel availability",
+        "Active inventory items",
+        "Maintenance due",
+        "Total personnel",
+        "Today's availability",
         "System Management",
     ]) {
         expect(
@@ -1170,14 +1170,14 @@ it("merges only permitted relevant shortcuts into the mechanic overview", async 
         overview.queryByRole("navigation", { name: "Quick access" }),
     ).not.toBeInTheDocument();
     expect(
-        overview.queryByText("Personnel", { exact: true }),
+        overview.queryByText("Total personnel", { exact: true }),
     ).not.toBeInTheDocument();
 });
 it.each([
     [
         "Inventory Officer",
         ["Dashboard", "Inventory", "Aircraft"],
-        ["Inventory items", "Open stock requests", "Aircraft"],
+        ["Active inventory items", "Open stock requests", "Aircraft"],
     ],
     [
         "Chief Aircraft Mechanic",
@@ -1192,17 +1192,17 @@ it.each([
     [
         "Inventory & Mechanic",
         ["Dashboard", "Inventory", "Aircraft", "Maintenance"],
-        ["Inventory items", "Due soon", "Open stock requests"],
+        ["Active inventory items", "Maintenance due", "Open stock requests"],
     ],
     [
         "Pilot & Mechanic",
         ["Dashboard", "Aircraft", "Maintenance", "Logbook", "Availability"],
-        ["Due soon", "My availability", "Logbook entries"],
+        ["Maintenance due", "My availability", "Logbook entries"],
     ],
     [
         "Quality Manager",
         ["Dashboard", "Personnel", "Audit Trail"],
-        ["Personnel", "System Management"],
+        ["Total personnel", "System Management"],
     ],
 ] as const)(
     "keeps %s overview compact and role relevant",

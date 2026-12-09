@@ -6,7 +6,7 @@ type PopupKind = "select" | "date" | "month" | "time";
 // Imperative browser layout belongs outside React's hook/ref argument scope.
 // The helper receives DOM nodes, not React refs, and owns their popup lifecycle.
 function mountAnchoredPopup(
-    anchor: HTMLButtonElement,
+    anchor: HTMLElement,
     popup: HTMLDivElement,
     kind: PopupKind,
 ) {
@@ -142,7 +142,7 @@ function mountAnchoredPopup(
 
 export default function useAnchoredPopup(
     open: boolean,
-    anchor_ref: RefObject<HTMLButtonElement | null>,
+    anchor_ref: RefObject<HTMLElement | null>,
     popup_ref: RefObject<HTMLDivElement | null>,
     kind: PopupKind,
 ) {
