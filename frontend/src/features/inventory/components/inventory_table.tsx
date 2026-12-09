@@ -47,6 +47,28 @@ const expiry_column: TableColumn<InventoryItem> = {
     header: "Expiry",
     render: (item) => format_inventory_expiry(item, "--"),
 };
+const category_column: TableColumn<InventoryItem> = {
+    id: "category",
+    width: 138,
+    header: "Category",
+    render: (row) => row.category?.trim() || "—",
+};
+const status_column: TableColumn<InventoryItem> = {
+    id: "status",
+    width: 138,
+    header: "Stock status",
+    render: (row) => {
+        const status = get_stock_status(row);
+        return (
+            <span
+                className={`inline-block whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${STOCK_STATUS_STYLES[status]}`}
+            >
+                {STOCK_STATUS_LABELS[status]}
+            </span>
+        );
+    },
+};
+
 const columns: TableColumn<InventoryItem>[] = [
     {
         id: "item",
@@ -59,12 +81,7 @@ const columns: TableColumn<InventoryItem>[] = [
             </>
         ),
     },
-    {
-        id: "category",
-        width: 138,
-        header: "Category",
-        render: (row) => row.category?.trim() || "—",
-    },
+    category_column,
     location,
     {
         id: "quantity",
@@ -73,21 +90,7 @@ const columns: TableColumn<InventoryItem>[] = [
         render: (row) => row.total_quantity,
         cell_class_name: "tabular-nums font-semibold",
     },
-    {
-        id: "status",
-        width: 138,
-        header: "Stock status",
-        render: (row) => {
-            const status = get_stock_status(row);
-            return (
-                <span
-                    className={`inline-block whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${STOCK_STATUS_STYLES[status]}`}
-                >
-                    {STOCK_STATUS_LABELS[status]}
-                </span>
-            );
-        },
-    },
+    status_column,
     expiry_column,
     {
         id: "actions",
@@ -113,13 +116,15 @@ const lookup_columns: TableColumn<InventoryItem>[] = [
         header: "Part number",
         render: (row) => row.part_number,
     },
+    category_column,
     location,
     {
         id: "available",
-        width: 112,
-        header: "Available",
+        width: 136,
+        header: "Total available",
         render: (row) => `${row.total_quantity} ${row.unit_of_measure}`,
     },
+    status_column,
     expiry_column,
 ];
 
@@ -164,13 +169,9 @@ export default function InventoryTable({
                     ? "Parts available"
                     : "Inventory: aircraft parts and supplies"
             }
-            columns={
-                read_only
-                    ? lookup_columns
-                    : columns.filter(
-                          (column) => show_category || column.id !== "category",
-                      )
-            }
+            columns={(read_only ? lookup_columns : columns).filter(
+                (column) => show_category || column.id !== "category",
+            )}
             rows={rows}
             get_row_key={(row) => row.part_UUID}
             highlight_row={highlight_row}

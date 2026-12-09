@@ -20,6 +20,7 @@ import useActiveInventory from "../hooks/use_active_inventory";
 import useInventoryFilters from "../hooks/use_inventory_filters";
 
 import {
+    AVAILABLE_STOCK_FILTER_LABELS,
     STOCK_FILTER_LABELS,
     STOCK_FILTER_PARAM,
 } from "../constants/inventory_constants";
@@ -40,9 +41,24 @@ export default function InventoryPage() {
         get_inventory_access(useContext(AuthContext)?.user ?? null) === "read";
     const [params, set_params] = useSearchParams();
     const requested_stock = params.get(STOCK_FILTER_PARAM) ?? "";
-    const stock_filter = Object.hasOwn(STOCK_FILTER_LABELS, requested_stock)
+    const stock_filter = Object.hasOwn(
+        read_only ? AVAILABLE_STOCK_FILTER_LABELS : STOCK_FILTER_LABELS,
+        requested_stock,
+    )
         ? requested_stock
         : "";
+    // Lookup users see only available items and locations holding positive stock.
+    // Keep the item total intact: the location filter is not a stock adjustment.
+    const lookup_items = read_only
+        ? active_items
+              .filter((item) => item.total_quantity > 0)
+              .map((item) => ({
+                  ...item,
+                  locations: (item.locations ?? []).filter(
+                      (entry) => entry.current_quantity > 0,
+                  ),
+              }))
+        : active_items;
     function set_stock_filter(value: string) {
         const next = new URLSearchParams(params);
         if (value) next.set(STOCK_FILTER_PARAM, value);
@@ -51,7 +67,7 @@ export default function InventoryPage() {
     }
 
     const filters = useInventoryFilters(
-        active_items,
+        lookup_items,
         stock_filter,
         set_stock_filter,
     );
@@ -64,11 +80,9 @@ export default function InventoryPage() {
         clear_filters,
     } = filters;
 
-    const results = (
-        read_only
-            ? active_items.filter((item) => item.total_quantity > 0)
-            : [...filtered_items]
-    ).sort((first, second) => first.part_name.localeCompare(second.part_name));
+    const results = [...filtered_items].sort((first, second) =>
+        first.part_name.localeCompare(second.part_name),
+    );
     const part_matches = (item: (typeof active_items)[number]) =>
         item.part_UUID === highlight?.id ||
         item.part_number.trim().toUpperCase() === highlight?.id;
@@ -82,6 +96,7 @@ export default function InventoryPage() {
         JSON.stringify([search, stock_filter, category, location]),
         undefined,
         target_row_index,
+        read_only,
     );
     return (
         <section aria-labelledby="page_title" className="space-y-4">
@@ -91,42 +106,43 @@ export default function InventoryPage() {
             </h1>
             <Card>
                 {read_only ? (
-                    <h2 className="mb-5 font-semibold text-[#0b2238]">
+                    <h2 className="mb-4 font-semibold text-[#0b2238]">
                         Parts available
                     </h2>
                 ) : (
-                    <>
-                        <InventoryTabs />
-                        <InventoryListFilters
-                            items={active_items}
-                            filters={filters}
-                            action={
-                                <>
-                                    {is_filtered && (
-                                        <Button
-                                            data-compact-filter-clear=""
-                                            variant="ghost"
-                                            onClick={clear_filters}
-                                        >
-                                            Clear filters
-                                        </Button>
-                                    )}
-                                    <Link
-                                        to={{
-                                            pathname: "new",
-                                            search: location_search,
-                                        }}
-                                        state={{ from_inventory: true }}
-                                        className={button_styles("primary")}
-                                    >
-                                        <Plus size={17} aria-hidden="true" />{" "}
-                                        Add item
-                                    </Link>
-                                </>
-                            }
-                        />
-                    </>
+                    <InventoryTabs />
                 )}
+                <InventoryListFilters
+                    items={lookup_items}
+                    filters={filters}
+                    read_only={read_only}
+                    action={
+                        <>
+                            {is_filtered && (
+                                <Button
+                                    data-compact-filter-clear=""
+                                    variant="ghost"
+                                    onClick={clear_filters}
+                                >
+                                    Clear filters
+                                </Button>
+                            )}
+                            {!read_only && (
+                                <Link
+                                    to={{
+                                        pathname: "new",
+                                        search: location_search,
+                                    }}
+                                    state={{ from_inventory: true }}
+                                    className={button_styles("primary")}
+                                >
+                                    <Plus size={17} aria-hidden="true" /> Add
+                                    item
+                                </Link>
+                            )}
+                        </>
+                    }
+                />
                 {!is_loading &&
                     !error &&
                     highlight &&
@@ -162,14 +178,14 @@ export default function InventoryPage() {
                     </div>
                 ) : (
                     <InventoryTable
-                        rows={read_only ? results : visible_rows}
-                        is_filtered={is_filtered && !read_only}
+                        rows={visible_rows}
+                        is_filtered={is_filtered}
                         show_category={filters.categories.length > 0}
                         read_only={read_only}
                         highlight_row={highlight_row}
                     />
                 )}
-                {!read_only && !is_loading && !error && (
+                {!is_loading && !error && (
                     <Pagination {...footer} item_label="item" />
                 )}
             </Card>

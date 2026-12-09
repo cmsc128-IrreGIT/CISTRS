@@ -7,6 +7,7 @@ import type { InventoryItem } from "../types/inventory_types";
 import type useInventoryFilters from "../hooks/use_inventory_filters";
 
 import {
+    AVAILABLE_STOCK_FILTER_LABELS,
     STOCK_FILTER_LABELS,
     INVENTORY_FILTER_SELECT,
 } from "../constants/inventory_constants";
@@ -16,12 +17,20 @@ export default function InventoryListFilters({
     filters,
     action,
     show_category = true,
+    read_only = false,
 }: {
     items: InventoryItem[];
     filters: ReturnType<typeof useInventoryFilters>;
     action?: ReactNode;
     show_category?: boolean;
+    read_only?: boolean;
 }) {
+    const search_label = read_only
+        ? "Search stock availability"
+        : "Search inventory";
+    const stock_options = read_only
+        ? AVAILABLE_STOCK_FILTER_LABELS
+        : STOCK_FILTER_LABELS;
     const locations = [
         ...new Map(
             items.flatMap((item) =>
@@ -48,12 +57,12 @@ export default function InventoryListFilters({
         >
             <div className="filter-toolbar-search">
                 <p className="mb-1 text-sm font-medium text-[#0b2238]">
-                    Search inventory
+                    {search_label}
                 </p>
                 <SearchInput
                     value={filters.search}
                     on_change={filters.set_search}
-                    label="Search inventory"
+                    label={search_label}
                     placeholder="Item or part number"
                 />
             </div>
@@ -115,7 +124,7 @@ export default function InventoryListFilters({
                             }
                         >
                             <option value="">All statuses</option>
-                            {Object.entries(STOCK_FILTER_LABELS).map(
+                            {Object.entries(stock_options).map(
                                 ([value, label]) => (
                                     <option key={value} value={value}>
                                         {label}

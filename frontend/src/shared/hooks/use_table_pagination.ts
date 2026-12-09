@@ -6,10 +6,16 @@ export default function useTablePagination<T>(
     filter_key: string,
     default_page_size = DEFAULT_TABLE_PAGE_SIZE,
     initial_row_index = -1,
+    reset_on_filter_change = false,
 ) {
     const [initial_filter_key] = useState(filter_key);
     const [position, set_position] = useState<{ key: string; page: number }>();
     const [page_size, set_page_size] = useState(default_page_size);
+    const [last_filter_key, set_last_filter_key] = useState(filter_key);
+    if (reset_on_filter_change && last_filter_key !== filter_key) {
+        set_last_filter_key(filter_key);
+        set_position({ key: filter_key, page: 1 });
+    }
     const total_pages = Math.max(1, Math.ceil(rows.length / page_size));
     const initial_page =
         !position && filter_key === initial_filter_key && initial_row_index >= 0
