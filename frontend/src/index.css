@@ -6147,3 +6147,281 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
             max-content max-content;
     }
 }
+
+/* CISTRS: high contrast form controls and section surfaces. */
+@media screen {
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            fieldset.bg-slate-50[class~="border"],
+            div.bg-slate-50.rounded-lg[class~="border"],
+            .logbook-soft-panel,
+            .logbook-fuel-entry-panel
+        ),
+    [data-display-contrast="high"]
+        #main_content
+        .logbook-wizard
+        :is(.logbook-soft-panel, .logbook-fuel-entry-panel) {
+        background-color: #dce5ee;
+        border-color: #b8c5d2;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            input:not([type]),
+            input:is(
+                [type="text"],
+                [type="search"],
+                [type="email"],
+                [type="tel"],
+                [type="number"],
+                [type="password"],
+                [type="date"],
+                [type="time"],
+                [type="url"]
+            ),
+            textarea,
+            select:not([data-native-form-select]),
+            button[role="combobox"],
+            button[aria-haspopup="dialog"][class~="border"][class~="bg-white"],
+            button[data-date][class~="border"]
+        ):not(
+            :disabled,
+            [aria-disabled="true"],
+            [readonly],
+            [aria-invalid="true"],
+            [class*="border-red-"],
+            [class*="border-amber-"],
+            .text-white
+        ) {
+        background-color: #f1f5f9;
+        border-color: #7c8999;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            fieldset.bg-slate-50[class~="border"],
+            div.bg-slate-50.rounded-lg[class~="border"],
+            .logbook-soft-panel,
+            .logbook-fuel-entry-panel
+        )
+        :is(
+            input:not([type]),
+            input:is(
+                [type="text"],
+                [type="search"],
+                [type="email"],
+                [type="tel"],
+                [type="number"],
+                [type="password"],
+                [type="date"],
+                [type="time"],
+                [type="url"]
+            ),
+            textarea,
+            select:not([data-native-form-select]),
+            button[role="combobox"],
+            button[aria-haspopup="dialog"][class~="border"][class~="bg-white"],
+            button[data-date][class~="border"]
+        ):not(
+            :disabled,
+            [aria-disabled="true"],
+            [readonly],
+            [aria-invalid="true"],
+            [class*="border-red-"],
+            [class*="border-amber-"],
+            .text-white
+        ) {
+        background-color: #ffffff;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            input:not([type]),
+            input:is(
+                [type="text"],
+                [type="search"],
+                [type="email"],
+                [type="tel"],
+                [type="number"],
+                [type="password"],
+                [type="date"],
+                [type="time"],
+                [type="url"]
+            ),
+            textarea,
+            select:not([data-native-form-select]),
+            button[role="combobox"],
+            button[aria-haspopup="dialog"][class~="border"][class~="bg-white"],
+            button[data-date][class~="border"]
+        ):not(
+            :disabled,
+            [aria-disabled="true"],
+            [readonly],
+            [aria-invalid="true"],
+            [class*="border-red-"],
+            [class*="border-amber-"],
+            .text-white
+        ):is(:focus-visible, [aria-expanded="true"]) {
+        border-color: #1d4ed8;
+        background-color: #ffffff;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            input:not([type]),
+            input:is(
+                [type="text"],
+                [type="search"],
+                [type="email"],
+                [type="tel"],
+                [type="number"],
+                [type="password"],
+                [type="date"],
+                [type="time"],
+                [type="url"]
+            ),
+            textarea,
+            select:not([data-native-form-select]),
+            button[role="combobox"],
+            button[aria-haspopup="dialog"][class~="border"][class~="bg-white"],
+            button[data-date][class~="border"]
+        ):not(
+            :disabled,
+            [aria-disabled="true"],
+            [readonly],
+            [aria-invalid="true"],
+            [class*="border-red-"],
+            [class*="border-amber-"],
+            .text-white
+        ):focus-visible {
+        outline: 2px solid #1d4ed8;
+        outline-offset: 2px;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            input:not([type]),
+            input:is(
+                [type="text"],
+                [type="search"],
+                [type="email"],
+                [type="tel"],
+                [type="number"],
+                [type="password"],
+                [type="date"],
+                [type="time"],
+                [type="url"]
+            ),
+            textarea,
+            select:not([data-native-form-select]),
+            button[role="combobox"],
+            button[aria-haspopup="dialog"][class~="border"][class~="bg-white"],
+            button[data-date][class~="border"]
+        ):not(:disabled, [aria-disabled="true"])[aria-invalid="true"] {
+        background-color: #fff7f7;
+        border-color: #b91c1c;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            input:not([type]),
+            input:is(
+                [type="text"],
+                [type="search"],
+                [type="email"],
+                [type="tel"],
+                [type="number"],
+                [type="password"],
+                [type="date"],
+                [type="time"],
+                [type="url"]
+            ),
+            textarea,
+            select:not([data-native-form-select]),
+            button[role="combobox"],
+            button[aria-haspopup="dialog"][class~="border"][class~="bg-white"],
+            button[data-date][class~="border"]
+        ):not(
+            :disabled,
+            [aria-disabled="true"]
+        )[aria-invalid="true"]:focus-visible {
+        outline: 2px solid #b91c1c;
+        outline-offset: 2px;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(
+            input:not([type]),
+            input:is(
+                [type="text"],
+                [type="search"],
+                [type="email"],
+                [type="tel"],
+                [type="number"],
+                [type="password"],
+                [type="date"],
+                [type="time"],
+                [type="url"]
+            ),
+            textarea,
+            select:not([data-native-form-select]),
+            button[role="combobox"],
+            button[aria-haspopup="dialog"][class~="border"][class~="bg-white"],
+            button[data-date][class~="border"]
+        ):is(
+            :disabled,
+            [aria-disabled="true"],
+            input[readonly],
+            textarea[readonly]
+        ):not(.text-white) {
+        background-color: #cdd8e4;
+        border-color: #a5b3c2;
+        color: #475569;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        form
+        :is(label, legend).text-slate-700:not(
+            :is(:disabled, [aria-disabled="true"]) *
+        ) {
+        color: #0f172a;
+    }
+}
+
+/* CISTRS: high contrast maintenance record view surfaces. */
+@media screen {
+    [data-display-contrast="high"]
+        #main_content
+        dialog:has(.maintenance-record-heading)
+        :is(.maintenance-record-heading, dl.bg-slate-50.rounded-lg.border) {
+        background-color: #dce5ee;
+        border-color: #b8c5d2;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        dialog:has(.maintenance-record-heading)
+        :is(.maintenance-record-heading > dl.border-t, section.border-t) {
+        border-color: #b8c5d2;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        dialog:has(.maintenance-record-heading)
+        dt {
+        color: #1e293b;
+    }
+    [data-display-contrast="high"]
+        #main_content
+        dialog:has(.maintenance-record-heading)
+        dd.text-slate-600 {
+        color: #334155;
+    }
+}
