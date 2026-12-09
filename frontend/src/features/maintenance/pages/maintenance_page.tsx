@@ -1,3 +1,9 @@
+// CISTRS: clean detail navigation v1
+import useRecordDetailNavigation from "../../../shared/hooks/use_record_detail_navigation";
+import {
+    maintenance_readable_reference,
+    maintenance_navigation_label,
+} from "../../../shared/utils/record_route_reference";
 import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
 import FormSelect from "../../../shared/components/ui/form_select";
@@ -148,9 +154,15 @@ export default function MaintenancePage({
     const summary_error = current_summary?.error ?? "";
     const summary_loading =
         tab === "overview" && Boolean(aircraft_id) && !current_summary;
-    const route_record = route_id
-        ? all_records.find((row) => maintenance_id(row) === route_id)
-        : undefined;
+    const route_record = useRecordDetailNavigation(
+        "maintenance",
+        route_id,
+        all_records,
+        maintenance_id,
+        maintenance_readable_reference,
+        maintenance_navigation_label,
+        !data.loading && !data.error,
+    );
     const active_editor: Editor | null = create_on_load
         ? { kind: params.get("kind") === "ad" ? "ad" : "cpcp" }
         : route_record

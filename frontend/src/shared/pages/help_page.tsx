@@ -25,9 +25,9 @@ export default function HelpPage() {
                             onClick={() => set_selected(id)}
                             aria-haspopup="dialog"
                             aria-label={label}
-                            className="flex min-h-20 items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-blue-200 hover:bg-blue-50/50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+                            className="cistrs-guide-card flex min-h-20 items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-blue-200 hover:bg-blue-50/50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
                         >
-                            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#0b2238]">
+                            <span className="cistrs-guide-card-icon inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#0b2238]">
                                 <Icon size={18} aria-hidden="true" />
                             </span>
                             <span className="min-w-0 flex-1">

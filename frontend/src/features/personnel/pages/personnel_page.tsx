@@ -154,13 +154,11 @@ export default function PersonnelPage() {
                 <PersonnelStatus
                     availability
                     status={
-                        !directory.can_read_availability
-                            ? "Access restricted"
-                            : directory.availability_error
-                              ? "Unavailable to load"
-                              : directory.availability_loading
-                                ? "Loading…"
-                                : availability.get(row.id)?.status
+                        directory.availability_error
+                            ? "Unavailable to load"
+                            : directory.availability_loading
+                              ? "Loading…"
+                              : availability.get(row.id)?.status
                     }
                 />
             ),
@@ -181,7 +179,16 @@ export default function PersonnelPage() {
     ];
 
     if (params.get("tab") === "availability")
-        return <Navigate to="/personnel/availability" replace />;
+        return (
+            <Navigate
+                to={
+                    directory.can_view_availability
+                        ? "/personnel/availability"
+                        : "/personnel"
+                }
+                replace
+            />
+        );
 
     const directory_add_action = (
         <Link to="/personnel/new" className={button_styles("primary")}>
@@ -335,7 +342,11 @@ export default function PersonnelPage() {
                     inventory
                     caption="Personnel directory"
                     mobile_cards
-                    columns={columns}
+                    columns={columns.filter(
+                        (column) =>
+                            directory.can_read_availability ||
+                            column.id !== "availability",
+                    )}
                     rows={visible_rows}
                     get_row_key={(row) => row.id}
                     highlight_row={highlight_row}

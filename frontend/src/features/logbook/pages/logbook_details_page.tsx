@@ -1,3 +1,9 @@
+// CISTRS: clean detail navigation v1
+import useRecordDetailNavigation from "../../../shared/hooks/use_record_detail_navigation";
+import {
+    logbook_readable_reference,
+    logbook_navigation_label,
+} from "../../../shared/utils/record_route_reference";
 import { Link, Outlet, useParams } from "react-router";
 import EmptyState from "../../../shared/components/feedback/empty_state";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
@@ -10,9 +16,17 @@ import { useLogbookData } from "../hooks/use_logbook";
 import { entry_reference } from "../utils/logbook_entries";
 
 export default function LogbookDetailsPage() {
-    const { entry_id } = useParams();
+    const { entry_id: route_entry_id } = useParams();
     const { records, is_loading, error, reload } = useLogbookData();
-    const entry = records.find((row) => row.sector_UUID === entry_id);
+    const entry = useRecordDetailNavigation(
+        "logbook",
+        route_entry_id,
+        records,
+        (row) => row.sector_UUID,
+        logbook_readable_reference,
+        logbook_navigation_label,
+        !is_loading && !error,
+    );
 
     return (
         <section aria-labelledby="page_title" className="space-y-4">
@@ -34,7 +48,7 @@ export default function LogbookDetailsPage() {
                 <Card>
                     <EmptyState
                         title="Entry not found"
-                        description="Choose an existing flight sector from the aircraft logbook."
+                        description="Open the Logbook and select the flight. A route-only link does not identify an individual flight."
                         action={
                             <Link
                                 to="/logbook"

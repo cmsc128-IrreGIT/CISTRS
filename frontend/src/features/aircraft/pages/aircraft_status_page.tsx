@@ -1,3 +1,7 @@
+import {
+    aircraft_readable_reference,
+    find_readable_record,
+} from "../../../shared/utils/record_route_reference";
 import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
@@ -31,13 +35,18 @@ export default function AircraftStatusPage() {
         error,
         reload,
     } = useAircraftData();
-    const { aircraft_id } = useParams();
+    const { aircraft_id: route_aircraft_id } = useParams();
     const navigate = useNavigate();
     const [saving, set_saving] = useState(false);
     const [save_error, set_save_error] = useState("");
     const pending = useRef(false);
-    const record = rows.find((row) => row.id === aircraft_id);
-    const destination = aircraft_id ? `/aircraft/${aircraft_id}` : "/aircraft";
+    const record = find_readable_record(
+        rows,
+        route_aircraft_id,
+        (row) => row.id,
+        aircraft_readable_reference,
+    );
+    const destination = record ? `/aircraft/${record.id}` : "/aircraft";
     async function save(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!record || pending.current) return;

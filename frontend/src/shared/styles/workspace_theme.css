@@ -1090,3 +1090,209 @@
         color: var(--workspace-text) !important;
     }
 }
+
+/* CISTRS: dark logbook wizard progress and section hierarchy. */
+@media screen and (forced-colors: none) {
+    [data-display-theme="dark"] .logbook-wizard-progress {
+        background: var(--workspace-surface) !important;
+        border-color: var(--workspace-border) !important;
+        color: var(--workspace-text);
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard-progress
+        li
+        > :is(button, div)
+        > span:first-child {
+        background-color: var(--workspace-control) !important;
+        color: var(--workspace-muted) !important;
+        border-color: var(--workspace-control-border) !important;
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard-progress
+        li
+        > :is(button, div)
+        > span:last-child {
+        color: var(--workspace-secondary) !important;
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard-progress
+        li[aria-current="step"]
+        > div
+        > span:first-child {
+        background-color: #1d4ed8 !important;
+        border-color: var(--workspace-accent) !important;
+        color: #fff !important;
+        box-shadow: 0 0 0 2px var(--workspace-accent-surface);
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard-progress
+        li[aria-current="step"]
+        > div
+        > span:last-child {
+        color: var(--workspace-text) !important;
+        font-weight: 600;
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard-progress
+        li
+        > button
+        > span:first-child {
+        background-color: var(--workspace-success-surface) !important;
+        color: var(--workspace-success) !important;
+        border-color: var(--workspace-success) !important;
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard-progress
+        li
+        > button
+        > span:last-child {
+        color: var(--workspace-success) !important;
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard-progress
+        li
+        > button:hover:not(:disabled) {
+        background-color: var(--workspace-hover) !important;
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard
+        :is(.logbook-group-title, .logbook-timing-name) {
+        color: var(--workspace-text) !important;
+    }
+    [data-display-theme="dark"] .logbook-wizard .logbook-timing-columns {
+        color: var(--workspace-muted) !important;
+    }
+    [data-display-theme="dark"] .logbook-wizard .logbook-group-divider {
+        border-color: var(--workspace-border) !important;
+    }
+    [data-display-theme="dark"]
+        .logbook-wizard
+        :is(.logbook-soft-panel, .logbook-fuel-entry-surface) {
+        background-color: var(--workspace-raised) !important;
+    }
+    [data-display-theme="dark"] .logbook-wizard .logbook-soft-panel output {
+        background-color: var(--workspace-control-disabled) !important;
+        color: var(--workspace-text) !important;
+    }
+}
+
+/* CISTRS: dark date range preset states. */
+@media screen and (forced-colors: none) {
+    [data-display-theme="dark"]
+        .cistrs-date-range-popover
+        .cistrs-range-option {
+        color: var(--workspace-text) !important;
+    }
+    [data-display-theme="dark"]
+        .cistrs-date-range-popover
+        .cistrs-range-option:not([aria-pressed="true"]):hover {
+        background-color: var(--workspace-hover) !important;
+    }
+    [data-display-theme="dark"]
+        .cistrs-date-range-popover
+        .cistrs-range-option[aria-pressed="true"] {
+        background-color: var(--workspace-accent-surface) !important;
+        color: var(--workspace-text) !important;
+        box-shadow: inset 0 0 0 1px var(--workspace-accent);
+    }
+    [data-display-theme="dark"]
+        .cistrs-date-range-popover
+        .cistrs-range-option[aria-pressed="true"]
+        svg {
+        color: var(--workspace-accent);
+    }
+    [data-display-theme="dark"]
+        .cistrs-date-range-popover
+        .availability-range-weekday {
+        color: var(--workspace-secondary) !important;
+    }
+    [data-display-theme="dark"]
+        .cistrs-date-range-popover
+        .availability-range-grid
+        button:disabled {
+        color: var(--workspace-muted) !important;
+        opacity: 0.55;
+    }
+    [data-display-theme="dark"]
+        .cistrs-date-range-popover
+        .availability-range-nav
+        :is(button, .cistrs-month-trigger):hover:not(:disabled) {
+        background-color: var(--workspace-hover) !important;
+        color: var(--workspace-text) !important;
+    }
+}
+
+/* CISTRS: guide readability and workspace back to top. */
+.cistrs-scroll-top {
+    position: fixed;
+    z-index: 30;
+    right: max(0.875rem, env(safe-area-inset-right));
+    bottom: calc(6.5rem + env(safe-area-inset-bottom));
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border: 1px solid #264665;
+    border-radius: 9999px;
+    background-color: #152e45;
+    color: #fff;
+    box-shadow: 0 3px 12px rgb(0 0 0 / 20%);
+    cursor: pointer;
+}
+.cistrs-scroll-top:hover {
+    background-color: #234967;
+}
+.cistrs-scroll-top:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 3px;
+}
+@media (min-width: 48rem) {
+    .cistrs-scroll-top {
+        right: 1.25rem;
+        bottom: 1.25rem;
+    }
+    .cistrs-scroll-top[data-sidebar-position="right"] {
+        right: auto;
+        left: 1.25rem;
+    }
+}
+@media print {
+    .cistrs-scroll-top {
+        display: none;
+    }
+}
+@media screen and (forced-colors: none) {
+    [data-display-theme="dark"] .cistrs-guide-step-number {
+        background-color: var(--workspace-accent-surface) !important;
+        color: var(--workspace-accent) !important;
+        box-shadow: inset 0 0 0 1px var(--workspace-accent);
+    }
+    [data-display-theme="dark"] .cistrs-guide-note[data-guide-note="warning"] {
+        background-color: var(--workspace-warning-surface) !important;
+        color: var(--workspace-warning) !important;
+        box-shadow: inset 0 0 0 1px var(--workspace-warning);
+    }
+    [data-display-theme="dark"] .cistrs-guide-note[data-guide-note="neutral"] {
+        background-color: var(--workspace-raised) !important;
+        color: var(--workspace-text) !important;
+    }
+    [data-display-theme="dark"] .cistrs-guide-card-icon {
+        background-color: var(--workspace-accent-surface) !important;
+        color: var(--workspace-accent) !important;
+    }
+    [data-display-theme="dark"] .cistrs-guide-card:hover {
+        background-color: var(--workspace-hover) !important;
+        border-color: var(--workspace-accent) !important;
+    }
+    [data-display-theme="dark"] .cistrs-scroll-top {
+        background-color: var(--workspace-accent-surface);
+        border-color: var(--workspace-accent);
+        color: var(--workspace-text);
+    }
+    [data-display-theme="dark"] .cistrs-scroll-top:hover {
+        background-color: var(--workspace-hover);
+    }
+    [data-display-theme="dark"] .cistrs-scroll-top:focus-visible {
+        outline-color: var(--workspace-accent);
+    }
+}

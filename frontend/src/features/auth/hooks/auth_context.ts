@@ -16,6 +16,8 @@ export const AuthContext = createContext<{
     user: SessionUser | null;
     loading: boolean;
     error: string;
+    // Explicit logout must not resume the previous account’s route.
+    signed_out?: boolean;
     retry: () => void;
     login: (username: string, password: string) => Promise<void>;
     logout: () => Promise<void>;

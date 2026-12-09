@@ -1040,7 +1040,7 @@
     .personnel-mobile-page
         [aria-label="Personnel directory"][data-mobile-cards]
         thead
-        th:is(:first-child, :nth-child(4)) {
+        th:is(:first-child, :nth-child(4):not(:last-child)) {
         position: static;
         width: auto;
         height: auto;
@@ -1077,7 +1077,7 @@
     .personnel-mobile-page
         [aria-label="Personnel directory"][data-mobile-cards]
         thead
-        th:nth-child(4) {
+        th:nth-child(4):not(:last-child) {
         grid-column: 2;
         grid-row: 1;
         text-align: left;
@@ -1192,7 +1192,7 @@
     .personnel-mobile-page
         [aria-label="Personnel directory"][data-mobile-cards]
         thead
-        th:nth-child(4) {
+        th:nth-child(4):not(:last-child) {
         grid-column: 3;
     }
 
@@ -6423,5 +6423,26 @@ select:not([multiple]):not([size]):not([class*="appearance-none"]) {
         dialog:has(.maintenance-record-heading)
         dd.text-slate-600 {
         color: #334155;
+    }
+}
+
+/* Directory without availability: reclaim the status track, keep the row link. */
+@container personnel-workspace (width < 52rem) {
+    .personnel-mobile-page
+        [aria-label="Personnel directory"][data-mobile-cards]:not(
+            :has(thead th:nth-child(5))
+        )
+        :is(thead tr, tbody > tr) {
+        grid-template-columns: minmax(0, 1fr) 1rem;
+    }
+}
+
+@container personnel-workspace (38rem <= width < 52rem) {
+    .personnel-mobile-page
+        [aria-label="Personnel directory"][data-mobile-cards]:not(
+            :has(thead th:nth-child(5))
+        )
+        :is(thead tr, tbody > tr) {
+        grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) 1rem;
     }
 }

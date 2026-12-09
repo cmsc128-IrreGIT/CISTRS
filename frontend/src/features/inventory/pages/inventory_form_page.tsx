@@ -1,3 +1,7 @@
+import {
+    inventory_readable_reference,
+    find_readable_record,
+} from "../../../shared/utils/record_route_reference";
 import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import { useEffect, useRef, useState } from "react";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
@@ -25,11 +29,18 @@ import useInventoryLocations from "../hooks/use_inventory_locations";
 import useInventoryLookups from "../hooks/use_inventory_lookups";
 
 export default function InventoryFormPage() {
-    const { item_id } = useParams();
+    const { item_id: route_item_id } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
     const { items, is_loading, error, refresh } =
         useOutletContext<ReturnType<typeof useInventory>>();
+    const existing_item = find_readable_record(
+        items,
+        route_item_id,
+        (item) => item.part_UUID,
+        inventory_readable_reference,
+    );
+    const item_id = existing_item?.part_UUID;
     const [is_saving, set_is_saving] = useState(false);
     const [save_error, set_save_error] = useState<string | null>(null);
     const discard_ref = useRef<(() => void) | null>(null);
@@ -62,8 +73,7 @@ export default function InventoryFormPage() {
         reload: reload_locations,
     } = useInventoryLocations();
     const lookups = useInventoryLookups();
-    const existing_item = items.find((item) => item.part_UUID === item_id);
-    const is_editing = Boolean(item_id);
+    const is_editing = Boolean(route_item_id);
     const managed_units = useReferenceOptions("inventory_units");
     const categories = useReferenceOptions("inventory_categories");
     const units = [...managed_units].sort();
@@ -73,7 +83,7 @@ export default function InventoryFormPage() {
         initial_stock?: InitialStock,
         photo?: File,
     ) {
-        if (is_saving) return false;
+        if (is_saving || (is_editing && !item_id)) return false;
         set_is_saving(true);
         set_save_error(null);
         try {
@@ -97,8 +107,25 @@ export default function InventoryFormPage() {
                 });
             }
 
-            if (mounted.current) close_form();
-            void refresh();
+            // A changed part number invalidates its old display reference.
+            if (
+                item_id &&
+                values.part_number !== existing_item?.part_number &&
+                location.state?.from_inventory !== true
+            ) {
+                await refresh();
+                if (mounted.current)
+                    void navigate(
+                        {
+                            pathname: "/inventory/" + item_id,
+                            search: location.search,
+                        },
+                        { replace: true },
+                    );
+            } else {
+                if (mounted.current) close_form();
+                void refresh();
+            }
             return true;
         } catch (error) {
             if (mounted.current) {

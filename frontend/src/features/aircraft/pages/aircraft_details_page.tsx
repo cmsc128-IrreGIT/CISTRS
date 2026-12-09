@@ -1,3 +1,9 @@
+import useReadableRecordPath from "../../../shared/hooks/use_readable_record_path";
+import {
+    aircraft_readable_reference,
+    find_readable_record,
+    readable_record_segment,
+} from "../../../shared/utils/record_route_reference";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import {
     ClipboardCheck,
@@ -42,13 +48,31 @@ const sections = [
 ];
 
 export default function AircraftDetailsPage() {
-    const { aircraft_id } = useParams();
+    const { aircraft_id: route_aircraft_id } = useParams();
     const [params] = useSearchParams();
     const { aircraft: rows, loading, error, reload } = useAircraftData();
     const features = useContext(AuthContext)?.user?.features;
     const can_view_maintenance = features?.includes("Maintenance") ?? true;
     const can_view_parts = features?.includes("Inventory") ?? false;
-    const record = rows.find((row) => row.id === aircraft_id);
+    const record = find_readable_record(
+        rows,
+        route_aircraft_id,
+        (row) => row.id,
+        aircraft_readable_reference,
+    );
+    useReadableRecordPath(
+        "aircraft",
+        route_aircraft_id,
+        record
+            ? readable_record_segment(
+                  rows,
+                  record,
+                  (row) => row.id,
+                  aircraft_readable_reference,
+              )
+            : undefined,
+        !loading && !error,
+    );
 
     if (loading)
         return (

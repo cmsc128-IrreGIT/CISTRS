@@ -120,19 +120,21 @@ export default function LogbookDetails({ entry }: { entry: LogbookEntry }) {
     return (
         <Card>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h2 className="wrap-anywhere text-lg font-semibold text-[#0b2238]">
-                        {entry.route}
-                    </h2>
-                    <p className="text-sm text-slate-600">
+                <div className="min-w-0">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        <h2 className="wrap-anywhere text-lg font-semibold text-[#0b2238]">
+                            {entry.route}
+                        </h2>
+                        <LogbookStatusBadge
+                            status={entry.flight_status.status_name}
+                        />
+                    </div>
+                    <p className="mt-1 text-sm text-slate-600">
                         {entry.aircraft.registration} ·{" "}
                         {entry_date(entry.flight_date)}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <LogbookStatusBadge
-                        status={entry.flight_status.status_name}
-                    />
                     <Link
                         to={`/logbook/${entry.sector_UUID}/edit`}
                         className={button_styles("secondary")}

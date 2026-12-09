@@ -25,6 +25,8 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     const [user, set_user] = useState<SessionUser | null>(null);
     const [loading, set_loading] = useState(() => !!get_token());
     const [error, set_error] = useState("");
+    const [signed_out, set_signed_out] = useState(false);
+    const logout_requested = useRef(false);
     const generation = useRef(0);
     const restore = useCallback(() => {
         const current = ++generation.current;
@@ -63,6 +65,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         const requests = generation;
         const expired = () => {
             ++generation.current;
+            set_signed_out(logout_requested.current);
             set_user(null);
             set_loading(false);
             set_error("");
@@ -160,21 +163,29 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         );
         if (current !== generation.current) return;
         set_token(data.token);
+        set_signed_out(false);
         set_user(data.user);
         set_error("");
         set_loading(false);
     }
     async function logout() {
+        logout_requested.current = true;
         try {
-            await api("/auth/logout", { method: "POST" });
-        } catch (cause) {
-            if (!(cause instanceof ApiError && cause.status === 401))
-                throw cause;
+            try {
+                await api("/auth/logout", { method: "POST" });
+            } catch (cause) {
+                if (!(cause instanceof ApiError && cause.status === 401))
+                    throw cause;
+            }
+            ++generation.current;
+            set_token(null);
+            set_signed_out(true);
+            set_user(null);
+            set_loading(false);
+            set_error("");
+        } finally {
+            logout_requested.current = false;
         }
-        ++generation.current;
-        set_token(null);
-        set_user(null);
-        set_error("");
     }
     return (
         <AuthContext
@@ -182,6 +193,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
                 user,
                 loading,
                 error,
+                signed_out,
                 retry: () => {
                     set_loading(true);
                     set_error("");

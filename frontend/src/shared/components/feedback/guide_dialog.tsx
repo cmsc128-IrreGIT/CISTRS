@@ -30,7 +30,7 @@ export default function GuideDialog({
                             >
                                 <span
                                     aria-hidden="true"
-                                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-900"
+                                    className="cistrs-guide-step-number inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-900"
                                 >
                                     {index + 1}
                                 </span>
@@ -52,7 +52,8 @@ export default function GuideDialog({
                 )}
                 {guide.note && (
                     <p
-                        className={`rounded-md p-3 text-sm ${guide.steps ? "bg-amber-50 text-amber-950" : "bg-slate-100 text-slate-700"}`}
+                        data-guide-note={guide.steps ? "warning" : "neutral"}
+                        className={`cistrs-guide-note rounded-md p-3 text-sm ${guide.steps ? "bg-amber-50 text-amber-950" : "bg-slate-100 text-slate-700"}`}
                     >
                         {guide.note}
                     </p>

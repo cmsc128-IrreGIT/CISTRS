@@ -1,3 +1,6 @@
+// CISTRS: clean detail navigation v1
+import { useDetailNavigationRecord } from "../../../shared/hooks/use_record_detail_navigation";
+import { logbook_readable_reference } from "../../../shared/utils/record_route_reference";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -20,13 +23,20 @@ import type {
 export default function LogbookFormPage() {
     const fleet = useAircraft();
     const { records, is_loading, error, reload } = useLogbookData();
-    const { entry_id } = useParams();
+    const { entry_id: route_entry_id } = useParams();
+    const entry = useDetailNavigationRecord(
+        "logbook",
+        route_entry_id,
+        records,
+        (row) => row.sector_UUID,
+        logbook_readable_reference,
+    );
+    const entry_id = entry?.sector_UUID;
     const navigate = useNavigate();
     const discard_ref = useRef<(() => void) | null>(null);
     const discard_stored_draft = useDiscardFormDraft(
         `logbook:${entry_id ?? "new"}`,
     );
-    const entry = records.find((row) => row.sector_UUID === entry_id);
     const [lookups, set_lookups] = useState<LogbookLookups | null>(null);
     const [lookup_error, set_lookup_error] = useState("");
     useEffect(() => {
@@ -122,6 +132,8 @@ export default function LogbookFormPage() {
     }, [lookups, entry]);
 
     async function save(values: LogbookSectorInput) {
+        if (route_entry_id && !entry_id)
+            throw new Error("Logbook entry not found.");
         const saved = entry_id
             ? await logbook_service.update_entry(entry_id, values)
             : await logbook_service.create_entry(values);
@@ -131,7 +143,11 @@ export default function LogbookFormPage() {
 
     return (
         <FormDialog
-            title={entry_id ? "Edit logbook entry" : "Add flight logbook entry"}
+            title={
+                route_entry_id
+                    ? "Edit logbook entry"
+                    : "Add flight logbook entry"
+            }
             compact
             wide
             on_close={() => {
@@ -139,11 +155,11 @@ export default function LogbookFormPage() {
                 void navigate(return_to, { replace: true });
             }}
         >
-            {is_loading && entry_id && !entry ? (
+            {is_loading && route_entry_id && !entry ? (
                 <LoadingState message="Loading logbook entry…" />
             ) : error ? (
                 <ErrorState description={error} on_retry={reload} />
-            ) : entry_id && !entry ? (
+            ) : route_entry_id && !entry ? (
                 <EmptyState
                     title="Entry not found"
                     description="Choose an existing flight sector from the logbook."

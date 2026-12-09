@@ -7,6 +7,7 @@ import { administration_path_active } from "../components/navigation/administrat
 import ScreenLoading from "../components/feedback/screen_loading";
 import AppHeader from "../components/header/app_header";
 import MobileNavbar from "../components/navigation/mobile_navbar";
+import ScrollToTop from "../components/navigation/scroll_to_top";
 import Sidebar from "../components/navigation/sidebar";
 import { useSidebarPosition } from "../hooks/use_sidebar_preference";
 import { WORKSPACE_CONTENT_WIDTH } from "../styles/layout_styles";
@@ -80,6 +81,7 @@ export default function AppLayout() {
             </div>
 
             <MobileNavbar />
+            <ScrollToTop sidebar_position={sidebar_position} />
         </div>
     );
 }
