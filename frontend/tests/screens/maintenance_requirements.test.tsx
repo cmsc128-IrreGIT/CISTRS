@@ -65,6 +65,22 @@ it("identifies the aircraft, condition, date, and notes in the live maintenance 
     expect(details.getByText("Inspect corrosion")).toBeInTheDocument();
     expect(details.getByText("Routine inspection")).toBeInTheDocument();
 });
+it("shows a not-found message when the routed maintenance record is unavailable", async () => {
+    mockMaintenance([]);
+    render(
+        <MemoryRouter initialEntries={["/maintenance/missing-task"]}>
+            <Routes>
+                <Route
+                    path="/maintenance/:maintenance_id"
+                    element={<MaintenancePage />}
+                />
+            </Routes>
+        </MemoryRouter>,
+    );
+    expect(
+        await screen.findByText(/This maintenance record was not found/),
+    ).toBeInTheDocument();
+});
 it("does not show unrelated aircraft maintenance as a part history", () => {
     render(
         <MemoryRouter>
