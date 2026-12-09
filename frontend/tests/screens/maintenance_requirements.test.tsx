@@ -61,7 +61,7 @@ it("identifies the aircraft, condition, date, and notes in the live maintenance 
     );
     expect(details.getByText("RP-C1738")).toBeInTheDocument();
     expect(details.getByText("Current")).toBeInTheDocument();
-    expect(details.getByText("2027-01-01")).toBeInTheDocument();
+    expect(details.getByText("1 Jan 2027")).toBeInTheDocument();
     expect(details.getByText("Inspect corrosion")).toBeInTheDocument();
     expect(details.getByText("Routine inspection")).toBeInTheDocument();
 });
@@ -107,3 +107,78 @@ it("matches maintenance by the selected part number", () => {
         maintenance_store.save(original, original.id);
     }
 });
+
+it.each(["overdue", "soon", "month"] as const)(
+    "shows the requested dashboard maintenance view (%s) and can remove it",
+    async (view) => {
+        const now = new Date();
+        const today = now.toISOString().slice(0, 10);
+        const local_today = [
+            now.getFullYear(),
+            String(now.getMonth() + 1).padStart(2, "0"),
+            String(now.getDate()).padStart(2, "0"),
+        ].join("-");
+        mockMaintenance([
+            task({
+                cpcp_UUID: "overdue",
+                task_reference: "Late inspection",
+                overdue: true,
+                due_status: "Overdue",
+                due_date: "2000-01-01",
+            }),
+            task({
+                cpcp_UUID: "soon-date",
+                task_reference: "Calendar deadline",
+                due_date: today,
+            }),
+            task({
+                cpcp_UUID: "soon-hours",
+                task_reference: "Flight hours deadline",
+                due_date: null,
+                due_hours: 110,
+                hours_until_due: 10,
+            }),
+            task({
+                cpcp_UUID: "month",
+                task_reference: "Monthly accomplishment",
+                due_date: "2099-01-01",
+                last_accomplished_date: local_today,
+            }),
+            task({
+                cpcp_UUID: "old",
+                task_reference: "Historical accomplishment",
+                due_date: "2099-01-01",
+                last_accomplished_date: "2000-01-01",
+            }),
+        ]);
+        const user = userEvent.setup();
+        render(
+            <MemoryRouter initialEntries={[`/maintenance?view=${view}`]}>
+                <MaintenancePage />
+            </MemoryRouter>,
+        );
+        const wanted =
+            view === "overdue"
+                ? ["Late inspection"]
+                : view === "soon"
+                  ? ["Calendar deadline", "Flight hours deadline"]
+                  : ["Monthly accomplishment"];
+        for (const name of wanted)
+            expect(await screen.findByText(name)).toBeInTheDocument();
+        for (const name of [
+            "Late inspection",
+            "Calendar deadline",
+            "Flight hours deadline",
+            "Monthly accomplishment",
+            "Historical accomplishment",
+        ].filter((name) => !wanted.includes(name))) {
+            expect(screen.queryByText(name)).not.toBeInTheDocument();
+        }
+        await user.click(
+            screen.getByRole("button", { name: "Remove view filter" }),
+        );
+        expect(
+            await screen.findByText("Historical accomplishment"),
+        ).toBeInTheDocument();
+    },
+);
