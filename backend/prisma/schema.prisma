@@ -715,6 +715,7 @@ model DelayCategory {
 
 model FlightSector {
   sector_UUID         String            @id @default(uuid()) @db.Uuid
+  flight_reference    String            @unique @default("")
   aircraft_UUID       String            @db.Uuid
   flight_status_UUID  String            @db.Uuid
   flight_type_UUID    String            @db.Uuid
@@ -960,4 +961,12 @@ model ReferenceOption {
 
   @@unique([catalog, normalized])
   @@map("reference_option")
+}
+
+// CISTRS: permanent flight references v1; maintained only by the database trigger.
+model FlightReferenceCounter {
+  route_prefix String @id
+  last_number  BigInt
+
+  @@map("flight_reference_counter")
 }
