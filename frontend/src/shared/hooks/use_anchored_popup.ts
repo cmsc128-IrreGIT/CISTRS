@@ -1,12 +1,12 @@
 import { useLayoutEffect } from "react";
 import type { RefObject } from "react";
 
-type PopupKind = "select" | "date" | "month";
+type PopupKind = "select" | "date" | "month" | "time";
 
 // Imperative browser layout belongs outside React's hook/ref argument scope.
 // The helper receives DOM nodes, not React refs, and owns their popup lifecycle.
 function mountAnchoredPopup(
-    anchor: HTMLButtonElement,
+    anchor: HTMLElement,
     popup: HTMLDivElement,
     kind: PopupKind,
 ) {
@@ -66,7 +66,11 @@ function mountAnchoredPopup(
             ),
         );
         const preferred_left =
-            kind === "month" ? rect.left + (rect.width - width) / 2 : rect.left;
+            kind === "time"
+                ? rect.right - width
+                : kind === "month"
+                  ? rect.left + (rect.width - width) / 2
+                  : rect.left;
         popup.style.setProperty("width", `${width}px`);
         popup.style.setProperty("max-width", `${width}px`);
         popup.style.setProperty(
@@ -138,7 +142,7 @@ function mountAnchoredPopup(
 
 export default function useAnchoredPopup(
     open: boolean,
-    anchor_ref: RefObject<HTMLButtonElement | null>,
+    anchor_ref: RefObject<HTMLElement | null>,
     popup_ref: RefObject<HTMLDivElement | null>,
     kind: PopupKind,
 ) {

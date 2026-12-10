@@ -164,6 +164,13 @@ it("shares the row-size and range controls with the Inventory list", async () =>
     state.history = Array.from({ length: 12 }, (_, index) => ({
         ...record,
         transaction_UUID: `movement-${index}`,
+        status: {
+            ...record.status,
+            part: {
+                ...record.status.part,
+                part_name: index === 0 ? "Unique part" : "Test part",
+            },
+        },
     }));
     render(
         <MemoryRouter>
@@ -171,6 +178,14 @@ it("shares the row-size and range controls with the Inventory list", async () =>
         </MemoryRouter>,
     );
     const user = userEvent.setup();
+    const table = screen.getByRole("table", { name: "Stock movements" });
+    expect(table).toHaveClass("table-fixed");
+    const widths = Array.from(
+        table.querySelectorAll("col"),
+        (col) => col.style.width,
+    );
+    expect(widths.length).toBeGreaterThan(0);
+    expect(widths.every(Boolean)).toBe(true);
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–10 of 12 movements",
     );
@@ -180,12 +195,37 @@ it("shares the row-size and range controls with the Inventory list", async () =>
     );
     await user.click(screen.getByRole("combobox", { name: "Rows per page" }));
     await user.click(screen.getByRole("option", { name: "5" }));
+    expect(
+        Array.from(
+            screen
+                .getByRole("table", { name: "Stock movements" })
+                .querySelectorAll("col"),
+            (col) => col.style.width,
+        ),
+    ).toEqual(widths);
     expect(screen.getByRole("status")).toHaveTextContent(
         "Showing 1–5 of 12 movements",
     );
     expect(
         screen.getByRole("button", { name: "Previous page" }),
     ).toBeDisabled();
+    await user.type(
+        screen.getByRole("searchbox", { name: "Search inventory history" }),
+        "Unique part",
+    );
+    expect(
+        within(
+            screen.getByRole("table", { name: "Stock movements" }),
+        ).getAllByRole("row"),
+    ).toHaveLength(2);
+    expect(
+        Array.from(
+            screen
+                .getByRole("table", { name: "Stock movements" })
+                .querySelectorAll("col"),
+            (col) => col.style.width,
+        ),
+    ).toEqual(widths);
 });
 
 it("uses movement pills and colors signed quantities separately from units", () => {
@@ -218,4 +258,75 @@ it("uses movement pills and colors signed quantities separately from units", () 
     expect(screen.getByText("-2")).toHaveClass("text-red-700");
     expect(screen.getByText("+3")).toHaveClass("text-emerald-800");
     expect(screen.getAllByText("pcs")).toHaveLength(2);
+});
+
+it("hides generated restock identifiers while retaining business references", async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+            this.setAttribute("open", "");
+        },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+            this.removeAttribute("open");
+        },
+    });
+    const request_id = "12345678-1234-4123-8123-123456789abc";
+    const movement_id = "abcdef12-1234-4123-8123-123456789abc";
+    const generated_reference = `RESTOCK-${request_id}`;
+    state.history = [
+        {
+            ...record,
+            transaction_UUID: movement_id,
+            reference: generated_reference,
+            created_at: "2026-10-31T10:00:00Z",
+        },
+        { ...record, reference: "WO-2026-001" },
+    ];
+    render(
+        <MemoryRouter>
+            <InventoryHistoryPage />
+        </MemoryRouter>,
+    );
+    expect(
+        screen.getByText("WO-2026-001", { exact: true }),
+    ).toBeInTheDocument();
+    expect(
+        screen.queryByText(generated_reference, { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(
+        screen.queryByText(movement_id, { exact: true }),
+    ).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(
+        screen.getAllByRole("button", {
+            name: "View movement for Test part",
+        })[0],
+    );
+    const details = within(
+        screen.getByRole("dialog", { name: "Stock movement details" }),
+    );
+    expect(details.getByText("PN-001", { exact: true })).toBeInTheDocument();
+    expect(
+        details.queryByText("Transaction ID", { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(
+        details.queryByText(movement_id, { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(
+        details.queryByText(generated_reference, { exact: true }),
+    ).not.toBeInTheDocument();
+    await user.click(details.getByRole("button", { name: "Close form" }));
+    await user.click(
+        screen.getAllByRole("button", {
+            name: "View movement for Test part",
+        })[1],
+    );
+    expect(
+        within(
+            screen.getByRole("dialog", { name: "Stock movement details" }),
+        ).getByText("WO-2026-001", { exact: true }),
+    ).toBeInTheDocument();
 });

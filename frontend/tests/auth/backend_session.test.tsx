@@ -426,6 +426,113 @@ it.each([
     },
 );
 
+it.each([
+    {
+        role: "Other staff",
+        features: ["Availability"],
+        from: undefined,
+        destination: "Personnel directory",
+    },
+    {
+        role: "Inventory Officer",
+        features: ["Inventory", "Availability"],
+        from: "/",
+        destination: "Personnel directory",
+    },
+    {
+        role: "Chief Aircraft Mechanic",
+        features: ["Dashboard", "Maintenance", "Availability"],
+        from: "/personnel/availability",
+        destination: "Dashboard",
+    },
+    {
+        role: "Quality Manager",
+        features: ["Dashboard", "Personnel", "Availability"],
+        from: "/personnel?tab=availability",
+        destination: "Dashboard",
+    },
+    {
+        role: "Other staff",
+        features: ["Availability"],
+        from: "/personnel/availability",
+        destination: "Personnel directory",
+    },
+    {
+        role: "First Officer",
+        features: ["Availability"],
+        from: undefined,
+        destination: "Personal availability",
+    },
+    {
+        role: "Captain",
+        features: ["Dashboard", "Availability"],
+        from: "/personnel?tab=availability",
+        destination: "Personal availability",
+    },
+    {
+        role: "Administrator",
+        features: ["Dashboard", "Personnel", "User Accounts"],
+        from: "/personnel/availability",
+        destination: "Personal availability",
+    },
+])(
+    "routes $role from $from to $destination after sign-in",
+    async ({ role, features, from, destination }) => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue(
+                Response.json({
+                    token: "role-token",
+                    user: {
+                        ...user,
+                        position: {
+                            position_UUID: "role-position",
+                            position_name: role,
+                        },
+                        features,
+                    },
+                }),
+            ),
+        );
+        render(
+            <MemoryRouter
+                initialEntries={[
+                    { pathname: "/login", state: from ? { from } : null },
+                ]}
+            >
+                <AuthProvider>
+                    <Routes>
+                        <Route path="/login" element={<LoginPage />} />
+                        <Route path="/dashboard" element={<h1>Dashboard</h1>} />
+                        <Route
+                            path="/personnel"
+                            element={<h1>Personnel directory</h1>}
+                        />
+                        <Route
+                            path="/personnel/availability"
+                            element={<h1>Personal availability</h1>}
+                        />
+                        <Route
+                            path="/403"
+                            element={<h1>Access restricted</h1>}
+                        />
+                    </Routes>
+                </AuthProvider>
+            </MemoryRouter>,
+        );
+        const person = userEvent.setup();
+        await person.type(screen.getByLabelText("Username"), "test.employee");
+        await person.type(screen.getByLabelText("Password"), "test-password1");
+        await person.click(screen.getByRole("button", { name: "Log in" }));
+        expect(
+            await screen.findByRole("heading", { name: destination }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole("heading", { name: "Access restricted" }),
+        ).not.toBeInTheDocument();
+    },
+);
+
 it("shows inline errors and focuses the first missing sign-in field", async () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);

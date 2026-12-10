@@ -4,12 +4,14 @@ import { Link } from "react-router";
 export default function DashboardPanel({
     title,
     header_end,
+    title_control,
     children,
     footer,
     className = "",
 }: {
     title: string;
     header_end?: ReactNode;
+    title_control?: ReactNode;
     children: ReactNode;
     footer?: { label: string; to?: string };
     className?: string;
@@ -19,7 +21,9 @@ export default function DashboardPanel({
             className={`flex min-w-0 flex-col rounded-xl border border-[#dbe3ed] bg-white p-3.5 ${className}`}
         >
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b border-[#dbe3ed] pb-2">
-                <h2 className="text-base font-semibold">{title}</h2>
+                {title_control ?? (
+                    <h2 className="text-base font-semibold">{title}</h2>
+                )}
                 {header_end}
             </div>
             <div className="flex-1">{children}</div>

@@ -15,12 +15,18 @@ import { get_personnel } from "../../personnel/services/personnel_service";
 import { list_accounts } from "../../user_management/services/user_account_service";
 import { employee_name } from "../../../shared/utils/employee_name";
 import { AuthContext, type SessionUser } from "../hooks/auth_context";
+import {
+    ACCOUNT_PHOTO_CHANGED,
+    type AccountPhotoChange,
+} from "../utils/account_photo";
 const AUTH_REQUEST_TIMEOUT_MS = 15_000;
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
     const [user, set_user] = useState<SessionUser | null>(null);
     const [loading, set_loading] = useState(() => !!get_token());
     const [error, set_error] = useState("");
+    const [signed_out, set_signed_out] = useState(false);
+    const logout_requested = useRef(false);
     const generation = useRef(0);
     const restore = useCallback(() => {
         const current = ++generation.current;
@@ -59,6 +65,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         const requests = generation;
         const expired = () => {
             ++generation.current;
+            set_signed_out(logout_requested.current);
             set_user(null);
             set_loading(false);
             set_error("");
@@ -69,6 +76,20 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
             window.removeEventListener("cistrs:session-expired", expired);
         };
     }, [restore]);
+    useEffect(() => {
+        const photo_changed = (event: Event) => {
+            const detail = (event as CustomEvent<AccountPhotoChange>).detail;
+            if (!detail) return;
+            set_user((current) =>
+                current?.emp_UUID === detail.employee_id
+                    ? { ...current, photo_url: detail.photo_url }
+                    : current,
+            );
+        };
+        window.addEventListener(ACCOUNT_PHOTO_CHANGED, photo_changed);
+        return () =>
+            window.removeEventListener(ACCOUNT_PHOTO_CHANGED, photo_changed);
+    }, []);
     const employee_id = user?.emp_UUID;
     const account_id = user?.account_UUID;
     const may_read_personnel = user?.features.includes("Personnel") ?? false;
@@ -142,21 +163,29 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         );
         if (current !== generation.current) return;
         set_token(data.token);
+        set_signed_out(false);
         set_user(data.user);
         set_error("");
         set_loading(false);
     }
     async function logout() {
+        logout_requested.current = true;
         try {
-            await api("/auth/logout", { method: "POST" });
-        } catch (cause) {
-            if (!(cause instanceof ApiError && cause.status === 401))
-                throw cause;
+            try {
+                await api("/auth/logout", { method: "POST" });
+            } catch (cause) {
+                if (!(cause instanceof ApiError && cause.status === 401))
+                    throw cause;
+            }
+            ++generation.current;
+            set_token(null);
+            set_signed_out(true);
+            set_user(null);
+            set_loading(false);
+            set_error("");
+        } finally {
+            logout_requested.current = false;
         }
-        ++generation.current;
-        set_token(null);
-        set_user(null);
-        set_error("");
     }
     return (
         <AuthContext
@@ -164,6 +193,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
                 user,
                 loading,
                 error,
+                signed_out,
                 retry: () => {
                     set_loading(true);
                     set_error("");

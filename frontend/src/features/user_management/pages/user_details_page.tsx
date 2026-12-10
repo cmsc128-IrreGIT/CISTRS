@@ -58,7 +58,7 @@ export default function UserDetailsPage() {
             await deactivate_account(id);
             set_confirming(false);
             toast.success("Account deactivated", {
-                position: "bottom-right",
+                position: "top-right",
             });
             workspace.reload();
             void navigate("/users");
@@ -68,7 +68,7 @@ export default function UserDetailsPage() {
                 cause instanceof Error
                     ? cause.message
                     : "Unable to deactivate the account.",
-                { position: "bottom-right" },
+                { position: "top-right" },
             );
         }
     }

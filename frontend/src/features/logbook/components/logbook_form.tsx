@@ -1,14 +1,17 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { usePersistedForm } from "../../../shared/hooks/use_persist_forms";
-import { ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../../../shared/api/client";
 import DatePicker from "../../../shared/components/forms/date_picker";
+import StyledTimePicker from "../../../shared/components/ui/styled_time_picker";
 import { date_value, today_local } from "../../../shared/utils/local_date";
 import FormField from "../../../shared/components/forms/form_field";
 import Button from "../../../shared/components/ui/button";
-import DetailsList from "../../../shared/components/ui/details_list";
+import type { DetailEntry } from "../../../shared/components/ui/details_list";
+import "./logbook_form.css";
 import { INVENTORY_FORM_INPUT } from "../../inventory/constants/inventory_form_constants";
 import { button_styles } from "../../../shared/styles/button_styles";
 import type { PersonnelEmployeeResponse } from "../../personnel/types/personnel_types";
@@ -64,6 +67,42 @@ function to_employee(value: PersonnelEmployeeResponse): LogbookEmployee {
         l_name: value.l_name,
     };
 }
+// CISTRS: responsive logbook wizard layout.
+function LogbookReviewList({
+    entries,
+    columns = 3,
+}: {
+    entries: DetailEntry[];
+    columns?: 2 | 3 | 4;
+}) {
+    return (
+        <dl className={`logbook-review-grid logbook-grid-${columns}`}>
+            {entries.map(({ id, label, value }) => (
+                <div key={id} className="min-w-0">
+                    <dt className="text-xs text-slate-500">{label}</dt>
+                    <dd
+                        className={`mt-1 break-words text-sm ${value === "Not recorded" ? "text-slate-500" : "font-medium text-slate-900"}`}
+                    >
+                        {value}
+                    </dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+function review_date(value: string) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+        ? value
+        : date.toLocaleDateString("en-GB", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+          });
+}
+
 const steps = [
     "General Flight Details",
     "Flight Information",
@@ -102,8 +141,13 @@ export default function LogbookForm({
     const [flight_event_dates, set_flight_event_dates] = useState<
         Record<string, string>
     >({});
+    // Reset only the time picker whose event date was cleared.
+    const [flight_event_time_resets, set_flight_event_time_resets] = useState<
+        Partial<Record<FlightEvent, number>>
+    >({});
     const save_pending = useRef(false);
     const step_heading = useRef<HTMLHeadingElement>(null);
+    const step_body = useRef<HTMLDivElement>(null);
     const flight_date_ref = useRef<HTMLButtonElement>(null);
     const [
         { step, values, fuel_drafts, review_payload },
@@ -233,7 +277,10 @@ export default function LogbookForm({
         ),
     ];
     useEffect(() => {
-        step_heading.current?.focus();
+        if (step_body.current) step_body.current.scrollTop = 0;
+        const dialog = step_heading.current?.closest("dialog");
+        if (dialog) dialog.scrollTop = 0;
+        step_heading.current?.focus({ preventScroll: true });
     }, [step]);
 
     function clear_field_error(name: FieldName) {
@@ -456,7 +503,7 @@ export default function LogbookForm({
     ) => (
         <FormField label={label} required={required} error={field_errors[name]}>
             {(props) => (
-                <select
+                <FormSelect
                     {...props}
                     name={name}
                     required={required}
@@ -487,7 +534,7 @@ export default function LogbookForm({
                                 {employee_name(row)} ({row.emp_number})
                             </option>
                         ))}
-                </select>
+                </FormSelect>
             )}
         </FormField>
     );
@@ -501,7 +548,7 @@ export default function LogbookForm({
         <FormField label={label} required={required} error={field_errors[name]}>
             {(props) => (
                 <div className="relative">
-                    <select
+                    <FormSelect
                         {...props}
                         name={name}
                         required={required}
@@ -509,7 +556,7 @@ export default function LogbookForm({
                         onChange={(event) =>
                             set_value(name, event.currentTarget.value)
                         }
-                        className={`${INVENTORY_FORM_INPUT} appearance-none pr-9`}
+                        className={`${INVENTORY_FORM_INPUT} appearance-none pr-10`}
                     >
                         <option value="">Select {label.toLowerCase()}</option>
                         {options.map((option) => (
@@ -517,12 +564,7 @@ export default function LogbookForm({
                                 {option.name}
                             </option>
                         ))}
-                    </select>
-                    <ChevronDown
-                        size={16}
-                        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-600"
-                        aria-hidden="true"
-                    />
+                    </FormSelect>
                 </div>
             )}
         </FormField>
@@ -561,7 +603,9 @@ export default function LogbookForm({
                     help={
                         name === "fuel_used"
                             ? "Calculated automatically based on the fuel you enter for departure and arrival."
-                            : undefined
+                            : name === "qa_check_status"
+                              ? "Indicate the current quality assurance review status of the flight record."
+                              : undefined
                     }
                 >
                     {(props) =>
@@ -584,6 +628,11 @@ export default function LogbookForm({
                                 {...props}
                                 name={name}
                                 required={required}
+                                placeholder={
+                                    name === "delay_cause"
+                                        ? "e.g. Weather conditions at destination"
+                                        : undefined
+                                }
                                 rows={1}
                                 maxLength={type === "text" ? 500 : undefined}
                                 value={values[name] as string}
@@ -597,6 +646,19 @@ export default function LogbookForm({
                                 {...props}
                                 name={name}
                                 type={type}
+                                placeholder={
+                                    (
+                                        {
+                                            Route: "e.g. BCD – MNL",
+                                            "Flight time (hours)": "e.g. 1.50",
+                                            "Passenger count": "e.g. 4",
+                                            "Fuel at departure": "e.g. 60.00",
+                                            "Fuel at arrival": "e.g. 35.00",
+                                            "QA check status":
+                                                "e.g. Pending review",
+                                        } as Record<string, string>
+                                    )[label]
+                                }
                                 required={required}
                                 min={type === "number" ? 0 : undefined}
                                 step={
@@ -631,49 +693,65 @@ export default function LogbookForm({
     const flight_datetime_control = (name: FlightEvent, label: string) => {
         const parts = to_input_parts(values[name] || null);
         return (
-            <div
-                key={name}
-                className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2"
-            >
-                <FormField
-                    label={`${label} date`}
-                    error={field_errors[`${name}_date`]}
-                >
-                    {(props) => (
-                        <DatePicker
-                            {...props}
-                            label={`${label} date`}
-                            name={`${name}_date`}
-                            value={flight_event_dates[name] ?? parts.date}
-                            max_date={date_tomorrow}
-                            on_change={(date) => {
-                                clear_field_error(`${name}_date`);
-                                set_flight_event_dates((current) => ({
-                                    ...current,
-                                    [name]: date,
-                                }));
-                            }}
-                            className={`${INVENTORY_FORM_INPUT} min-w-0`}
-                            clearable
-                        />
-                    )}
-                </FormField>
-                <FormField
-                    label={`${label} time`}
-                    error={field_errors[`${name}_time`]}
-                >
-                    {(props) => (
-                        <input
-                            {...props}
-                            aria-label={`${label} time`}
-                            name={`${name}_time`}
-                            type="time"
-                            step={60}
-                            defaultValue={parts.time}
-                            className={`${INVENTORY_FORM_INPUT} min-w-0`}
-                        />
-                    )}
-                </FormField>
+            <div key={name} className="logbook-timing-row">
+                <span className="logbook-timing-name">{label}</span>
+                <div className="logbook-timing-control">
+                    <FormField
+                        label={`${label} date`}
+                        error={field_errors[`${name}_date`]}
+                    >
+                        {(props) => (
+                            <DatePicker
+                                {...props}
+                                label={`${label} date`}
+                                name={`${name}_date`}
+                                value={flight_event_dates[name] ?? parts.date}
+                                max_date={date_tomorrow}
+                                on_change={(date) => {
+                                    clear_field_error(`${name}_date`);
+                                    if (!date) {
+                                        clear_field_error(`${name}_time`);
+                                        // Remove the saved event from the draft as well as the displayed time.
+                                        set_value(name, "");
+                                        set_flight_event_time_resets(
+                                            (current) => ({
+                                                ...current,
+                                                [name]:
+                                                    (current[name] ?? 0) + 1,
+                                            }),
+                                        );
+                                    }
+                                    set_flight_event_dates((current) => ({
+                                        ...current,
+                                        [name]: date,
+                                    }));
+                                }}
+                                className={`${INVENTORY_FORM_INPUT} min-w-0`}
+                                clearable
+                            />
+                        )}
+                    </FormField>
+                </div>
+                <div className="logbook-timing-control">
+                    <FormField
+                        label={`${label} time`}
+                        error={field_errors[`${name}_time`]}
+                    >
+                        {(props) => (
+                            <StyledTimePicker
+                                key={flight_event_time_resets[name] ?? 0}
+                                {...props}
+                                label={`${label} time`}
+                                name={`${name}_time`}
+                                defaultValue={parts.time}
+                                className={`${INVENTORY_FORM_INPUT} min-w-0`}
+                                on_change={() =>
+                                    clear_field_error(`${name}_time`)
+                                }
+                            />
+                        )}
+                    </FormField>
+                </div>
             </div>
         );
     };
@@ -691,6 +769,7 @@ export default function LogbookForm({
 
     return (
         <form
+            className="logbook-wizard"
             noValidate
             onSubmit={handle_submit}
             onChange={(event) => {
@@ -703,10 +782,10 @@ export default function LogbookForm({
                 }
             }}
         >
-            <div className="space-y-4 px-4 py-4 sm:px-5">
+            <div className="logbook-wizard-progress px-4 sm:px-5">
                 <ol
                     aria-label="Logbook entry steps"
-                    className="grid grid-cols-4 gap-2 border-b border-slate-200 pb-4"
+                    className="grid grid-cols-4 gap-2 py-3"
                 >
                     {steps.map((label, index) => {
                         const Indicator = index < step ? "button" : "div";
@@ -719,7 +798,7 @@ export default function LogbookForm({
                             >
                                 <Indicator
                                     className={
-                                        "flex h-full w-full flex-col items-center gap-2 rounded-md text-center " +
+                                        "flex h-full w-full flex-col items-center gap-1.5 rounded-md text-center " +
                                         (index < step
                                             ? "cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#1d4ed8] disabled:cursor-default"
                                             : "")
@@ -737,7 +816,7 @@ export default function LogbookForm({
                                 >
                                     <span
                                         aria-hidden="true"
-                                        className={`grid size-9 place-items-center rounded-full border text-sm font-semibold ${step === index ? "border-[#0b2238] bg-[#0b2238] text-white" : index < step ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-500"}`}
+                                        className={`grid size-8 place-items-center rounded-full border text-sm font-semibold ${step === index ? "border-[#0b2238] bg-[#0b2238] text-white" : index < step ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-500"}`}
                                     >
                                         {index + 1}
                                     </span>
@@ -751,19 +830,14 @@ export default function LogbookForm({
                         );
                     })}
                 </ol>
-                <h3
-                    ref={step_heading}
-                    tabIndex={-1}
-                    className="text-sm font-semibold text-[#0b2238] focus:outline-none"
-                >
+            </div>
+            <div
+                ref={step_body}
+                className="logbook-wizard-body px-4 py-3 sm:px-5"
+            >
+                <h3 ref={step_heading} tabIndex={-1} className="sr-only">
                     Step {step + 1} of 4: {steps[step]}
                 </h3>
-                {step < 3 && (
-                    <p className="text-xs text-slate-600">
-                        <span className="text-red-700">*</span> indicates a
-                        required field.
-                    </p>
-                )}
                 {error && (
                     <p
                         role="alert"
@@ -779,157 +853,289 @@ export default function LogbookForm({
                     data-logbook-step="0"
                     disabled={saving}
                     hidden={step !== 0}
-                    className={`${step === 0 ? "grid" : "hidden"} min-w-0 gap-3 sm:grid-cols-2`}
+                    className={`${step === 0 ? "grid" : "hidden"} logbook-step`}
                 >
                     <legend className="sr-only">General Flight Details</legend>
-                    <FormField
-                        label="Aircraft"
-                        required
-                        error={field_errors.aircraft_UUID}
+                    <section
+                        className="logbook-group"
+                        aria-label="Flight details"
                     >
-                        {(props) => (
-                            <select
-                                {...props}
-                                name="aircraft_UUID"
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="logbook-group-title">
+                                Flight details
+                            </h4>
+                            <p className="text-xs text-slate-600">
+                                <span className="text-red-700">*</span> Required
+                                fields
+                            </p>
+                        </div>
+                        <div className="logbook-field-grid logbook-grid-3">
+                            <FormField
+                                label="Aircraft"
                                 required
-                                value={values.aircraft_UUID}
-                                onChange={(event) =>
-                                    set_value(
-                                        "aircraft_UUID",
-                                        event.currentTarget.value,
-                                    )
-                                }
-                                className={INVENTORY_FORM_INPUT}
+                                error={field_errors.aircraft_UUID}
                             >
-                                <option value="">Select aircraft</option>
-                                {aircraft_options.map((row) => (
-                                    <option
-                                        key={row.aircraft_UUID}
-                                        value={row.aircraft_UUID}
+                                {(props) => (
+                                    <FormSelect
+                                        {...props}
+                                        name="aircraft_UUID"
+                                        required
+                                        value={values.aircraft_UUID}
+                                        onChange={(event) =>
+                                            set_value(
+                                                "aircraft_UUID",
+                                                event.currentTarget.value,
+                                            )
+                                        }
+                                        className={INVENTORY_FORM_INPUT}
                                     >
-                                        {row.registration}
-                                    </option>
-                                ))}
-                            </select>
-                        )}
-                    </FormField>
-                    <FormField
-                        label="Flight date"
-                        required
-                        error={field_errors.flight_date}
-                    >
-                        {(props) => (
-                            <DatePicker
-                                {...props}
-                                name="flight_date"
+                                        <option value="">
+                                            Select aircraft
+                                        </option>
+                                        {aircraft_options.map((row) => (
+                                            <option
+                                                key={row.aircraft_UUID}
+                                                value={row.aircraft_UUID}
+                                            >
+                                                {row.registration}
+                                            </option>
+                                        ))}
+                                    </FormSelect>
+                                )}
+                            </FormField>
+                            <FormField
                                 label="Flight date"
-                                className={INVENTORY_FORM_INPUT}
-                                value={values.flight_date}
-                                max_date={today_local()}
-                                on_change={(value) =>
-                                    set_value("flight_date", value)
-                                }
-                                trigger_ref={flight_date_ref}
-                            />
-                        )}
-                    </FormField>
-                    {text_control("route", "Route", "text", true)}
-                    {select_control(
-                        "flight_status_UUID",
-                        "Flight status",
-                        flight_status_options,
-                        true,
-                    )}
-                    {select_control(
-                        "flight_type_UUID",
-                        "Flight type",
-                        flight_type_options,
-                        true,
-                    )}
-                    {employee_control("pic_emp_UUID", "Pilot in command", true)}
-                    {employee_control("sic_emp_UUID", "Second in command")}
-                    {employee_control("observer_emp_UUID", "Observer")}
+                                required
+                                error={field_errors.flight_date}
+                            >
+                                {(props) => (
+                                    <DatePicker
+                                        {...props}
+                                        name="flight_date"
+                                        label="Flight date"
+                                        className={INVENTORY_FORM_INPUT}
+                                        value={values.flight_date}
+                                        max_date={today_local()}
+                                        on_change={(value) =>
+                                            set_value("flight_date", value)
+                                        }
+                                        trigger_ref={flight_date_ref}
+                                    />
+                                )}
+                            </FormField>
+                            {text_control("route", "Route", "text", true)}
+                        </div>
+                        <div className="logbook-field-grid logbook-grid-3">
+                            {select_control(
+                                "flight_type_UUID",
+                                "Flight type",
+                                flight_type_options,
+                                true,
+                            )}
+                            {select_control(
+                                "flight_status_UUID",
+                                "Flight status",
+                                flight_status_options,
+                                true,
+                            )}
+                        </div>
+                    </section>
+                    <section
+                        className="logbook-group logbook-group-divider"
+                        aria-label="Flight crew"
+                    >
+                        <h4 className="logbook-group-title">Flight crew</h4>
+                        <div className="logbook-field-grid logbook-grid-3">
+                            {employee_control(
+                                "pic_emp_UUID",
+                                "Pilot in command",
+                                true,
+                            )}
+                            {employee_control(
+                                "sic_emp_UUID",
+                                "Second in command",
+                            )}
+                            {employee_control("observer_emp_UUID", "Observer")}
+                        </div>
+                    </section>
                 </fieldset>
 
                 <fieldset
                     data-logbook-step="1"
                     disabled={saving}
                     hidden={step !== 1}
-                    className={`${step === 1 ? "grid" : "hidden"} min-w-0 gap-3 sm:grid-cols-2`}
+                    className={`${step === 1 ? "grid" : "hidden"} logbook-step`}
                 >
                     <legend className="sr-only">Flight Information</legend>
-                    {select_control(
-                        "delay_category_UUID",
-                        "Delay category",
-                        delay_category_options,
-                    )}
-                    <FormField label="Day or night">
-                        {(props) => (
-                            <select
-                                {...props}
-                                name="day_night"
-                                value={values.day_night}
-                                onChange={(event) =>
-                                    set_value(
-                                        "day_night",
-                                        event.currentTarget.value,
-                                    )
-                                }
-                                className={INVENTORY_FORM_INPUT}
+                    <section
+                        className="logbook-group"
+                        aria-label="Flight summary"
+                    >
+                        <h4 className="logbook-group-title">Flight summary</h4>
+                        <div className="logbook-soft-panel">
+                            <div className="logbook-field-grid logbook-grid-3">
+                                <FormField label="Day or night">
+                                    {(props) => (
+                                        <FormSelect
+                                            {...props}
+                                            name="day_night"
+                                            value={values.day_night}
+                                            onChange={(event) =>
+                                                set_value(
+                                                    "day_night",
+                                                    event.currentTarget.value,
+                                                )
+                                            }
+                                            className={INVENTORY_FORM_INPUT}
+                                        >
+                                            <option value="">
+                                                Not recorded
+                                            </option>
+                                            <option value="Day">Day</option>
+                                            <option value="Night">Night</option>
+                                        </FormSelect>
+                                    )}
+                                </FormField>
+                                {text_control(
+                                    "flight_time",
+                                    "Flight time (hours)",
+                                    "number",
+                                )}
+                                {text_control(
+                                    "pax_count",
+                                    "Passenger count",
+                                    "number",
+                                )}
+                            </div>
+                        </div>
+                    </section>
+                    <section
+                        className="logbook-group logbook-group-divider"
+                        aria-label="Scheduled timings"
+                    >
+                        <h4 className="logbook-group-title">
+                            Scheduled timings
+                        </h4>
+                        <div className="logbook-soft-panel">
+                            <div
+                                className="logbook-timing-columns"
+                                aria-hidden="true"
                             >
-                                <option value="">Not recorded</option>
-                                <option value="Day">Day</option>
-                                <option value="Night">Night</option>
-                            </select>
-                        )}
-                    </FormField>
-                    {flight_datetime_control("std", "Scheduled departure")}
-                    {flight_datetime_control("sta", "Scheduled arrival")}
-                    {flight_datetime_control("off_block", "Off-block")}
-                    {flight_datetime_control("airborne", "Airborne")}
-                    {flight_datetime_control("touchdown", "Touchdown")}
-                    {flight_datetime_control("on_block", "On-block")}
-                    {text_control(
-                        "flight_time",
-                        "Flight time (hours)",
-                        "number",
-                    )}
-                    {text_control("pax_count", "Passenger count", "number")}
-                    {text_control(
-                        "delay_cause",
-                        "Delay cause",
-                        "text",
-                        false,
-                        false,
-                        true,
-                    )}
-                    {text_control("qa_check_status", "QA check status")}
+                                <span>Event</span>
+                                <span>Date</span>
+                                <span>Time</span>
+                            </div>
+                            {flight_datetime_control(
+                                "std",
+                                "Scheduled departure",
+                            )}
+                            {flight_datetime_control(
+                                "sta",
+                                "Scheduled arrival",
+                            )}
+                        </div>
+                    </section>
+                    <section
+                        className="logbook-group logbook-group-divider"
+                        aria-label="Actual timings"
+                    >
+                        <h4 className="logbook-group-title">Actual timings</h4>
+                        <div className="logbook-soft-panel">
+                            <div
+                                className="logbook-timing-columns"
+                                aria-hidden="true"
+                            >
+                                <span>Event</span>
+                                <span>Date</span>
+                                <span>Time</span>
+                            </div>
+                            {flight_datetime_control("off_block", "Off-block")}
+                            {flight_datetime_control("airborne", "Airborne")}
+                            {flight_datetime_control("touchdown", "Touchdown")}
+                            {flight_datetime_control("on_block", "On-block")}
+                        </div>
+                    </section>
+                    <section
+                        className="logbook-group logbook-group-divider"
+                        aria-label="Delay and quality assurance"
+                    >
+                        <h4 className="logbook-group-title">
+                            Delay and quality assurance
+                        </h4>
+                        <div className="logbook-soft-panel">
+                            <div className="logbook-field-grid logbook-grid-2">
+                                {select_control(
+                                    "delay_category_UUID",
+                                    "Delay category",
+                                    delay_category_options,
+                                )}
+                                {text_control(
+                                    "qa_check_status",
+                                    "QA check status",
+                                )}
+                            </div>
+                            {text_control(
+                                "delay_cause",
+                                "Delay cause",
+                                "text",
+                                false,
+                                false,
+                                true,
+                            )}
+                        </div>
+                    </section>
                 </fieldset>
                 <fieldset
                     data-logbook-step="2"
                     disabled={saving}
                     hidden={step !== 2}
-                    className={`${step === 2 ? "grid" : "hidden"} min-w-0 gap-3 sm:grid-cols-2`}
+                    className={`${step === 2 ? "grid" : "hidden"} logbook-step`}
                 >
                     <legend className="sr-only">Fuel</legend>
-                    {text_control(
-                        "fuel_departure",
-                        "Fuel at departure",
-                        "number",
-                    )}
-                    {text_control("fuel_arrival", "Fuel at arrival", "number")}
-                    {text_control("fuel_used", "Fuel used", "number")}
-                    {select_control("fuel_unit", "Fuel unit", [
-                        { id: "gal", name: "Gallons (Gal)" },
-                        ...(values.fuel_unit && values.fuel_unit !== "gal"
-                            ? [{ id: values.fuel_unit, name: values.fuel_unit }]
-                            : []),
-                    ])}
-                    <div className="sm:col-span-2">
+                    <section
+                        className="logbook-group"
+                        aria-label="Fuel measurements"
+                    >
+                        <h4 className="logbook-group-title">
+                            Fuel measurements
+                        </h4>
+                        <div className="logbook-soft-panel">
+                            <div className="logbook-field-grid logbook-grid-4">
+                                {text_control(
+                                    "fuel_departure",
+                                    "Fuel at departure",
+                                    "number",
+                                )}
+                                {text_control(
+                                    "fuel_arrival",
+                                    "Fuel at arrival",
+                                    "number",
+                                )}
+                                {text_control(
+                                    "fuel_used",
+                                    "Fuel used",
+                                    "number",
+                                )}
+                                {select_control("fuel_unit", "Fuel unit", [
+                                    { id: "gal", name: "Gallons (Gal)" },
+                                    ...(values.fuel_unit &&
+                                    values.fuel_unit !== "gal"
+                                        ? [
+                                              {
+                                                  id: values.fuel_unit,
+                                                  name: values.fuel_unit,
+                                              },
+                                          ]
+                                        : []),
+                                ])}
+                            </div>
+                        </div>
+                    </section>
+                    <div className="min-w-0">
                         {!initial_values && (
                             <section
                                 aria-labelledby="fuel_transactions_heading"
-                                className="space-y-3 border-t border-slate-200 pt-3"
+                                className="logbook-group logbook-group-divider"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <h3
@@ -947,14 +1153,19 @@ export default function LogbookForm({
                                         Add Fuel Entry
                                     </Button>
                                 </div>
+                                {fuel_rows.length === 0 && (
+                                    <p className="text-sm text-slate-500">
+                                        No fuel transactions added.
+                                    </p>
+                                )}
                                 {fuel_rows.map((index) => {
                                     const row = fuel_drafts[index];
                                     return (
                                         <fieldset
                                             key={index}
-                                            className="grid gap-3 rounded-md border border-slate-200 p-3 sm:grid-cols-2"
+                                            className="logbook-field-grid logbook-grid-2 min-w-0 rounded-md border border-slate-200 p-3 logbook-fuel-entry-surface"
                                         >
-                                            <legend className="sr-only">
+                                            <legend className="px-1.5 text-xs font-medium text-slate-600">
                                                 Fuel entry {index + 1}
                                             </legend>
                                             <FormField
@@ -967,7 +1178,7 @@ export default function LogbookForm({
                                                 }
                                             >
                                                 {(props) => (
-                                                    <select
+                                                    <FormSelect
                                                         {...props}
                                                         name={`fuel_${index}_issued_to`}
                                                         required
@@ -1017,7 +1228,7 @@ export default function LogbookForm({
                                                                 </option>
                                                             ),
                                                         )}
-                                                    </select>
+                                                    </FormSelect>
                                                 )}
                                             </FormField>
                                             <FormField
@@ -1065,6 +1276,9 @@ export default function LogbookForm({
                                                 {(props) => (
                                                     <input
                                                         {...props}
+                                                        placeholder={
+                                                            "e.g. Uptake"
+                                                        }
                                                         name={`fuel_${index}_transaction_type`}
                                                         required
                                                         maxLength={50}
@@ -1100,6 +1314,9 @@ export default function LogbookForm({
                                                 {(props) => (
                                                     <input
                                                         {...props}
+                                                        placeholder={
+                                                            "e.g. 25.50"
+                                                        }
                                                         name={`fuel_${index}_quantity_gal`}
                                                         type="number"
                                                         min="0.01"
@@ -1125,11 +1342,14 @@ export default function LogbookForm({
                                                     />
                                                 )}
                                             </FormField>
-                                            <div className="sm:col-span-2">
+                                            <div className="logbook-span-full">
                                                 <FormField label="Remarks">
                                                     {(props) => (
                                                         <textarea
                                                             {...props}
+                                                            placeholder={
+                                                                "e.g. Verified against the work order"
+                                                            }
                                                             rows={2}
                                                             maxLength={500}
                                                             disabled={saving}
@@ -1151,7 +1371,7 @@ export default function LogbookForm({
                                                     )}
                                                 </FormField>
                                             </div>
-                                            <div className="sm:col-span-2 flex justify-end">
+                                            <div className="logbook-span-full flex justify-end">
                                                 <Button
                                                     type="button"
                                                     variant="secondary"
@@ -1191,15 +1411,15 @@ export default function LogbookForm({
                     </div>
                 </fieldset>
                 {step === 3 && review_payload && (
-                    <div className="space-y-5">
+                    <div className="logbook-review">
                         <section
                             aria-label="Review general flight details"
-                            className="space-y-3"
+                            className="logbook-group"
                         >
-                            <h4 className="text-sm font-semibold">
+                            <h4 className="logbook-group-title">
                                 General Flight Details
                             </h4>
-                            <DetailsList
+                            <LogbookReviewList
                                 entries={[
                                     {
                                         id: "aircraft",
@@ -1214,7 +1434,9 @@ export default function LogbookForm({
                                     {
                                         id: "date",
                                         label: "Flight date",
-                                        value: review_payload.flight_date,
+                                        value: review_date(
+                                            review_payload.flight_date,
+                                        ),
                                     },
                                     {
                                         id: "route",
@@ -1241,6 +1463,11 @@ export default function LogbookForm({
                                                     review_payload.flight_type_UUID,
                                             )?.name || "Not recorded",
                                     },
+                                ]}
+                            />
+                            <h5 className="logbook-group-title">Flight crew</h5>
+                            <LogbookReviewList
+                                entries={[
                                     {
                                         id: "pic",
                                         label: "Pilot in command",
@@ -1267,23 +1494,13 @@ export default function LogbookForm({
                         </section>
                         <section
                             aria-label="Review flight information"
-                            className="space-y-3 border-t border-slate-200 pt-4"
+                            className="logbook-group logbook-group-divider"
                         >
-                            <h4 className="text-sm font-semibold">
+                            <h4 className="logbook-group-title">
                                 Flight Information
                             </h4>
-                            <DetailsList
+                            <LogbookReviewList
                                 entries={[
-                                    {
-                                        id: "delay",
-                                        label: "Delay category",
-                                        value:
-                                            delay_category_options.find(
-                                                (row) =>
-                                                    row.id ===
-                                                    review_payload.delay_category_UUID,
-                                            )?.name || "Not recorded",
-                                    },
                                     {
                                         id: "day",
                                         label: "Day or night",
@@ -1291,19 +1508,6 @@ export default function LogbookForm({
                                             review_payload.day_night ||
                                             "Not recorded",
                                     },
-                                    ...time_fields.map((key) => ({
-                                        id: key,
-                                        label: key
-                                            .replaceAll("_", " ")
-                                            .toUpperCase(),
-                                        value: review_payload[key]
-                                            ? new Date(
-                                                  review_payload[key],
-                                              ).toLocaleString("en-GB", {
-                                                  timeZone: "UTC",
-                                              })
-                                            : "Not recorded",
-                                    })),
                                     {
                                         id: "time",
                                         label: "Flight time (hours)",
@@ -1315,6 +1519,55 @@ export default function LogbookForm({
                                         id: "pax",
                                         label: "Passenger count",
                                         value: review_payload.pax_count ?? 0,
+                                    },
+                                ]}
+                            />
+                            <h5 className="logbook-group-title">
+                                Flight timings
+                            </h5>
+                            <LogbookReviewList
+                                entries={[
+                                    ...time_fields.map((key) => ({
+                                        id: key,
+                                        label: {
+                                            std: "Scheduled departure",
+                                            sta: "Scheduled arrival",
+                                            off_block: "Off-block",
+                                            airborne: "Airborne",
+                                            touchdown: "Touchdown",
+                                            on_block: "On-block",
+                                        }[key],
+                                        value: review_payload[key]
+                                            ? new Date(
+                                                  review_payload[key],
+                                              ).toLocaleString("en-GB", {
+                                                  timeZone: "UTC",
+                                                  day: "numeric",
+                                                  month: "short",
+                                                  year: "numeric",
+                                                  hour: "2-digit",
+                                                  minute: "2-digit",
+                                                  hour12: false,
+                                              })
+                                            : "Not recorded",
+                                    })),
+                                ]}
+                            />
+                            <h5 className="logbook-group-title">
+                                Delay and quality assurance
+                            </h5>
+                            <LogbookReviewList
+                                columns={2}
+                                entries={[
+                                    {
+                                        id: "delay",
+                                        label: "Delay category",
+                                        value:
+                                            delay_category_options.find(
+                                                (row) =>
+                                                    row.id ===
+                                                    review_payload.delay_category_UUID,
+                                            )?.name || "Not recorded",
                                     },
                                     {
                                         id: "cause",
@@ -1335,12 +1588,13 @@ export default function LogbookForm({
                         </section>
                         <section
                             aria-label="Review fuel"
-                            className="space-y-3 border-t border-slate-200 pt-4"
+                            className="logbook-group logbook-group-divider"
                         >
-                            <h4 className="text-sm font-semibold">
+                            <h4 className="logbook-group-title">
                                 Fuel Details
                             </h4>
-                            <DetailsList
+                            <LogbookReviewList
+                                columns={4}
                                 entries={[
                                     {
                                         id: "departure",
@@ -1372,7 +1626,7 @@ export default function LogbookForm({
                                     },
                                 ]}
                             />
-                            <h5 className="text-sm font-semibold">
+                            <h5 className="logbook-group-title">
                                 Fuel Transactions
                             </h5>
                             {reviewed_fuel.length ? (
@@ -1381,7 +1635,7 @@ export default function LogbookForm({
                                         key={index}
                                         className="rounded-md bg-slate-100 p-3"
                                     >
-                                        <DetailsList
+                                        <LogbookReviewList
                                             entries={[
                                                 {
                                                     id: "recipient",
@@ -1399,7 +1653,9 @@ export default function LogbookForm({
                                                 {
                                                     id: "date",
                                                     label: "Transaction date",
-                                                    value: row.transaction_date,
+                                                    value: review_date(
+                                                        row.transaction_date,
+                                                    ),
                                                 },
                                                 {
                                                     id: "type",
@@ -1431,7 +1687,7 @@ export default function LogbookForm({
                     </div>
                 )}
             </div>
-            <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-5">
+            <div className="logbook-wizard-footer flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-5">
                 <Link
                     to={cancel_to}
                     onClick={clear}

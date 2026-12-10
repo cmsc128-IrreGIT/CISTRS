@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import {
     cleanup,
     render,
@@ -197,7 +198,8 @@ it("updates the selected aircraft through the API and keeps its status history a
     const dialog = within(
         await screen.findByRole("dialog", { name: "Update aircraft status" }),
     );
-    await user.selectOptions(
+    await choose_option(
+        user,
         dialog.getByRole("combobox", { name: /Status/ }),
         "maintenance",
     );

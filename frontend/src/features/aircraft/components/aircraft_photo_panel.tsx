@@ -39,7 +39,7 @@ export default function AircraftPhotoPanel({
         try {
             await aircraft_service.upload_photo(record.id, file);
             toast.success("Aircraft photo updated", {
-                position: "bottom-right",
+                position: "top-right",
             });
         } catch (cause) {
             const message =
@@ -47,7 +47,7 @@ export default function AircraftPhotoPanel({
                     ? cause.message
                     : "Could not upload the photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
             if (input_ref.current) input_ref.current.value = "";
@@ -61,7 +61,7 @@ export default function AircraftPhotoPanel({
         try {
             await aircraft_service.remove_photo(record.id);
             toast.success("Aircraft photo removed", {
-                position: "bottom-right",
+                position: "top-right",
             });
         } catch (cause) {
             const message =
@@ -69,7 +69,7 @@ export default function AircraftPhotoPanel({
                     ? cause.message
                     : "Could not remove the photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
         }

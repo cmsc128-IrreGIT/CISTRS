@@ -1,18 +1,15 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
 import useReferenceOptions from "../../../shared/hooks/use_reference_options";
-import {
-    useContext,
-    useEffect,
-    useId,
-    useState,
-    type SubmitEvent,
-} from "react";
-import { ChevronRight, Download, Plus, Trash2, Pencil } from "lucide-react";
+import { useContext, useEffect, useState, type SubmitEvent } from "react";
+import { Download, Plus, Trash2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { AuthContext } from "../../auth/hooks/auth_context";
 import ErrorState from "../../../shared/components/feedback/error_state";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
 import FormField from "../../../shared/components/forms/form_field";
+import StyledDatePicker from "../../../shared/components/ui/styled_date_picker";
+import StyledSuggestionInput from "../../../shared/components/ui/styled_suggestion_input";
 import Button from "../../../shared/components/ui/button";
 import DataTable from "../../../shared/components/ui/data_table";
 import DetailsList from "../../../shared/components/ui/details_list";
@@ -166,11 +163,7 @@ function DocumentWorkspace({ aircraft_id, registration }: Props) {
                                         })
                                     }
                                 >
-                                    View details{" "}
-                                    <ChevronRight
-                                        size={14}
-                                        aria-hidden="true"
-                                    />
+                                    <ViewDetailsLabel />
                                 </Button>
                             ),
                         },
@@ -350,7 +343,6 @@ function DocumentForm({
     on_close: () => void;
     on_saved: () => void;
 }) {
-    const type_list_id = useId();
     const managed_document_types = useReferenceOptions(
         "aircraft_document_types",
     );
@@ -415,7 +407,7 @@ function DocumentForm({
                 record
                     ? "Aircraft document updated"
                     : "Aircraft document added",
-                { position: "bottom-right" },
+                { position: "top-right" },
             );
             on_saved();
         } catch (cause) {
@@ -445,7 +437,9 @@ function DocumentForm({
                             className={INVENTORY_FORM_INPUT}
                             value={name}
                             maxLength={200}
-                            placeholder="Enter document name"
+                            placeholder={
+                                "e.g. Aircraft registration certificate"
+                            }
                             disabled={saving}
                             onChange={(event) => set_name(event.target.value)}
                         />
@@ -453,25 +447,16 @@ function DocumentForm({
                 </FormField>
                 <FormField label="Document type" required>
                     {(props) => (
-                        <>
-                            <input
-                                {...props}
-                                list={type_list_id}
-                                className={INVENTORY_FORM_INPUT}
-                                value={document_type}
-                                maxLength={120}
-                                placeholder="Select or enter document type"
-                                disabled={saving}
-                                onChange={(event) =>
-                                    set_document_type(event.target.value)
-                                }
-                            />
-                            <datalist id={type_list_id}>
-                                {available_document_types.map((type) => (
-                                    <option key={type} value={type} />
-                                ))}
-                            </datalist>
-                        </>
+                        <StyledSuggestionInput
+                            {...props}
+                            options={available_document_types}
+                            className={INVENTORY_FORM_INPUT}
+                            value={document_type}
+                            maxLength={120}
+                            placeholder={"e.g. Certificate of Registration"}
+                            disabled={saving}
+                            on_change={set_document_type}
+                        />
                     )}
                 </FormField>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -482,7 +467,7 @@ function DocumentForm({
                                 className={INVENTORY_FORM_INPUT}
                                 value={reference}
                                 maxLength={120}
-                                placeholder="Enter reference number"
+                                placeholder={"e.g. REG-2026-001"}
                                 disabled={saving}
                                 onChange={(event) =>
                                     set_reference(event.target.value)
@@ -492,15 +477,12 @@ function DocumentForm({
                     </FormField>
                     <FormField label="Date issued">
                         {(props) => (
-                            <input
+                            <StyledDatePicker
                                 {...props}
-                                type="date"
                                 className={INVENTORY_FORM_INPUT}
                                 value={date_issued}
                                 disabled={saving}
-                                onChange={(event) =>
-                                    set_date_issued(event.target.value)
-                                }
+                                on_change={set_date_issued}
                             />
                         )}
                     </FormField>
@@ -583,7 +565,7 @@ function RemoveDocument({
                 record.document_UUID,
             );
             toast.success("Aircraft document removed", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_removed();
         } catch (cause) {

@@ -264,7 +264,9 @@ export default function RecordAvailabilityDialog({
                                         key={`notes:${staff_id}:${selected_date}`}
                                         name="notes"
                                         defaultValue={existing?.notes}
-                                        placeholder="Optional"
+                                        placeholder={
+                                            "e.g. Available after 2 PM"
+                                        }
                                         maxLength={500}
                                         className={field_style}
                                     />

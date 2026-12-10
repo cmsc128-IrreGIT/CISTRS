@@ -1,3 +1,4 @@
+import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import { Link, useMatch } from "react-router";
 import {
@@ -12,34 +13,12 @@ export function InventoryBreadcrumbs({
     current?: string;
     read_only?: boolean;
 }) {
+    const label = read_only ? "Stock availability" : "Inventory";
     return (
-        <nav
-            aria-label="Breadcrumb"
-            className="flex flex-wrap items-center gap-2 text-sm text-[#0b2238]"
-        >
-            <Link className="text-link" to="/dashboard">
-                Dashboard
-            </Link>
-            <span aria-hidden="true">›</span>
-            {current ? (
-                <>
-                    <Link className="text-link" to="/inventory">
-                        Inventory
-                    </Link>
-                    <span aria-hidden="true">›</span>
-                    <span
-                        aria-current="page"
-                        className="break-words font-semibold [overflow-wrap:anywhere]"
-                    >
-                        {current}
-                    </span>
-                </>
-            ) : (
-                <span aria-current="page" className="font-semibold">
-                    {read_only ? "Stock availability" : "Inventory"}
-                </span>
-            )}
-        </nav>
+        <WorkspaceBreadcrumbs
+            current={current ?? label}
+            parents={current ? [{ label, to: "/inventory" }] : []}
+        />
     );
 }
 

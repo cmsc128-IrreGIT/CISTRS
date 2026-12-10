@@ -1,6 +1,6 @@
+import { choose_option } from "../fixtures/select_option";
 import {
     cleanup,
-    fireEvent,
     render,
     screen,
     waitFor,
@@ -88,12 +88,16 @@ it("requires a category and a correction, and hides pilot-only categories for ot
     const { dialog, user } = await open(false);
     const send = dialog.getByRole("button", { name: "Send request" });
     expect(send).toBeDisabled();
+    await user.click(dialog.getByLabelText(/Correction category/));
     expect(
         dialog.queryByRole("option", { name: "Flight hours" }),
     ).not.toBeInTheDocument();
-    fireEvent.change(dialog.getByLabelText(/Correction category/), {
-        target: { value: "Medical" },
-    });
+    await user.keyboard("{Escape}");
+    await choose_option(
+        user,
+        dialog.getByLabelText(/Correction category/),
+        "Medical",
+    );
     expect(send).toBeDisabled();
     await user.type(dialog.getByLabelText(/Requested correction/), "   ");
     expect(send).toBeDisabled();
@@ -103,9 +107,11 @@ it("sends an authenticated request for the profile owner and closes only after s
     api_mock.mockResolvedValueOnce({ notification_UUID: "notice-1" });
     const { dialog, user } = await open();
     expect(dialog.getByText("EMP-01")).toBeInTheDocument();
-    fireEvent.change(dialog.getByLabelText(/Correction category/), {
-        target: { value: "Licenses" },
-    });
+    await choose_option(
+        user,
+        dialog.getByLabelText(/Correction category/),
+        "Licenses",
+    );
     await user.type(
         dialog.getByLabelText(/Requested correction/),
         "  Correct license expiry date.  ",
@@ -133,9 +139,11 @@ it("preserves the request and permits retry after a server failure", async () =>
     );
     api_mock.mockResolvedValueOnce({ notification_UUID: "notice-2" });
     const { dialog, user } = await open();
-    fireEvent.change(dialog.getByLabelText(/Correction category/), {
-        target: { value: "Contact information" },
-    });
+    await choose_option(
+        user,
+        dialog.getByLabelText(/Correction category/),
+        "Contact information",
+    );
     await user.type(
         dialog.getByLabelText(/Requested correction/),
         "Update work email.",

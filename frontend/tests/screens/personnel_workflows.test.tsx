@@ -305,6 +305,11 @@ it("filters live staff and shows pilot-only Flight Hours to the administrator", 
     mount("/personnel", "admin-flight-hours");
     const user = userEvent.setup();
     await screen.findByRole("link", { name: "View Demo Pilot" });
+    expect(
+        within(
+            screen.getByRole("table", { name: "Personnel directory" }),
+        ).getByRole("columnheader", { name: "Availability" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Captain" })).toBeInTheDocument();
     await select_personnel_test_option(
         user,
@@ -404,6 +409,18 @@ it.each([
         expect(
             screen.queryByRole("link", { name: "Add personnel" }),
         ).not.toBeInTheDocument();
+        expect(
+            table.queryByRole("columnheader", { name: "Availability" }),
+        ).not.toBeInTheDocument();
+        expect(table.queryByText("Access restricted")).not.toBeInTheDocument();
+        expect(table.getAllByRole("columnheader")).toHaveLength(4);
+        expect(
+            fetch_employees.mock.calls.some(([input]) =>
+                /\/personnel\/(availability|recordable-staff)(?:[/?]|$)/.test(
+                    String(input),
+                ),
+            ),
+        ).toBe(false);
         expect(fetch_employees).toHaveBeenCalledWith(
             expect.stringContaining("/personnel/directory"),
             expect.anything(),
@@ -478,6 +495,9 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
     expect(
         directory.getByRole("row", { name: /Demo Technician/ }),
     ).toBeInTheDocument();
+    expect(
+        directory.getByRole("columnheader", { name: "Availability" }),
+    ).toBeInTheDocument();
     await waitFor(() =>
         expect(
             directory.getByRole("row", { name: /Demo Pilot/ }),
@@ -485,21 +505,33 @@ it("shows only the signed-in employee in Availability for non-admins", async () 
     );
 });
 
-it("redirects nonpilots with baseline Availability from the recording tab", async () => {
-    mount(
-        "/personnel/availability",
-        "inventory-availability-direct",
-        "Inventory Officer",
-        ["Inventory", "Availability"],
-    );
-    // The recording page is closed, while the directory remains available.
-    expect(
-        screen.queryByRole("button", { name: "Record availability" }),
-    ).not.toBeInTheDocument();
-    expect(
-        await screen.findByRole("table", { name: "Personnel directory" }),
-    ).toBeInTheDocument();
-});
+it.each(["/personnel/availability", "/personnel?tab=availability"])(
+    "redirects nonpilots with baseline Availability from %s without requesting restricted records",
+    async (path) => {
+        const fetch_employees = mount(
+            path,
+            "inventory-availability-direct",
+            "Inventory Officer",
+            ["Inventory", "Availability"],
+        );
+        expect(
+            await screen.findByRole("table", { name: "Personnel directory" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Record availability" }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.getByTestId("personnel-route-location"),
+        ).toHaveTextContent(/^\/personnel$/);
+        expect(
+            fetch_employees.mock.calls.some(([input]) =>
+                /\/personnel\/(availability|recordable-staff)(?:[/?]|$)/.test(
+                    String(input),
+                ),
+            ),
+        ).toBe(false);
+    },
+);
 
 it("rejects private Personnel URLs for staff with directory-only access", async () => {
     mount(

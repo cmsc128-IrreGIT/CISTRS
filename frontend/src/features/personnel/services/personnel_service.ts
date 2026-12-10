@@ -10,6 +10,7 @@ import type {
     PersonnelLookups,
 } from "../types/personnel_types";
 import { normalize_personnel } from "../utils/personnel_records";
+import { publish_account_photo } from "../../auth/utils/account_photo";
 
 export function get_personnel_lookups() {
     return api<PersonnelLookups>("/lookups");
@@ -46,7 +47,7 @@ export async function update_personnel(
     values: Partial<PersonnelInput>,
     photo?: File,
 ) {
-    return normalize_personnel(
+    const record = normalize_personnel(
         await api<PersonnelEmployeeResponse>(
             `/personnel/employees/${encodeURIComponent(id)}`,
             {
@@ -60,24 +61,31 @@ export async function update_personnel(
             },
         ),
     );
+    if (photo || values.photo !== undefined)
+        publish_account_photo(id, record.employee?.photo);
+    return record;
 }
 
 export async function upload_personnel_photo(id: string, photo: File) {
     const form = new FormData();
     form.append("photo", photo);
-    return normalize_personnel(
+    const record = normalize_personnel(
         await api<PersonnelEmployeeResponse>(
             `/personnel/employees/${encodeURIComponent(id)}/photo`,
             { method: "PUT", body: form },
         ),
     );
+    publish_account_photo(id, record.employee?.photo);
+    return record;
 }
 
 export async function remove_personnel_photo(id: string) {
-    return api<{ deleted: boolean }>(
+    const result = await api<{ deleted: boolean }>(
         `/personnel/employees/${encodeURIComponent(id)}/photo`,
         { method: "DELETE" },
     );
+    if (result.deleted) publish_account_photo(id, null);
+    return result;
 }
 
 // Retrieve the signed-in employee without loading the full personnel directory.

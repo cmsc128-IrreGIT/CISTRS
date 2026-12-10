@@ -1,3 +1,4 @@
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
 import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Link, Navigate, Outlet, useSearchParams } from "react-router";
@@ -76,8 +77,17 @@ export default function UsersPage() {
                         text="Manage sign-in accounts and their linked personnel."
                     />
                 </div>
-                <div className="mb-4 grid min-w-0 items-end gap-3 rounded-lg bg-slate-100 p-3 @sm/accounts:grid-cols-2 @min-[34rem]/accounts:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @min-[34rem]/accounts:gap-2 @min-[48rem]/accounts:gap-3">
-                    <div className="grid min-w-0 gap-1.5 @sm/accounts:col-span-2 @min-[34rem]/accounts:col-span-1">
+                <ResponsiveFilterToolbar
+                    active_count={[position, status].filter(Boolean).length}
+                    search_active={Boolean(search.trim())}
+                    on_clear={() => {
+                        set_search("");
+                        set_position("");
+                        set_status("");
+                    }}
+                    className="mb-4 grid min-w-0 items-end gap-3 rounded-lg bg-slate-100 p-3 @sm/accounts:grid-cols-2 @min-[34rem]/accounts:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @min-[34rem]/accounts:gap-2 @min-[48rem]/accounts:gap-3"
+                >
+                    <div className="grid min-w-0 gap-1.5 @sm/accounts:col-span-2 @min-[34rem]/accounts:col-span-1 filter-toolbar-search">
                         <p
                             aria-hidden="true"
                             className="text-sm text-slate-700"
@@ -92,7 +102,7 @@ export default function UsersPage() {
                             on_change={set_search}
                         />
                     </div>
-                    <div className="grid min-w-0 gap-1.5 text-sm text-slate-700">
+                    <div className="grid min-w-0 gap-1.5 text-sm text-slate-700 filter-toolbar-field">
                         <label htmlFor={position_filter_id}>Position</label>
                         <StyledSelect
                             id={position_filter_id}
@@ -105,7 +115,7 @@ export default function UsersPage() {
                             className="min-h-11 rounded-lg @min-[34rem]/accounts:px-2! @min-[48rem]/accounts:px-3!"
                         />
                     </div>
-                    <div className="grid min-w-0 gap-1.5 text-sm text-slate-700">
+                    <div className="grid min-w-0 gap-1.5 text-sm text-slate-700 filter-toolbar-field">
                         <label htmlFor={status_filter_id}>Account status</label>
                         <StyledSelect
                             id={status_filter_id}
@@ -118,7 +128,7 @@ export default function UsersPage() {
                             className="min-h-11 rounded-lg @min-[34rem]/accounts:px-2! @min-[48rem]/accounts:px-3!"
                         />
                     </div>
-                    <div className="flex min-w-0 justify-end @sm/accounts:col-span-2 @min-[34rem]/accounts:col-span-1">
+                    <div className="flex min-w-0 justify-end @sm/accounts:col-span-2 @min-[34rem]/accounts:col-span-1 filter-toolbar-actions">
                         <Link
                             to="/users/new"
                             className={button_styles(
@@ -129,7 +139,7 @@ export default function UsersPage() {
                             <Plus size={16} aria-hidden="true" /> Add account
                         </Link>
                     </div>
-                </div>
+                </ResponsiveFilterToolbar>
                 <DataTable
                     inventory
                     caption="System accounts"

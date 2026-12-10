@@ -1,4 +1,6 @@
-﻿import {
+import FormSelect from "../../../shared/components/ui/form_select";
+import StyledDatePicker from "../../../shared/components/ui/styled_date_picker";
+import {
     useContext,
     useEffect,
     useId,
@@ -389,7 +391,7 @@ function ComplianceDialog({
                 record
                     ? "Compliance record updated"
                     : "Compliance record added",
-                { position: "bottom-right" },
+                { position: "top-right" },
             );
             on_saved(saved);
         } catch (cause) {
@@ -422,7 +424,7 @@ function ComplianceDialog({
                                 readOnly
                             />
                         ) : (
-                            <select
+                            <FormSelect
                                 {...props}
                                 className={INVENTORY_FORM_INPUT}
                                 value={requirement}
@@ -442,22 +444,19 @@ function ComplianceDialog({
                                         {item.name}
                                     </option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )
                     }
                 </FormField>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <FormField label="Date issued" required>
                         {(props) => (
-                            <input
+                            <StyledDatePicker
                                 {...props}
-                                type="date"
                                 className={INVENTORY_FORM_INPUT}
                                 value={date_issued}
-                                max={today}
-                                onChange={(event) =>
-                                    set_date_issued(event.target.value)
-                                }
+                                max_date={today}
+                                on_change={set_date_issued}
                                 disabled={saving}
                             />
                         )}
@@ -467,15 +466,12 @@ function ComplianceDialog({
                         hint="Leave blank if not recorded."
                     >
                         {(props) => (
-                            <input
+                            <StyledDatePicker
                                 {...props}
-                                type="date"
                                 className={INVENTORY_FORM_INPUT}
                                 value={expiry_date}
-                                min={date_issued || undefined}
-                                onChange={(event) =>
-                                    set_expiry_date(event.target.value)
-                                }
+                                min_date={date_issued || undefined}
+                                on_change={set_expiry_date}
                                 disabled={saving}
                             />
                         )}
@@ -492,7 +488,7 @@ function ComplianceDialog({
                             onChange={(event) =>
                                 set_remarks(event.target.value)
                             }
-                            placeholder="Enter supporting information (optional)"
+                            placeholder={"e.g. Verified against the work order"}
                             disabled={saving}
                         />
                     )}

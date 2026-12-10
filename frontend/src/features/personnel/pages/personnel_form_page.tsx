@@ -375,7 +375,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                 : await save(save_values, record?.id);
             clear();
             toast.success(record ? "Personnel updated." : "Personnel added.", {
-                position: "bottom-right",
+                position: "top-right",
             });
             void navigate(
                 record ? destination : `/personnel/${encodeURIComponent(id)}`,
@@ -605,7 +605,7 @@ function PersonnelEditor({ personnel_id }: { personnel_id?: string }) {
                                 maxLength={100}
                                 required
                                 value={selected}
-                                placeholder="Enter department name"
+                                placeholder={"e.g. Flight Operations"}
                                 className={input_style}
                                 onChange={(event) =>
                                     update_field(

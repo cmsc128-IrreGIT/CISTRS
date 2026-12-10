@@ -42,6 +42,8 @@ export type LogbookFuelTransaction = {
 
 export type LogbookEntry = {
     sector_UUID: string;
+    // Optional for legacy API responses and fixtures during rollout.
+    flight_reference?: string;
     aircraft: LogbookAircraft;
     flight_date: string;
     route: string;

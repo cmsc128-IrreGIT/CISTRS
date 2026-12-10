@@ -1,7 +1,11 @@
 import type { DonutChartEntry } from "../../../shared/components/charts/donut_chart";
 import { useAircraftData } from "../../aircraft/hooks/use_aircraft";
 import useActiveInventory from "../../inventory/hooks/use_active_inventory";
-import { get_stock_status } from "../../inventory/utils/stock_status";
+import {
+    has_stock_alert,
+    stock_alert_priority,
+    maintenance_due_soon,
+} from "../utils/dashboard_alerts";
 import useInventoryHistory from "../../inventory/hooks/use_inventory_history";
 import { useLogbookData } from "../../logbook/hooks/use_logbook";
 import usePersonnel from "../../personnel/hooks/use_personnel";
@@ -14,9 +18,10 @@ export default function useDashboardSummary(
     include_inventory = true,
     employee_id?: string,
     include_staff_availability = false,
+    include_inventory_history = include_inventory,
 ) {
     const inventory = useActiveInventory(include_inventory);
-    const transactions = useInventoryHistory(include_inventory);
+    const transactions = useInventoryHistory(include_inventory_history);
     const aircraft_state = useAircraftData();
     const aircraft = aircraft_state.aircraft;
     const { user } = useAuth();
@@ -51,12 +56,14 @@ export default function useDashboardSummary(
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const due_soon = new Date(today);
-    due_soon.setDate(today.getDate() + 30);
 
     const stock_alerts = inventory.items
-        .filter((item) => get_stock_status(item) !== "in_stock")
-        .sort((first, second) => first.total_quantity - second.total_quantity);
+        .filter(has_stock_alert)
+        .sort(
+            (first, second) =>
+                stock_alert_priority(first) - stock_alert_priority(second) ||
+                first.total_quantity - second.total_quantity,
+        );
     const pending_maintenance = maintenance.filter(
         (row) => Boolean(row.due_date) || row.due_hours !== null,
     );
@@ -66,9 +73,7 @@ export default function useDashboardSummary(
             second.accomplished_date.localeCompare(first.accomplished_date),
         );
     const due_count = pending_maintenance.filter(
-        (row) =>
-            row.overdue ||
-            (row.due_date && new Date(`${row.due_date}T00:00:00`) <= due_soon),
+        (row) => row.overdue || maintenance_due_soon(row),
     ).length;
     const recent_changes = [...transactions.history].sort(
         (first, second) =>

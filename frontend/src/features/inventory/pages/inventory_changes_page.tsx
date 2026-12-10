@@ -1,7 +1,13 @@
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useEffect, useId, useState } from "react";
-import DatePicker from "../../../shared/components/forms/date_picker";
+import DateRangePicker from "../../../shared/components/forms/date_range_picker";
 import Button from "../../../shared/components/ui/button";
+import { FieldHelp } from "../../../shared/components/forms/form_field";
 import Card from "../../../shared/components/ui/card";
+import StatusBadge, {
+    type StatusTone,
+} from "../../../shared/components/ui/status_badge";
 import DataTable from "../../../shared/components/ui/data_table";
 import Pagination from "../../../shared/components/ui/pagination";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
@@ -42,6 +48,18 @@ const action_labels: Record<InventoryChangeAction, string> = {
     UPDATE: "Part updated",
     DEACTIVATE: "Part decommissioned",
     REACTIVATE: "Part reactivated",
+};
+
+const activity_tones: Record<InventoryChangeAction, StatusTone> = {
+    RECEIPT: "success",
+    ISSUE: "info",
+    ADJUSTMENT: "neutral",
+    RETURN: "success",
+    TRANSFER: "info",
+    CREATE: "neutral",
+    UPDATE: "info",
+    DEACTIVATE: "danger",
+    REACTIVATE: "success",
 };
 
 const timestamp_format = new Intl.DateTimeFormat("en-GB", {
@@ -133,6 +151,8 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
     const [action, set_action] = useState<InventoryChangeAction | "">("");
     const [from, set_from] = useState("");
     const [to, set_to] = useState("");
+    const today = inventory_today();
+    const invalid_date_range = Boolean(from && to && from > to);
     const date_filter_id = useId();
     const [data, set_data] = useState<InventoryChangePage>();
     const [error, set_error] = useState("");
@@ -140,6 +160,7 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
     const [retry, set_retry] = useState(0);
 
     useEffect(() => {
+        if (invalid_date_range) return;
         const controller = new AbortController();
         void get_inventory_changes(
             {
@@ -168,7 +189,17 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
                 if (!controller.signal.aborted) set_loading(false);
             });
         return () => controller.abort();
-    }, [action, from, page, page_size, part_id, retry, search, to]);
+    }, [
+        action,
+        from,
+        invalid_date_range,
+        page,
+        page_size,
+        part_id,
+        retry,
+        search,
+        to,
+    ]);
 
     function reset_filters() {
         set_page(1);
@@ -178,84 +209,105 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
 
     return (
         <>
-            <div className="mb-4 mt-4">
+            <div className="mb-4 mt-4 relative flex items-center gap-1">
                 <h2 className="font-semibold text-[#0b2238]">
                     Inventory activity
                 </h2>
+                <FieldHelp
+                    id={`${date_filter_id}_inventory_activity_help`}
+                    label="Inventory activity"
+                    text="Review inventory stock movements and changes to part records. Stock History remains the detailed quantity ledger."
+                />
             </div>
-            <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
-                <div className="filter-toolbar-search grid gap-1.5">
-                    <p aria-hidden="true" className="text-sm text-slate-700">
-                        Search inventory changes
-                    </p>
-                    <SearchInput
-                        label="Search inventory changes"
-                        placeholder="Search part, location, summary, or user"
-                        value={search}
-                        on_change={(value) => {
-                            set_search(value);
-                            set_page(1);
-                            set_loading(true);
-                            set_error("");
-                        }}
-                    />
-                </div>
-                <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
-                    Action
-                    <select
-                        className={INVENTORY_FILTER_SELECT}
-                        value={action}
-                        onChange={(event) => {
-                            const value = event.currentTarget.value;
-                            set_action(
-                                actions.find((option) => option === value) ??
-                                    "",
-                            );
+            <div className="inventory-change-filter-container">
+                <div className="inventory-change-range-region">
+                    <ResponsiveFilterToolbar
+                        active_count={
+                            [action, from || to].filter(Boolean).length
+                        }
+                        search_active={Boolean(search.trim())}
+                        on_clear={() => {
+                            set_search("");
+                            set_action("");
+                            set_from("");
+                            set_to("");
                             reset_filters();
                         }}
+                        className="record-range-toolbar inventory-change-range-toolbar inventory-change-filter-grid filter-toolbar mb-4 rounded-lg bg-slate-50 p-3 inventory-changes-responsive-toolbar"
                     >
-                        <option value="">All actions</option>
-                        {actions.map((value) => (
-                            <option key={value} value={value}>
-                                {action_labels[value]}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <div className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
-                    <label htmlFor={`${date_filter_id}_from`}>From</label>
-                    <DatePicker
-                        id={`${date_filter_id}_from`}
-                        name="from"
-                        label="From"
-                        className={INVENTORY_FILTER_SELECT}
-                        value={from}
-                        max_date={to || undefined}
-                        clearable
-                        on_change={(value) => {
-                            set_from(value);
-                            reset_filters();
-                        }}
-                    />
+                        <div className="filter-toolbar-search grid gap-1.5">
+                            <p
+                                aria-hidden="true"
+                                className="text-sm text-slate-700"
+                            >
+                                Search changes
+                            </p>
+                            <SearchInput
+                                label="Search inventory changes"
+                                placeholder="Item or activity"
+                                value={search}
+                                on_change={(value) => {
+                                    set_search(value);
+                                    set_page(1);
+                                    set_loading(true);
+                                    set_error("");
+                                }}
+                            />
+                        </div>
+                        <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
+                            Action
+                            <FormSelect
+                                className={INVENTORY_FILTER_SELECT}
+                                value={action}
+                                onChange={(event) => {
+                                    const value = event.currentTarget.value;
+                                    set_action(
+                                        actions.find(
+                                            (option) => option === value,
+                                        ) ?? "",
+                                    );
+                                    reset_filters();
+                                }}
+                            >
+                                <option value="">All actions</option>
+                                {actions.map((value) => (
+                                    <option key={value} value={value}>
+                                        {action_labels[value]}
+                                    </option>
+                                ))}
+                            </FormSelect>
+                        </label>
+                        <div className="filter-toolbar-field record-range-field grid gap-1.5 text-sm font-medium">
+                            <label htmlFor={`${date_filter_id}_range`}>
+                                Date range
+                            </label>
+                            <DateRangePicker
+                                id={`${date_filter_id}_range`}
+                                from={from}
+                                to={to}
+                                max_date={today}
+                                className={INVENTORY_FILTER_SELECT}
+                                on_change={(start, end) => {
+                                    if (start === from && end === to) return;
+                                    set_from(start);
+                                    set_to(end);
+                                    reset_filters();
+                                }}
+                            />
+                        </div>
+                    </ResponsiveFilterToolbar>
                 </div>
-                <div className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
-                    <label htmlFor={`${date_filter_id}_to`}>To</label>
-                    <DatePicker
-                        id={`${date_filter_id}_to`}
-                        name="to"
-                        label="To"
-                        className={INVENTORY_FILTER_SELECT}
-                        value={to}
-                        max_date={inventory_today()}
-                        clearable
-                        on_change={(value) => {
-                            set_to(value);
-                            reset_filters();
-                        }}
-                    />
-                </div>
+                {invalid_date_range && (
+                    <p
+                        id={`${date_filter_id}_range_error`}
+                        role="alert"
+                        className="mt-2 text-sm text-red-700"
+                    >
+                        The end date must be on or after the start date.
+                    </p>
+                )}
             </div>
-            {error ? (
+            {invalid_date_range ? null : error ? (
                 <div className="space-y-3">
                     <p role="alert" className="text-sm text-red-700">
                         {error}
@@ -308,7 +360,13 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
                             {
                                 id: "action",
                                 header: "Action",
-                                render: (row) => action_labels[row.action],
+                                render: (row) => (
+                                    <StatusBadge
+                                        tone={activity_tones[row.action]}
+                                    >
+                                        {action_labels[row.action]}
+                                    </StatusBadge>
+                                ),
                             },
                             {
                                 id: "record",
@@ -318,7 +376,11 @@ export function InventoryChanges({ part_id }: { part_id?: string }) {
                             {
                                 id: "summary",
                                 header: "Summary",
-                                render: (row) => row.details.summary,
+                                render: (row) => (
+                                    <span className="font-normal leading-relaxed">
+                                        {row.details.summary}
+                                    </span>
+                                ),
                             },
                             {
                                 id: "change",
@@ -366,10 +428,6 @@ export default function InventoryChangesPage() {
             <h1 id="page_title" className="sr-only">
                 Inventory Change History
             </h1>
-            <p className="text-sm text-slate-600">
-                Review inventory stock movements and changes to part records.
-                Stock History remains the detailed quantity ledger.
-            </p>
             <Card>
                 <InventoryTabs />
                 <InventoryChanges />

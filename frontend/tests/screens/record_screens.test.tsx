@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { afterEach, expect, it, vi } from "vitest";
 import {
     cleanup,
@@ -25,6 +26,36 @@ vi.mock("../../src/features/aircraft/hooks/use_aircraft", () => ({
     default: () => [],
 }));
 afterEach(cleanup);
+function choose_range_day(calendar: HTMLElement, value: string) {
+    const custom = within(calendar).queryByRole("button", {
+        name: "Custom range",
+    });
+    if (custom) fireEvent.click(custom);
+    const target_month = value.slice(0, 7);
+    const month_button = within(calendar).getByRole("button", {
+        name: "Calendar month",
+    });
+    for (
+        let i = 0;
+        i < 120 && month_button.getAttribute("data-month") !== target_month;
+        i++
+    ) {
+        const current = month_button.getAttribute("data-month")!;
+        fireEvent.click(
+            within(calendar).getByRole("button", {
+                name:
+                    current > target_month
+                        ? "Previous range month"
+                        : "Next range month",
+            }),
+        );
+    }
+    const day = calendar.querySelector<HTMLButtonElement>(
+        `[data-date="${value}"]`,
+    );
+    expect(day).toBeEnabled();
+    fireEvent.click(day!);
+}
 it("opens the selected flight sector and filters by date and aircraft", async () => {
     const user = userEvent.setup();
     render(
@@ -38,27 +69,17 @@ it("opens the selected flight sector and filters by date and aircraft", async ()
             </Routes>
         </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "To date" }));
-    const calendar = screen.getByRole("dialog", { name: "Choose to date" });
-    const target = new Date("2026-10-07T12:00:00");
-    const month = new Intl.DateTimeFormat(undefined, {
-        month: "long",
-        year: "numeric",
-    }).format(target);
-    for (
-        let i = 0;
-        i < 36 && !within(calendar).queryByRole("heading", { name: month });
-        i++
-    )
-        fireEvent.click(
-            within(calendar).getByRole("button", { name: "Previous month" }),
-        );
-    fireEvent.click(
-        calendar.querySelector<HTMLButtonElement>('[data-date="2026-10-07"]')!,
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Date range" }));
+    const calendar = screen.getByRole("dialog", { name: "Choose date range" });
+    choose_range_day(calendar, "2026-10-07");
+    expect(
+        screen.getByRole("link", { name: /View RPLL-RPVM flight/ }),
+    ).toBeInTheDocument();
+    choose_range_day(calendar, "2026-10-07");
     expect(screen.getByText("No matching entries")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    await user.selectOptions(
+    await choose_option(
+        user,
         screen.getByRole("combobox", { name: "Aircraft" }),
         "RP-C1738",
     );

@@ -1,3 +1,5 @@
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
+import FormSelect from "../../../shared/components/ui/form_select";
 import type { ReactNode } from "react";
 import FormField from "../../../shared/components/forms/form_field";
 import SearchInput from "../../../shared/components/forms/search_input";
@@ -5,6 +7,7 @@ import type { InventoryItem } from "../types/inventory_types";
 import type useInventoryFilters from "../hooks/use_inventory_filters";
 
 import {
+    AVAILABLE_STOCK_FILTER_LABELS,
     STOCK_FILTER_LABELS,
     INVENTORY_FILTER_SELECT,
 } from "../constants/inventory_constants";
@@ -14,12 +17,20 @@ export default function InventoryListFilters({
     filters,
     action,
     show_category = true,
+    read_only = false,
 }: {
     items: InventoryItem[];
     filters: ReturnType<typeof useInventoryFilters>;
     action?: ReactNode;
     show_category?: boolean;
+    read_only?: boolean;
 }) {
+    const search_label = read_only
+        ? "Search stock availability"
+        : "Search inventory";
+    const stock_options = read_only
+        ? AVAILABLE_STOCK_FILTER_LABELS
+        : STOCK_FILTER_LABELS;
     const locations = [
         ...new Map(
             items.flatMap((item) =>
@@ -32,15 +43,26 @@ export default function InventoryListFilters({
     ].sort((first, second) => first[1].localeCompare(second[1]));
 
     return (
-        <div className="filter-toolbar mb-5 rounded-md bg-[#f5f8fa] p-4">
+        <ResponsiveFilterToolbar
+            active_count={
+                [
+                    filters.category,
+                    filters.location,
+                    filters.stock_filter,
+                ].filter(Boolean).length
+            }
+            search_active={Boolean(filters.search.trim())}
+            on_clear={action ? undefined : filters.clear_filters}
+            className="filter-toolbar inline-record-toolbar mb-5 rounded-md bg-[#f5f8fa] p-4"
+        >
             <div className="filter-toolbar-search">
                 <p className="mb-1 text-sm font-medium text-[#0b2238]">
-                    Search inventory
+                    {search_label}
                 </p>
                 <SearchInput
                     value={filters.search}
                     on_change={filters.set_search}
-                    label="Search inventory"
+                    label={search_label}
                     placeholder="Item or part number"
                 />
             </div>
@@ -48,7 +70,7 @@ export default function InventoryListFilters({
                 <div className="filter-toolbar-field">
                     <FormField id="inventory_category" label="Category">
                         {(props) => (
-                            <select
+                            <FormSelect
                                 {...props}
                                 className={INVENTORY_FILTER_SELECT}
                                 value={filters.category}
@@ -62,7 +84,7 @@ export default function InventoryListFilters({
                                 {filters.categories.map((category) => (
                                     <option key={category}>{category}</option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )}
                     </FormField>
                 </div>
@@ -70,7 +92,7 @@ export default function InventoryListFilters({
             <div className="filter-toolbar-field">
                 <FormField id="inventory_location" label="Location">
                     {(props) => (
-                        <select
+                        <FormSelect
                             {...props}
                             className={INVENTORY_FILTER_SELECT}
                             value={filters.location}
@@ -84,14 +106,14 @@ export default function InventoryListFilters({
                                     {label}
                                 </option>
                             ))}
-                        </select>
+                        </FormSelect>
                     )}
                 </FormField>
             </div>
             <div className="filter-toolbar-field">
                 <FormField id="stock_filter" label="Stock status">
                     {(props) => (
-                        <select
+                        <FormSelect
                             {...props}
                             className={INVENTORY_FILTER_SELECT}
                             value={filters.stock_filter}
@@ -102,18 +124,18 @@ export default function InventoryListFilters({
                             }
                         >
                             <option value="">All statuses</option>
-                            {Object.entries(STOCK_FILTER_LABELS).map(
+                            {Object.entries(stock_options).map(
                                 ([value, label]) => (
                                     <option key={value} value={value}>
                                         {label}
                                     </option>
                                 ),
                             )}
-                        </select>
+                        </FormSelect>
                     )}
                 </FormField>
             </div>
             {action && <div className="filter-toolbar-actions">{action}</div>}
-        </div>
+        </ResponsiveFilterToolbar>
     );
 }

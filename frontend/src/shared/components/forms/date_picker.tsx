@@ -183,7 +183,7 @@ export default function DatePicker({
                 onClick={open_calendar}
                 className={`${className} flex items-center justify-between gap-3 text-left`}
             >
-                <span>
+                <span className={selected_date ? undefined : "text-slate-500"}>
                     {selected_date
                         ? format_date(selected_date, {
                               month: "short",

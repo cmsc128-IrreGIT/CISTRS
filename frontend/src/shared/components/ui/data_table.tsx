@@ -8,6 +8,7 @@ export type TableColumn<T> = {
     header_content?: ReactNode;
     render: (row: T) => ReactNode;
     cell_class_name?: string;
+    width?: number;
 };
 
 export type TableRowHighlight = {
@@ -49,6 +50,14 @@ export default function DataTable<T>({
     render_row_footer,
     highlight_row,
 }: DataTableProps<T>) {
+    const fixed_width =
+        !mobile_cards &&
+        !responsive_personnel &&
+        columns.length > 0 &&
+        columns.every((column) => column.width !== undefined);
+    const min_width = fixed_width
+        ? columns.reduce((total, column) => total + (column.width ?? 0), 0)
+        : undefined;
     return (
         <div
             data-personnel-table={responsive_personnel}
@@ -65,10 +74,22 @@ export default function DataTable<T>({
             className={`thin-scrollbar overflow-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-[#1d4ed8] ${bounded ? "max-h-[min(45dvh,24rem)] sm:max-h-[min(55dvh,32rem)]" : ""}`}
         >
             <table
+                data-cistrs-striped-table=""
                 role={mobile_cards ? "table" : undefined}
-                className="w-full text-left text-sm"
+                className={`w-full text-left text-sm ${fixed_width ? "table-fixed" : ""}`}
+                style={fixed_width ? { minWidth: min_width } : undefined}
             >
                 <caption className="sr-only">{caption}</caption>
+                {fixed_width && (
+                    <colgroup>
+                        {columns.map((column) => (
+                            <col
+                                key={column.id}
+                                style={{ width: column.width }}
+                            />
+                        ))}
+                    </colgroup>
+                )}
 
                 <thead
                     role={mobile_cards ? "rowgroup" : undefined}
@@ -121,13 +142,18 @@ export default function DataTable<T>({
                             </td>
                         </tr>
                     ) : (
-                        rows.map((row) => {
+                        rows.map((row, cistrs_row_index) => {
                             const footer = render_row_footer?.(row);
                             const has_footer =
                                 footer != null && footer !== false;
                             return (
                                 <Fragment key={get_row_key(row)}>
                                     <tr
+                                        data-cistrs-row-tone={
+                                            cistrs_row_index % 2 === 0
+                                                ? "odd"
+                                                : "even"
+                                        }
                                         data-row-has-footer={
                                             has_footer ? "" : undefined
                                         }
@@ -174,7 +200,7 @@ export default function DataTable<T>({
                                                         ? ""
                                                         : undefined
                                                 }
-                                                className={`px-3 ${inventory ? "py-4 text-[#0b2238]" : "py-2 text-slate-700"} ${index === 0 || column.id === "action" || column.id === "actions" ? "font-semibold" : "font-medium"} [&_a]:font-semibold [&_button]:font-semibold ${column.cell_class_name ?? ""}`}
+                                                className={`px-3 ${inventory ? "py-4 text-[#0b2238]" : "py-2 text-slate-700"} ${index === 0 || column.id === "action" || column.id === "actions" ? "font-semibold" : "font-medium"} [&_a]:font-semibold [&_button]:font-semibold ${fixed_width ? "wrap-anywhere" : ""} ${column.cell_class_name ?? ""}`}
                                             >
                                                 {column.render(row)}
                                             </td>
@@ -182,6 +208,11 @@ export default function DataTable<T>({
                                     </tr>
                                     {has_footer && (
                                         <tr
+                                            data-cistrs-row-tone={
+                                                cistrs_row_index % 2 === 0
+                                                    ? "odd"
+                                                    : "even"
+                                            }
                                             data-table-row-footer=""
                                             role={
                                                 mobile_cards ? "row" : undefined

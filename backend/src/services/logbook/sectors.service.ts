@@ -212,6 +212,7 @@ const num = (value: { toNumber(): number } | null) => value?.toNumber() ?? null;
 export function toSectorResponse(row: SectorRow) {
     return {
         sector_UUID: row.sector_UUID,
+        flight_reference: row.flight_reference,
         aircraft: toAircraftSummary(row.aircraft),
         flight_date: fromDbDate(row.flight_date),
         route: row.route,
@@ -544,6 +545,20 @@ export async function listSectorsWithQuery(query: ListSectorsQueryV2) {
         include: typeof sectorInclude;
     }>;
 
+    // CISTRS: stable paginated Logbook ordering. Match the unpaged chronological view and export.
+    const order = query.sort_order === "desc" ? "desc" : "asc";
+    const orderBy: Prisma.FlightSectorOrderByWithRelationInput[] =
+        query.sort_by === "route"
+            ? [{ route: order }, { sector_UUID: order }]
+            : query.sort_by === "created_at"
+              ? [{ created_at: order }, { sector_UUID: order }]
+              : query.sort_by === "off_block"
+                ? [
+                      { off_block: { sort: order, nulls: "last" } },
+                      { sector_UUID: order },
+                  ]
+                : sectorOrderBy(order);
+
     const builder = createQuery<SectorRowWithRelations>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         model: prisma.flightSector as any,
@@ -558,11 +573,7 @@ export async function listSectorsWithQuery(query: ListSectorsQueryV2) {
             ],
             requireAllTokens: true,
         },
-        sort: {
-            allowedFields: ["flight_date", "off_block", "route", "created_at"],
-            defaultField: "flight_date",
-            defaultOrder: "asc",
-        },
+        defaultOrderBy: orderBy,
     });
 
     if (query.aircraft_UUID)
@@ -570,11 +581,6 @@ export async function listSectorsWithQuery(query: ListSectorsQueryV2) {
     if (query.from) builder.filter("flight_date", "gte", query.from);
     if (query.to) builder.filter("flight_date", "lte", query.to);
     builder.search(typeof query.search === "string" ? query.search : "");
-    builder.sort(
-        typeof query.sort_by === "string" ? query.sort_by : undefined,
-        (typeof query.sort_order === "string" ? query.sort_order : "asc") as
-            "asc" | "desc",
-    );
     builder.page(
         typeof query.limit === "number" ? query.limit : 50,
         typeof query.offset === "number" ? query.offset : 0,

@@ -32,6 +32,14 @@ it("shows the flight reference, pilot and recorded fuel data", async () => {
             screen.getByRole("region", { name: "Flight summary" }),
         ).getAllByText(/Demo Pilot/)[0],
     ).toBeInTheDocument();
+    const title = screen.getByRole("heading", { name: sector.route });
+    const title_group = title.parentElement!;
+    expect(
+        within(title_group).getByText(sector.flight_status.status_name),
+    ).toBeInTheDocument();
+    expect(
+        within(title_group).queryByRole("link", { name: "Edit entry" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit entry" })).toHaveAttribute(
         "href",
         "/logbook/sector-1/edit",

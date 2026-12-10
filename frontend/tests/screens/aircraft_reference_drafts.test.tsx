@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -242,8 +243,8 @@ it("restores add-aircraft fields after closing and clears the draft after saving
     const user = userEvent.setup();
     const first = open();
     await user.type(screen.getByLabelText(/Registration/), "rp-c001");
-    await user.selectOptions(screen.getByLabelText(/Aircraft type/), "cessna");
-    await user.selectOptions(screen.getByLabelText(/^Status/), "active");
+    await choose_option(user, screen.getByLabelText(/Aircraft type/), "cessna");
+    await choose_option(user, screen.getByLabelText(/^Status/), "active");
     await user.type(screen.getByLabelText("Current aircraft hours"), "12.5");
     first.unmount();
 
@@ -273,7 +274,7 @@ it("restores the reference data type and fields after a failed save", async () =
     const open = () => render(<ReferenceDataDialog on_close={close} />);
     const user = userEvent.setup();
     const first = open();
-    await user.selectOptions(screen.getByLabelText("Entry type"), "locations");
+    await choose_option(user, screen.getByLabelText("Entry type"), "locations");
     await user.type(screen.getByLabelText(/Inventory location name/), "Hangar");
     await user.type(screen.getByLabelText(/Storage area/), "Shelf");
     await user.click(screen.getByRole("button", { name: "Save entry" }));
@@ -283,7 +284,10 @@ it("restores the reference data type and fields after a failed save", async () =
     first.unmount();
 
     const reopened = open();
-    expect(screen.getByLabelText("Entry type")).toHaveValue("locations");
+    expect(screen.getByLabelText("Entry type")).toHaveAttribute(
+        "data-value",
+        "locations",
+    );
     expect(screen.getByLabelText(/Inventory location name/)).toHaveValue(
         "Hangar",
     );
@@ -301,5 +305,8 @@ it("restores the reference data type and fields after a failed save", async () =
     );
     reopened.unmount();
     open();
-    expect(screen.getByLabelText("Entry type")).toHaveValue("flight-types");
+    expect(screen.getByLabelText("Entry type")).toHaveAttribute(
+        "data-value",
+        "flight-types",
+    );
 });

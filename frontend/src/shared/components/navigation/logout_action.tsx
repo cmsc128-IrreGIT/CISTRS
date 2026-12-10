@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useAuth } from "../../../features/auth/hooks/auth_context";
 import ConfirmDialog from "../feedback/confirm_dialog";
+import { useResolvedDisplayTheme } from "../../hooks/use_display_theme";
+import useDisplayContrast from "../../hooks/use_display_contrast";
 
 export default function LogoutAction({
     collapsed = false,
@@ -13,6 +15,8 @@ export default function LogoutAction({
     on_request?: () => void;
 }) {
     const { logout } = useAuth();
+    const display_theme = useResolvedDisplayTheme();
+    const display_contrast = useDisplayContrast();
     const [open, set_open] = useState(false);
     const [pending, set_pending] = useState(false);
     const request = useRef(false);
@@ -50,19 +54,25 @@ export default function LogoutAction({
                 {!collapsed && <span>Log out</span>}
             </button>
             {createPortal(
-                <ConfirmDialog
-                    is_open={open}
-                    title="Log out?"
-                    message="Are you sure you want to log out of CISTRS?"
-                    confirm_text="Log out"
-                    is_pending={pending}
-                    on_confirm={() => {
-                        void confirm();
-                    }}
-                    on_cancel={() => {
-                        if (!request.current) set_open(false);
-                    }}
-                />,
+                <div
+                    className="contents"
+                    data-display-theme={display_theme}
+                    data-display-contrast={display_contrast}
+                >
+                    <ConfirmDialog
+                        is_open={open}
+                        title="Log out?"
+                        message="Are you sure you want to log out of CISTRS?"
+                        confirm_text="Log out"
+                        is_pending={pending}
+                        on_confirm={() => {
+                            void confirm();
+                        }}
+                        on_cancel={() => {
+                            if (!request.current) set_open(false);
+                        }}
+                    />
+                </div>,
                 document.body,
             )}
         </>

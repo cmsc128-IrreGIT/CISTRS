@@ -636,9 +636,37 @@ async function main() {
         `${SEC}?aircraft_UUID=${A2}&limit=2&offset=1`,
         captain,
     );
-    check("limit/offset page", r.json.length, 2);
-    check("page starts at the 2nd entry", r.json[0].sector_UUID, order[1]);
+    // CISTRS: paginated Logbook response contract. Unpaged GET remains an array; paged GET returns an envelope.
+    check("paged list returns 200", r.status, 200);
+    check("paged list returns records", Array.isArray(r.json?.records), true);
+    if (!Array.isArray(r.json?.records))
+        throw new Error("Expected a paginated Logbook response with records");
+    check("limit/offset page", r.json.records.length, 2);
+    check(
+        "page starts at the 2nd entry",
+        r.json.records[0]?.sector_UUID,
+        order[1],
+    );
+    check(
+        "page matches the chronological slice",
+        JSON.stringify(r.json.records.map((row: Json) => row.sector_UUID)),
+        JSON.stringify(order.slice(1, 3)),
+    );
+    check("paged envelope total ignores paging", r.json.total, 5);
+    check("paged envelope page size", r.json.pageSize, 2);
+    check("paged envelope total pages", r.json.totalPages, 3);
     check("X-Total-Count ignores paging", r.headers.get("x-total-count"), "5");
+    r = await call(
+        "GET",
+        `${SEC}?aircraft_UUID=${A2}&limit=2&offset=1&sort_by=flight_date&sort_order=desc`,
+        captain,
+    );
+    check("descending paged list returns 200", r.status, 200);
+    check(
+        "descending page keeps the chronological tie-breakers",
+        JSON.stringify(r.json?.records?.map((row: Json) => row.sector_UUID)),
+        JSON.stringify([sameLate.sector_UUID, sameEarly.sector_UUID]),
+    );
     r = await call("GET", `${SEC}?aircraft_UUID=${A1}`, captain);
     check(
         "A1 list has the new entry",
@@ -1160,9 +1188,20 @@ async function main() {
     );
     const body = table.slice(1);
     const sectorRows = body.filter((x) => x[0] === "SECTOR");
-    const list = (
-        await call("GET", `${SEC}?aircraft_UUID=${A1}&limit=200`, captain)
-    ).json as Json[];
+    const listResponse = await call(
+        "GET",
+        `${SEC}?aircraft_UUID=${A1}&limit=200`,
+        captain,
+    );
+    check("paged export comparison list returns 200", listResponse.status, 200);
+    check(
+        "paged export comparison contains records",
+        Array.isArray(listResponse.json?.records),
+        true,
+    );
+    if (!Array.isArray(listResponse.json?.records))
+        throw new Error("Expected paginated records for the export comparison");
+    const list = listResponse.json.records as Json[];
     check("one SECTOR row per stored entry", sectorRows.length, list.length);
     check(
         "X-Total-Count = entries",
@@ -1465,6 +1504,79 @@ async function main() {
         (await call("GET", `${SEC}/${SEED_SECTOR}`, captain)).json
             .fuel_transactions.length,
         1,
+    );
+    // CISTRS: permanent flight references v1: exercise the real database trigger through authenticated API calls.
+    // These records are covered by the existing ZZTEST cleanup. Counter rows
+    // deliberately survive deletion, so an issued reference cannot be reused.
+    const referenceRoute = tag + "-REFERENCE";
+    const referencePayload = minimal("REFERENCE", { route: referenceRoute });
+    const simultaneous = await Promise.all([
+        call("POST", SEC, captain, referencePayload),
+        call("POST", SEC, captain, referencePayload),
+    ]);
+    check(
+        "both simultaneous flight creates succeed",
+        simultaneous.every((res) => res.status === 201),
+        true,
+    );
+    if (simultaneous.some((res) => res.status !== 201))
+        throw new Error("Flight reference creation failed");
+    const prefix = referenceRoute.toUpperCase();
+    const issued = simultaneous
+        .map((res) => String(res.json.flight_reference))
+        .sort();
+    check(
+        "same-route references are unique and sequential",
+        issued.join(","),
+        prefix + "-001," + prefix + "-002",
+    );
+    const first = simultaneous.find(
+        (res) => res.json.flight_reference === prefix + "-001",
+    )!;
+    const firstId = String(first.json.sector_UUID);
+    const edited = await call("PATCH", SEC + "/" + firstId, captain, {
+        route: tag + "-CORRECTED",
+    });
+    check(
+        "reference survives route correction",
+        edited.json?.flight_reference,
+        first.json.flight_reference,
+    );
+    const retrieved = await call("GET", SEC + "/" + firstId, captain);
+    check(
+        "reference is returned by the detail API",
+        retrieved.json?.flight_reference,
+        first.json.flight_reference,
+    );
+    await prisma.flightSector.delete({ where: { sector_UUID: firstId } });
+    const afterDeletion = await call("POST", SEC, captain, referencePayload);
+    check(
+        "reference is not recycled after deletion",
+        afterDeletion.json?.flight_reference,
+        prefix + "-003",
+    );
+    const listed = await call("GET", SEC + "?aircraft_UUID=" + A1, captain);
+    check(
+        "reference is returned by the list API",
+        Array.isArray(listed.json) &&
+            listed.json.some(
+                (row: Json) => row.flight_reference === prefix + "-003",
+            ),
+        true,
+    );
+    let mutationRejected = false;
+    try {
+        await prisma.flightSector.update({
+            where: { sector_UUID: afterDeletion.json.sector_UUID },
+            data: { flight_reference: prefix + "-999" },
+        });
+    } catch {
+        mutationRejected = true;
+    }
+    check(
+        "database rejects changing an issued reference",
+        mutationRejected,
+        true,
     );
     void RAMON;
     void ADRIAN;

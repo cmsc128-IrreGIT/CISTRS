@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -53,14 +54,19 @@ async function fill_required(user: ReturnType<typeof userEvent.setup>) {
     await user.clear(screen.getByLabelText("Minimum stock level *"));
     await user.type(screen.getByLabelText("Minimum stock level *"), "2");
 }
+async function review_and_save(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Review entry" }));
+    await user.click(screen.getByRole("button", { name: "Save item" }));
+}
 describe("Inventory form", () => {
     it("submits trimmed values and opening stock with a location ID", async () => {
         const { user, on_submit } = render_form();
         await fill_required(user);
-        await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
+        await choose_option(user, screen.getByLabelText(/^Location/), "Store");
         await user.clear(screen.getByLabelText("Opening quantity *"));
         await user.type(screen.getByLabelText("Opening quantity *"), "5");
-        await user.click(screen.getByRole("button", { name: "Save" }));
+        await review_and_save(user);
         expect(on_submit).toHaveBeenCalledExactlyOnceWith(valid_values, {
             location_UUID: "location-1",
             quantity: 5,
@@ -69,7 +75,8 @@ describe("Inventory form", () => {
     it("restores an unfinished item with its custom unit and opening stock", async () => {
         const first = render_form();
         await fill_required(first.user);
-        await first.user.selectOptions(
+        await choose_option(
+            first.user,
             screen.getByLabelText(/^Location/),
             "Store",
         );
@@ -82,8 +89,11 @@ describe("Inventory form", () => {
             " Test Filter ",
         );
         expect(screen.getByLabelText("Opening quantity *")).toHaveValue(5);
-        expect(screen.getByLabelText(/^Location/)).toHaveValue("Store");
-        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(screen.getByLabelText(/^Location/)).toHaveAttribute(
+            "data-value",
+            "Store",
+        );
+        await review_and_save(user);
         expect(on_submit).toHaveBeenCalledExactlyOnceWith(valid_values, {
             location_UUID: "location-1",
             quantity: 5,
@@ -95,7 +105,7 @@ describe("Inventory form", () => {
     });
     it("blocks blank required fields", async () => {
         const { user, on_submit } = render_form();
-        await user.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Next" }));
         expect(on_submit).not.toHaveBeenCalled();
         expect(screen.getByLabelText("Item name *")).toBeInvalid();
         expect(screen.getByLabelText("Item name *")).toHaveFocus();
@@ -126,7 +136,7 @@ describe("Inventory form", () => {
         await fill_required(user);
         await user.clear(screen.getByLabelText("Opening quantity *"));
         await user.type(screen.getByLabelText("Opening quantity *"), "-1");
-        await user.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Next" }));
         expect(on_submit).not.toHaveBeenCalled();
         expect(screen.getByLabelText("Opening quantity *")).toBeInvalid();
     });
@@ -135,11 +145,11 @@ describe("Inventory form", () => {
         await fill_required(user);
         await user.clear(screen.getByLabelText("Opening quantity *"));
         await user.type(screen.getByLabelText("Opening quantity *"), "5");
-        await user.click(screen.getByRole("button", { name: "Save" }));
+        await user.click(screen.getByRole("button", { name: "Next" }));
         expect(on_submit).not.toHaveBeenCalled();
         expect(screen.getByLabelText(/^Location/)).toBeInvalid();
-        await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
-        await user.click(screen.getByRole("button", { name: "Save" }));
+        await choose_option(user, screen.getByLabelText(/^Location/), "Store");
+        await review_and_save(user);
         expect(on_submit).toHaveBeenCalledOnce();
     });
     it("steps quantities with visible controls without going below zero", async () => {
@@ -185,25 +195,26 @@ describe("Inventory form", () => {
         const area = screen.getByLabelText("Storage area");
         expect(area).toBeDisabled();
         await fill_required(user);
-        await user.selectOptions(location, "Store");
+        await choose_option(user, location, "Store");
+        await user.click(area);
         expect(
             screen.queryByRole("option", { name: "Bay 1" }),
         ).not.toBeInTheDocument();
+        await user.keyboard("{Escape}");
         await user.click(
             screen.getByRole("button", { name: "Increase opening quantity" }),
         );
-        const save = screen.getByRole("button", { name: "Save" });
-        await user.click(save);
+        await user.click(screen.getByRole("button", { name: "Next" }));
         expect(area).toBeInvalid();
         expect(area).toHaveFocus();
         expect(on_submit).not.toHaveBeenCalled();
-        await user.selectOptions(area, "location-2");
-        await user.selectOptions(location, "Hangar");
-        expect(area).toHaveValue("location-3");
-        await user.selectOptions(location, "Store");
-        expect(area).toHaveValue("");
-        await user.selectOptions(area, "location-2");
-        await user.click(save);
+        await choose_option(user, area, "location-2");
+        await choose_option(user, location, "Hangar");
+        expect(area).toHaveAttribute("data-value", "location-3");
+        await choose_option(user, location, "Store");
+        expect(area).toHaveAttribute("data-value", "");
+        await choose_option(user, area, "location-2");
+        await review_and_save(user);
         expect(on_submit).toHaveBeenCalledExactlyOnceWith(valid_values, {
             location_UUID: "location-2",
             quantity: 1,
@@ -220,11 +231,48 @@ describe("Inventory form", () => {
 it("submits an approved inventory category", async () => {
     const { user, on_submit } = render_form();
     await fill_required(user);
-    await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
-    await user.selectOptions(screen.getByLabelText("Category"), "Electrical");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await choose_option(user, screen.getByLabelText(/^Location/), "Store");
+    await choose_option(user, screen.getByLabelText("Category"), "Electrical");
+    await review_and_save(user);
     expect(on_submit).toHaveBeenCalledWith(
         { ...valid_values, category: "Electrical" },
+        undefined,
+    );
+});
+
+it("keeps add wizard entries when navigating and submits only after review", async () => {
+    const { user, on_submit } = render_form();
+    await fill_required(user);
+    await choose_option(user, screen.getByLabelText(/^Location/), "Store");
+    expect(screen.getByLabelText("Description")).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    const description = screen.getByLabelText("Description");
+    await user.type(description, "Replacement filter");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("Item name *")).toHaveValue(" Test Filter ");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(description).toHaveValue("Replacement filter");
+    await user.click(screen.getByRole("button", { name: "Review entry" }));
+    expect(
+        screen.getByRole("heading", { name: "Review inventory item" }),
+    ).toBeVisible();
+    expect(
+        screen.getByText("Replacement filter", { selector: "dd" }),
+    ).toBeVisible();
+    expect(on_submit).not.toHaveBeenCalled();
+    expect(
+        screen.queryByRole("button", { name: /^Edit /i }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.clear(description);
+    await user.type(description, "Updated filter");
+    await user.click(screen.getByRole("button", { name: "Review entry" }));
+    expect(
+        screen.getByText("Updated filter", { selector: "dd" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save item" }));
+    expect(on_submit).toHaveBeenCalledExactlyOnceWith(
+        { ...valid_values, description: "Updated filter" },
         undefined,
     );
 });

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 export default function FormDialog({
     title,
     title_help,
+    title_help_label = "Help with availability date ranges",
     children,
     on_close,
     compact = false,
@@ -16,6 +17,7 @@ export default function FormDialog({
 }: {
     title: string;
     title_help?: string;
+    title_help_label?: string;
     children: ReactNode;
     on_close: () => void;
     compact?: boolean;
@@ -70,7 +72,7 @@ export default function FormDialog({
                         <>
                             <button
                                 type="button"
-                                aria-label="Help with availability date ranges"
+                                aria-label={title_help_label}
                                 aria-describedby={title_help_id}
                                 className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-[#1d4ed8] focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
                                 onMouseEnter={() => set_title_help_open(true)}

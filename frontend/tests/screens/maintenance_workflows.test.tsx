@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import {
     cleanup,
     render,
@@ -44,12 +45,18 @@ it("creates a scoped CPCP task through the API and reloads it in the fleet regis
     const dialog = within(
         await screen.findByRole("dialog", { name: "Add CPCP task" }),
     );
-    await dialog.findByRole("option", { name: /Pat Lee/ });
-    await user.selectOptions(
+    await waitFor(() =>
+        expect(
+            dialog.getByRole("combobox", { name: /Assigned to/ }),
+        ).toBeEnabled(),
+    );
+    await choose_option(
+        user,
         dialog.getByRole("combobox", { name: /Aircraft/ }),
         "aircraft-a",
     );
-    await user.selectOptions(
+    await choose_option(
+        user,
         dialog.getByRole("combobox", { name: /Assigned to/ }),
         "employee-1",
     );

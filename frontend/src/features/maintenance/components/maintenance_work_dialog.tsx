@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
 import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import { useState } from "react";
@@ -273,7 +274,7 @@ export function MaintenanceWorkDialog({
                                         className={`${input_style} bg-slate-50`}
                                     />
                                 ) : (
-                                    <select
+                                    <FormSelect
                                         {...props}
                                         className={input_style}
                                         value={aircraft}
@@ -294,7 +295,7 @@ export function MaintenanceWorkDialog({
                                                 </option>
                                             ),
                                         )}
-                                    </select>
+                                    </FormSelect>
                                 )
                             }
                         </FormField>
@@ -318,7 +319,7 @@ export function MaintenanceWorkDialog({
                         </FormField>
                         <FormField label="Work type" required>
                             {(props) => (
-                                <select
+                                <FormSelect
                                     {...props}
                                     name="work_type"
                                     defaultValue={draft?.work_type ?? ""}
@@ -328,7 +329,7 @@ export function MaintenanceWorkDialog({
                                     {work_types.map((type) => (
                                         <option key={type}>{type}</option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             )}
                         </FormField>
                         {maintenance_work_fields.map((field) => (
@@ -370,7 +371,9 @@ export function MaintenanceWorkDialog({
                                         rows={2}
                                         maxLength={2000}
                                         defaultValue={draft?.description}
-                                        placeholder="Describe the work performed"
+                                        placeholder={
+                                            "e.g. Replaced worn brake pads"
+                                        }
                                         className={`${input_style} resize-y`}
                                     />
                                 )}
@@ -393,7 +396,7 @@ export function MaintenanceWorkDialog({
                                 help="Optional. Link a recorded issue for this aircraft."
                             >
                                 {(props) => (
-                                    <select
+                                    <FormSelect
                                         {...props}
                                         value={issue?.transaction_UUID ?? ""}
                                         className={input_style}
@@ -429,7 +432,7 @@ export function MaintenanceWorkDialog({
                                                 {Math.abs(row.quantity_change)}
                                             </option>
                                         ))}
-                                    </select>
+                                    </FormSelect>
                                 )}
                             </FormField>
                             <FormField label="Stock handling">

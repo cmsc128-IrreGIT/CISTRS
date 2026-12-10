@@ -141,7 +141,7 @@ it.each([
 ])("groups administrative navigation for $features", ({ features }) => {
     mount("Staff", features, <Sidebar />);
     expect(
-        screen.getByRole("link", { name: "Administration" }),
+        screen.getByRole("link", { name: "System Management" }),
     ).toHaveAttribute("href", "/administration");
     expect(
         screen.queryByRole("link", { name: "User Accounts" }),
@@ -154,7 +154,7 @@ it.each([
 it("does not show administration without either permission", () => {
     mount("Staff", ["Inventory"], <Sidebar />);
     expect(
-        screen.queryByRole("link", { name: "Administration" }),
+        screen.queryByRole("link", { name: "System Management" }),
     ).not.toBeInTheDocument();
 });
 
@@ -166,6 +166,6 @@ it.each([
 ])("keeps administration active at %s", (entry) => {
     mount("Staff", ["User Accounts", "Audit Trail"], <Sidebar />, entry);
     expect(
-        screen.getByRole("link", { name: "Administration" }),
+        screen.getByRole("link", { name: "System Management" }),
     ).toHaveAttribute("aria-current", "page");
 });
