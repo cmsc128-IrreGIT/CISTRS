@@ -104,6 +104,7 @@ export default function InventoryLifecycleDialog({
                         {(props) => (
                             <textarea
                                 {...props}
+                                placeholder={"e.g. Part damaged beyond repair"}
                                 value={reason}
                                 onChange={(event) => {
                                     set_reason(event.currentTarget.value);

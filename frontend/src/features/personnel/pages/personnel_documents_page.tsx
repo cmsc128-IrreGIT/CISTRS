@@ -318,7 +318,7 @@ function PersonnelDocuments({
                 await refreshDocuments();
             }
             toast.success(license_id ? "License deleted" : "Document deleted", {
-                position: "bottom-right",
+                position: "top-right",
             });
         } catch (cause) {
             toast.error(
@@ -408,7 +408,7 @@ function PersonnelDocuments({
                 `${personnel_profile_path(directory.rows.find((row) => row.id === draft.personnel_id) ?? { id: draft.personnel_id, employee_number: "" }, directory)}/documents`,
             );
         }
-        toast.success("Document saved", { position: "bottom-right" });
+        toast.success("Document saved", { position: "top-right" });
     }
 
     const ContentCard = embedded ? "div" : Card;
@@ -728,7 +728,7 @@ function PersonnelDocuments({
                             edit.kind === "license"
                                 ? "License saved"
                                 : "Document updated",
-                            { position: "bottom-right" },
+                            { position: "top-right" },
                         );
                     }}
                 />

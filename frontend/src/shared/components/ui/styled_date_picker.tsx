@@ -10,6 +10,7 @@ type Props = {
     disabled?: boolean;
     required?: boolean;
     name?: string;
+    min_date?: string;
     max_date?: string;
     show_today?: boolean;
     value_suffix?: string;
@@ -45,6 +46,7 @@ export default function StyledDatePicker({
     disabled = false,
     required,
     name,
+    min_date,
     max_date,
     show_today = true,
     value_suffix,
@@ -59,7 +61,11 @@ export default function StyledDatePicker({
         !show_today && max_date && valid_date(max_date) && max_date < today
             ? max_date
             : today;
-    const current = valid_date(value) ? value : fallback;
+    const bounded_fallback =
+        min_date && valid_date(min_date) && fallback < min_date
+            ? min_date
+            : fallback;
+    const current = valid_date(value) ? value : bounded_fallback;
     const [month, set_month] = useState(current.slice(0, 7));
     const [open, set_open] = useState(false);
     const root = useRef<HTMLDivElement>(null);
@@ -105,7 +111,11 @@ export default function StyledDatePicker({
         trigger.current?.focus({ preventScroll: true });
     }
     function choose(date: string) {
-        if (date && max_date && date > max_date) return;
+        if (
+            date &&
+            ((min_date && date < min_date) || (max_date && date > max_date))
+        )
+            return;
         if (date || !required) {
             on_change(date);
             close();
@@ -157,7 +167,9 @@ export default function StyledDatePicker({
                     }
                 }}
             >
-                <span className={value_suffix ? "min-w-0" : "truncate"}>
+                <span
+                    className={`${value_suffix ? "min-w-0" : "truncate"} ${valid_date(value) ? "" : "text-slate-500"}`}
+                >
                     {valid_date(value) ? (
                         <>
                             {formatter.format(new Date(`${value}T00:00:00Z`))}
@@ -231,7 +243,8 @@ export default function StyledDatePicker({
                                     type="button"
                                     aria-label={date}
                                     disabled={Boolean(
-                                        max_date && date > max_date,
+                                        (min_date && date < min_date) ||
+                                        (max_date && date > max_date),
                                     )}
                                     className="disabled:pointer-events-none disabled:opacity-40"
                                     aria-current={
@@ -262,7 +275,8 @@ export default function StyledDatePicker({
                                     className="cistrs-date-shortcut"
                                     onClick={() => choose(today)}
                                     disabled={Boolean(
-                                        max_date && today > max_date,
+                                        (min_date && today < min_date) ||
+                                        (max_date && today > max_date),
                                     )}
                                 >
                                     Today

@@ -10,6 +10,7 @@ import {
     imageUpload,
 } from "../lib/imageUpload.js";
 import { HttpError } from "../lib/httpError.js";
+import { canManageInventory } from "../config/inventory_access.js";
 import { parseOrThrow, parseUuid } from "../lib/validate.js";
 import { recordAuditEvent } from "../services/audit.service.js";
 import {
@@ -114,13 +115,12 @@ function requireInventoryManager(
     res: Response,
     next: NextFunction,
 ) {
-    const position = req.user?.position.position_name ?? "";
-    const administrator =
-        /\b(admin|administrator|accountable manager|president|ceo)\b/i.test(
-            position,
-        );
-    const mechanic = /\b(mechanic|maintenance)\b/i.test(position);
-    if (mechanic && !administrator) {
+    if (
+        !canManageInventory(
+            req.user?.features ?? [],
+            req.user?.position.position_name ?? "",
+        )
+    ) {
         discardUploadedImage(req.file);
         res.status(403).json({
             message: "You do not have permission to manage inventory",
@@ -128,18 +128,6 @@ function requireInventoryManager(
         return;
     }
     next();
-}
-
-function requireInventoryPhotoManager(
-    req: Request,
-    res: Response,
-    next: NextFunction,
-) {
-    if (!req.file) {
-        next();
-        return;
-    }
-    requireInventoryManager(req, res, next);
 }
 
 function requireRestockReviewer(
@@ -230,8 +218,8 @@ inventoryRouter.post(
 //         manufacturer_UUIDs?, initial_stock?: { location_UUID, quantity } }
 inventoryRouter.post(
     "/parts",
+    requireInventoryManager,
     part_photo_upload.single("photo"),
-    requireInventoryPhotoManager,
     async (req, res) => {
         let input: CreatePartInput;
         try {
@@ -292,8 +280,8 @@ inventoryRouter.get("/parts/:part_UUID", async (req, res) => {
 // body: any subset of part details; nullable fields can be cleared with null.
 inventoryRouter.patch(
     "/parts/:part_UUID",
+    requireInventoryManager,
     part_photo_upload.single("photo"),
-    requireInventoryPhotoManager,
     async (req, res) => {
         let part_UUID: string;
         let input: UpdatePartInput;
@@ -374,6 +362,7 @@ inventoryRouter.get("/parts/:part_UUID/stock", async (req, res) => {
 // Adds stock and records its receipt date, supplier and delivery reference.
 inventoryRouter.post(
     "/parts/:part_UUID/stock/:location_UUID/receive",
+    requireInventoryManager,
     async (req, res) => {
         const part_UUID = parseUuid(req.params.part_UUID, "part ID");
         const location_UUID = parseUuid(
@@ -398,6 +387,7 @@ inventoryRouter.post(
 // Availability follows the new quantity.
 inventoryRouter.put(
     "/parts/:part_UUID/stock/:location_UUID",
+    requireInventoryManager,
     async (req, res) => {
         const part_UUID = parseUuid(req.params.part_UUID, "part ID");
         const location_UUID = parseUuid(
@@ -430,27 +420,32 @@ inventoryRouter.put(
 // body: { aircraft_UUID, location_UUID, quantity (1+), issued_at?,
 //         recipient?, reference?, remarks? }
 // Assigns stock of the part to an aircraft (400/404 for invalid aircraft).
-inventoryRouter.post("/parts/:part_UUID/aircraft", async (req, res) => {
-    const part_UUID = parseUuid(req.params.part_UUID, "part ID");
-    const input = parseOrThrow(assignToAircraftSchema, req.body);
-    const assignment = await assignPartToAircraft(
-        part_UUID,
-        input,
-        req.user!.emp_UUID,
-    );
-    await recordAuditEvent(req.user!, {
-        record_type: "AircraftPartAssignment",
-        record_id: `${part_UUID}:${input.aircraft_UUID}`,
-        action: "ASSIGN",
-        summary: `Assigned ${input.quantity} unit(s) of part ${part_UUID} to aircraft ${input.aircraft_UUID}`,
-    });
-    res.status(201).json(assignment);
-});
+inventoryRouter.post(
+    "/parts/:part_UUID/aircraft",
+    requireInventoryManager,
+    async (req, res) => {
+        const part_UUID = parseUuid(req.params.part_UUID, "part ID");
+        const input = parseOrThrow(assignToAircraftSchema, req.body);
+        const assignment = await assignPartToAircraft(
+            part_UUID,
+            input,
+            req.user!.emp_UUID,
+        );
+        await recordAuditEvent(req.user!, {
+            record_type: "AircraftPartAssignment",
+            record_id: `${part_UUID}:${input.aircraft_UUID}`,
+            action: "ASSIGN",
+            summary: `Assigned ${input.quantity} unit(s) of part ${part_UUID} to aircraft ${input.aircraft_UUID}`,
+        });
+        res.status(201).json(assignment);
+    },
+);
 
 // POST /api/inventory/parts/:part_UUID/aircraft/:aircraft_UUID/return
 // body: { location_UUID, quantity (1+), remarks? }
 inventoryRouter.post(
     "/parts/:part_UUID/aircraft/:aircraft_UUID/return",
+    requireInventoryManager,
     async (req, res) => {
         const part_UUID = parseUuid(req.params.part_UUID, "part ID");
         const aircraft_UUID = parseUuid(

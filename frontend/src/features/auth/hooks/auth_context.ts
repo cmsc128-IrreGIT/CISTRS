@@ -4,6 +4,7 @@ export type SessionUser = {
     emp_UUID: string;
     username: string;
     full_name?: string;
+    photo_url?: string | null;
     roles?: string[];
     position: {
         position_UUID: string;
@@ -15,6 +16,8 @@ export const AuthContext = createContext<{
     user: SessionUser | null;
     loading: boolean;
     error: string;
+    // Explicit logout must not resume the previous account’s route.
+    signed_out?: boolean;
     retry: () => void;
     login: (username: string, password: string) => Promise<void>;
     logout: () => Promise<void>;

@@ -7,7 +7,6 @@ import PersonnelCorrectionRequest from "../components/personnel_correction_reque
 import { OwnPersonnelDocuments } from "./personnel_documents_page";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import {
-    ArrowLeft,
     Activity,
     Clock3,
     FileText,
@@ -89,7 +88,7 @@ function PersonnelPhoto({
         try {
             await upload_personnel_photo(emp_UUID, file);
             toast.success("Profile photo updated", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch (cause) {
@@ -98,7 +97,7 @@ function PersonnelPhoto({
                     ? cause.message
                     : "Could not upload the profile photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
             if (input_ref.current) input_ref.current.value = "";
@@ -112,7 +111,7 @@ function PersonnelPhoto({
         try {
             await remove_personnel_photo(emp_UUID);
             toast.success("Profile photo removed", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch (cause) {
@@ -121,7 +120,7 @@ function PersonnelPhoto({
                     ? cause.message
                     : "Could not remove the profile photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
         }
@@ -290,7 +289,13 @@ function OverviewDetails({ entries }: { entries: OverviewDetailEntries }) {
     );
 }
 
-function OverviewWorkDetails({ entries }: { entries: OverviewDetailEntries }) {
+function OverviewWorkDetails({
+    entries,
+    compact = false,
+}: {
+    entries: OverviewDetailEntries;
+    compact?: boolean;
+}) {
     // Order only the entries already supplied by the page. Do not add private fields.
     const compact_work_order = [
         "Full name",
@@ -314,10 +319,12 @@ function OverviewWorkDetails({ entries }: { entries: OverviewDetailEntries }) {
         .filter((entry) => !is_contact(entry))
         .sort((a, b) => rank(a.label) - rank(b.label));
     const contacts = entries.filter(is_contact);
-    // Basic colleague cards can sit beside a photo; retain their two-column layout.
-    const grid_class =
-        "min-w-0 [&>dl]:gap-x-5 [&>dl]:gap-y-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere" +
-        (contacts.length ? " lg:[&>dl]:grid-cols-3" : "");
+    // Keep the previous mobile layout; compact read-only details on wide desktops.
+    // Keep the full-access work and contact layout unchanged.
+    const grid_class = compact
+        ? "min-w-0 [&>dl]:gap-x-5 [&>dl]:gap-y-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere xl:[&>dl]:grid-cols-3 xl:[&>dl]:gap-y-3"
+        : "min-w-0 [&>dl]:gap-x-5 [&>dl]:gap-y-4 max-sm:[&>dl]:gap-3 min-[320px]:max-sm:[&>dl]:grid-cols-2 [&>dl>div]:min-w-0 [&>dl>div>dd]:wrap-anywhere" +
+          (contacts.length ? " lg:[&>dl]:grid-cols-3" : "");
     return (
         <div className="min-w-0 space-y-4">
             <div className={grid_class}>
@@ -403,45 +410,29 @@ export default function PersonnelDetailsPage() {
             aria-labelledby="page_title"
             className="w-full min-w-0 space-y-4"
         >
-            <>
-                {/* CISTRS compact profile navigation */}
-                <div className="hidden lg:block">
-                    <WorkspaceBreadcrumbs
-                        parents={
-                            overview
-                                ? parents
-                                : [
-                                      ...parents,
-                                      {
-                                          label:
-                                              record.name ||
-                                              record.employee_number,
-                                          to: profile_path,
-                                      },
-                                  ]
-                        }
-                        current={
-                            overview
-                                ? record.name || record.employee_number
-                                : active_tab.label
-                        }
-                    />
-                </div>
-                <nav
-                    aria-label="Back navigation"
-                    className="flex justify-end lg:hidden"
-                >
-                    <Link
-                        to={overview ? "/personnel" : profile_path}
-                        className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-[#526273] transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0b2238] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
-                    >
-                        <ArrowLeft size={16} aria-hidden="true" />
-                        {overview
-                            ? "Back to Personnel Directory"
-                            : "Back to Overview"}
-                    </Link>
-                </nav>
-            </>
+            <WorkspaceBreadcrumbs
+                parents={
+                    overview
+                        ? parents
+                        : [
+                              ...parents,
+                              {
+                                  label: record.name || record.employee_number,
+                                  to: profile_path,
+                              },
+                          ]
+                }
+                current={
+                    overview
+                        ? record.name || record.employee_number
+                        : active_tab.label
+                }
+                back={
+                    overview
+                        ? { to: "/personnel", label: "Personnel Directory" }
+                        : { to: profile_path, label: "Overview" }
+                }
+            />
             <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1
@@ -589,7 +580,7 @@ export default function PersonnelDetailsPage() {
                                 Work information
                             </h2>
                             <div
-                                className={`grid gap-3 md:gap-5 items-stretch ${!directory.full_access && has_photo ? "md:grid-cols-[12rem_minmax(0,1fr)]" : ""}`}
+                                className={`grid min-w-0 gap-3 md:gap-5 items-stretch ${!directory.full_access && has_photo ? "grid-cols-[minmax(0,1fr)] md:grid-cols-[12rem_minmax(0,1fr)] xl:grid-cols-[10rem_minmax(0,1fr)] xl:min-h-40 xl:gap-4" : ""}`}
                             >
                                 {!directory.full_access && has_photo && (
                                     <PersonnelPhoto
@@ -601,8 +592,11 @@ export default function PersonnelDetailsPage() {
                                         on_saved={directory.reload}
                                     />
                                 )}
-                                <div className="rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0">
+                                <div
+                                    className={`rounded-lg bg-slate-100 p-3 sm:p-4 max-sm:[&>dl]:gap-3 min-[360px]:max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl>div]:min-w-0 ${!directory.full_access ? "min-w-0 xl:flex xl:flex-col xl:justify-center" : ""}`}
+                                >
                                     <OverviewWorkDetails
+                                        compact={!directory.full_access}
                                         entries={[
                                             ...(!directory.full_access
                                                 ? [

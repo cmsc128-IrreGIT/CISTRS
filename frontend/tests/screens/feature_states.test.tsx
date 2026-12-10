@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import AircraftStatusPage from "../../src/features/aircraft/pages/aircraft_status_page";
 import AircraftDetailsPage from "../../src/features/aircraft/pages/aircraft_details_page";
 import PageHeader from "../../src/shared/components/ui/page_header";
@@ -81,7 +82,8 @@ it("filters aircraft by status without the development banner", async () => {
             <AircraftPage />
         </MemoryRouter>,
     );
-    await user.selectOptions(
+    await choose_option(
+        user,
         screen.getByRole("combobox", { name: "Status" }),
         "Maintenance",
     );
@@ -129,7 +131,8 @@ it("opens status editing in a labelled dialog and preserves the save callback", 
     expect(
         screen.getByRole("button", { name: "Close form" }),
     ).toBeInTheDocument();
-    await user.selectOptions(
+    await choose_option(
+        user,
         screen.getByLabelText("Recorded Status *"),
         "Maintenance",
     );

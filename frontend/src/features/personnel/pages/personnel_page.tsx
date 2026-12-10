@@ -1,6 +1,7 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import { personnel_profile_path } from "../utils/personnel_routes";
 import StyledSelect from "../../../shared/components/ui/styled_select";
-import { ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
+import { Plus, SlidersHorizontal } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { Link, Navigate, Outlet, useSearchParams } from "react-router";
 import SearchInput from "../../../shared/components/forms/search_input";
@@ -153,13 +154,11 @@ export default function PersonnelPage() {
                 <PersonnelStatus
                     availability
                     status={
-                        !directory.can_read_availability
-                            ? "Access restricted"
-                            : directory.availability_error
-                              ? "Unavailable to load"
-                              : directory.availability_loading
-                                ? "Loading…"
-                                : availability.get(row.id)?.status
+                        directory.availability_error
+                            ? "Unavailable to load"
+                            : directory.availability_loading
+                              ? "Loading…"
+                              : availability.get(row.id)?.status
                     }
                 />
             ),
@@ -173,15 +172,23 @@ export default function PersonnelPage() {
                     aria-label={`View ${row.name}`}
                     className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-link"
                 >
-                    View details
-                    <ChevronRight size={16} aria-hidden="true" />
+                    <ViewDetailsLabel />
                 </Link>
             ),
         },
     ];
 
     if (params.get("tab") === "availability")
-        return <Navigate to="/personnel/availability" replace />;
+        return (
+            <Navigate
+                to={
+                    directory.can_view_availability
+                        ? "/personnel/availability"
+                        : "/personnel"
+                }
+                replace
+            />
+        );
 
     const directory_add_action = (
         <Link to="/personnel/new" className={button_styles("primary")}>
@@ -335,7 +342,11 @@ export default function PersonnelPage() {
                     inventory
                     caption="Personnel directory"
                     mobile_cards
-                    columns={columns}
+                    columns={columns.filter(
+                        (column) =>
+                            directory.can_read_availability ||
+                            column.id !== "availability",
+                    )}
                     rows={visible_rows}
                     get_row_key={(row) => row.id}
                     highlight_row={highlight_row}

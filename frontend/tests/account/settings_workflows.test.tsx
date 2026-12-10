@@ -13,6 +13,7 @@ import { AuthContext } from "../../src/features/auth/hooks/auth_context";
 import useSidebarPreference, {
     set_sidebar_collapsed,
     set_sidebar_position,
+    set_back_button_position,
     useSidebarPosition,
 } from "../../src/shared/hooks/use_sidebar_preference";
 
@@ -89,6 +90,8 @@ afterEach(() => {
     localStorage.removeItem("cistrs.sidebar.collapsed");
     set_sidebar_position("left");
     localStorage.removeItem("cistrs.sidebar.position");
+    set_back_button_position("right");
+    localStorage.removeItem("cistrs.back-button.position");
     localStorage.removeItem("cistrs.notifications.default-view.account");
     localStorage.removeItem("cistrs.notifications.default-view.other");
 });
@@ -438,4 +441,31 @@ it("supports keyboard selection and Escape dismissal in Settings", async () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(control).toHaveAttribute("data-value", "right");
     expect(localStorage.getItem("cistrs.sidebar.position")).toBe("right");
+});
+
+it("defaults Back to the right and persists an independent left or right preference", async () => {
+    const user = userEvent.setup();
+    const first = mount("/settings?tab=display");
+    const back = screen.getByRole("navigation", { name: "Back navigation" });
+    expect(back).toHaveClass("justify-end");
+    const position = screen.getByRole("combobox", {
+        name: "Back button position",
+    });
+    expect(position).toHaveTextContent("Right");
+    await choose_setting(user, position, "left");
+    expect(back).toHaveClass("justify-start");
+    expect(
+        screen.getByRole("combobox", { name: "Sidebar position" }),
+    ).toHaveTextContent("Left");
+    expect(localStorage.getItem("cistrs.back-button.position")).toBe("left");
+    first.unmount();
+    mount("/settings?tab=display");
+    const restored = screen.getByRole("combobox", {
+        name: "Back button position",
+    });
+    expect(restored).toHaveTextContent("Left");
+    await choose_setting(user, restored, "right");
+    expect(
+        screen.getByRole("navigation", { name: "Back navigation" }),
+    ).toHaveClass("justify-end");
 });

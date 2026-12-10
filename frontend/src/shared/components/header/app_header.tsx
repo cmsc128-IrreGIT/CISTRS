@@ -102,7 +102,7 @@ export default function AppHeader() {
         help;
     const workspace_header = aligned_workspace;
     const title = administration
-        ? "Administration"
+        ? "System Management"
         : settings
           ? "Settings"
           : dashboard
@@ -139,6 +139,8 @@ export default function AppHeader() {
             [personnel, "personnel"],
             [user_accounts, "accounts"],
             [audit_trail, "audit"],
+            [pathname === "/administration/reference-data", "reference_data"],
+            [administration, "system_management"],
             [notifications, "notifications"],
             [inventory, "inventory"],
         ] as const
@@ -158,12 +160,6 @@ export default function AppHeader() {
                             {title}
                         </span>
                         {settings && <SettingsDescription />}
-                        {administration && !guide_id && (
-                            <FeatureHelp
-                                title="Administration"
-                                text="Manage user accounts and reference data, or review activity log, depending on your assigned permissions."
-                            />
-                        )}
                         {guide_id &&
                             !notification_preferences &&
                             !lookup &&
@@ -174,7 +170,10 @@ export default function AppHeader() {
                                             ? "Activity Log"
                                             : user_accounts
                                               ? "User Accounts"
-                                              : title
+                                              : pathname ===
+                                                  "/administration/reference-data"
+                                                ? "Reference data"
+                                                : title
                                     }
                                     guide_id={guide_id}
                                 />
@@ -223,6 +222,7 @@ export default function AppHeader() {
                         }
                     >
                         <ProfileMenu
+                            photo_url={user?.photo_url}
                             display_name={
                                 user?.full_name?.trim() ||
                                 user?.username ||

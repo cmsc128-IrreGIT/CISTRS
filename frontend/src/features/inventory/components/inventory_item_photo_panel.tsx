@@ -42,7 +42,7 @@ export default function InventoryItemPhotoPanel({
         try {
             await upload_inventory_photo(item.part_UUID, file);
             toast.success("Item photo updated", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch (cause) {
@@ -51,7 +51,7 @@ export default function InventoryItemPhotoPanel({
                     ? cause.message
                     : "Could not upload the photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
             if (input_ref.current) input_ref.current.value = "";
@@ -65,7 +65,7 @@ export default function InventoryItemPhotoPanel({
         try {
             await remove_inventory_photo(item.part_UUID);
             toast.success("Item photo removed", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch (cause) {
@@ -74,7 +74,7 @@ export default function InventoryItemPhotoPanel({
                     ? cause.message
                     : "Could not remove the photo.";
             set_error(message);
-            toast.error(message, { position: "bottom-right" });
+            toast.error(message, { position: "top-right" });
         } finally {
             set_busy(false);
         }

@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -121,7 +122,7 @@ it("filters the inbox and updates individual and bulk read states", async () => 
         screen.getByRole("link", { name: "License expiry reminder" }),
     ).toHaveAttribute("href", "/personnel");
     const filter = screen.getByRole("combobox", { name: "Filter by feature" });
-    await user.selectOptions(filter, "inventory");
+    await choose_option(user, filter, "inventory");
     expect(
         screen.queryByText("Maintenance reminder", { exact: true }),
     ).not.toBeInTheDocument();
@@ -147,7 +148,7 @@ it("filters the inbox and updates individual and bulk read states", async () => 
     expect(
         screen.queryByRole("button", { name: /Mark as unread/ }),
     ).not.toBeInTheDocument();
-    await user.selectOptions(filter, "all");
+    await choose_option(user, filter, "all");
     await user.click(screen.getByRole("button", { name: "Unread (2)" }));
     await user.click(screen.getByRole("button", { name: "Mark all as read" }));
     expect(

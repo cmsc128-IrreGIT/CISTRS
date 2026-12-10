@@ -11,6 +11,7 @@ export default function ImagePicker({
     current_url,
     disabled = false,
     allow_clear = true,
+    item_photo = false,
     personnel_photo = false,
     described_by,
     invalid,
@@ -23,6 +24,7 @@ export default function ImagePicker({
     current_url?: string | null;
     disabled?: boolean;
     allow_clear?: boolean;
+    item_photo?: boolean;
     personnel_photo?: boolean;
     described_by?: string;
     invalid?: true;
@@ -84,7 +86,9 @@ export default function ImagePicker({
                             (has_preview
                                 ? personnel_photo
                                     ? "Profile photo selected"
-                                    : "Aircraft photo selected"
+                                    : item_photo
+                                      ? "Item photo selected"
+                                      : "Aircraft photo selected"
                                 : "No photo selected")}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-500">
@@ -92,7 +96,9 @@ export default function ImagePicker({
                             ? `${Math.ceil(file.size / 1024)} KB · Ready to upload`
                             : personnel_photo
                               ? "Upload a clear profile photo of the employee."
-                              : "Add a clear photo of the aircraft."}
+                              : item_photo
+                                ? "Add a clear photo of the inventory item."
+                                : "Add a clear photo of the aircraft."}
                     </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2 sm:justify-end">

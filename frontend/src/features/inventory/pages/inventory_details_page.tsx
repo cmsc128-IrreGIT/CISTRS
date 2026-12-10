@@ -1,3 +1,9 @@
+import useReadableRecordPath from "../../../shared/hooks/use_readable_record_path";
+import {
+    inventory_readable_reference,
+    find_readable_record,
+    readable_record_segment,
+} from "../../../shared/utils/record_route_reference";
 import WorkspaceTabs from "../../../shared/components/navigation/workspace_tabs";
 import { Archive, Pencil } from "lucide-react";
 import { useContext, useState } from "react";
@@ -55,7 +61,7 @@ function InventoryDetails({
 }: {
     inventory: ReturnType<typeof useInventory>;
 }) {
-    const { item_id } = useParams();
+    const { item_id: route_item_id } = useParams();
     const navigate = useNavigate();
     const [search_params] = useSearchParams();
     const { search } = useLocation();
@@ -70,7 +76,25 @@ function InventoryDetails({
     }>();
     const { items, is_loading, error, reload, refresh } = inventory;
 
-    const item = items.find((record) => record.part_UUID === item_id);
+    const item = find_readable_record(
+        items,
+        route_item_id,
+        (record) => record.part_UUID,
+        inventory_readable_reference,
+    );
+    useReadableRecordPath(
+        "inventory",
+        route_item_id,
+        item
+            ? readable_record_segment(
+                  items,
+                  item,
+                  (record) => record.part_UUID,
+                  inventory_readable_reference,
+              )
+            : undefined,
+        !is_loading && !error,
+    );
     if (is_loading) {
         return (
             <Card>

@@ -1,3 +1,4 @@
+import { choose_option } from "../fixtures/select_option";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
@@ -106,7 +107,7 @@ function render_route(path: string) {
     return { user: userEvent.setup(), refresh };
 }
 
-it("keeps the add form and optional details open after a failed save, then refreshes on retry", async () => {
+it("keeps the review open after a failed save, then refreshes on retry", async () => {
     const create = vi
         .spyOn(services, "create_inventory_item")
         .mockRejectedValueOnce(new Error("Inventory service unavailable."))
@@ -121,10 +122,6 @@ it("keeps the add form and optional details open after a failed save, then refre
     );
     await user.type(screen.getByLabelText("Part number *"), item.part_number);
     const photo = new File(["photo"], "part.png", { type: "image/png" });
-    await user.upload(
-        document.getElementById("part_photo") as HTMLInputElement,
-        photo,
-    );
     const unit = screen.getByLabelText("Unit *");
     await user.click(unit);
     expect(unit).toHaveAttribute("aria-expanded", "true");
@@ -136,18 +133,27 @@ it("keeps the add form and optional details open after a failed save, then refre
         screen.getByRole("button", { name: item.unit_of_measure }),
     );
     expect(unit).toHaveAttribute("aria-expanded", "false");
-    await user.click(
-        screen.getByText("Additional information", { selector: "summary" }),
+    await choose_option(user, screen.getByLabelText(/^Location/), "Store");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.upload(
+        document.getElementById("part_photo") as HTMLInputElement,
+        photo,
     );
     const description = screen.getByLabelText("Description");
     await user.type(description, "Replacement hose");
-    await user.selectOptions(screen.getByLabelText(/^Location/), "Store");
-    const save = screen.getByRole("button", { name: "Save" });
+    await user.click(screen.getByRole("button", { name: "Review entry" }));
+    expect(create).not.toHaveBeenCalled();
+    const save = screen.getByRole("button", { name: "Save item" });
     await user.click(save);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Your entries are kept.");
     expect(alert).toHaveFocus();
-    expect(description.closest("details")).toHaveAttribute("open");
+    expect(
+        screen.getByRole("heading", { name: "Review inventory item" }),
+    ).toBeVisible();
+    expect(
+        screen.getByText("Replacement hose", { selector: "dd" }),
+    ).toBeVisible();
     expect(description).toHaveValue("Replacement hose");
     expect(screen.getByLabelText("Item name *")).toHaveValue(item.part_name);
     expect(refresh).not.toHaveBeenCalled();
@@ -171,9 +177,9 @@ it("keeps the add form and optional details open after a failed save, then refre
     );
     expect(refresh).toHaveBeenCalledOnce();
     expect(success).toHaveBeenCalledWith("Inventory item added.", {
-        position: "bottom-right",
+        position: "top-right",
     });
-});
+}, 20_000);
 
 it("prefills edit fields and returns to the item after saving supported fields", async () => {
     const update = vi
@@ -185,7 +191,10 @@ it("prefills edit fields and returns to the item after saving supported fields",
     const { user, refresh } = render_route("/inventory/part-1/edit");
     const name = screen.getByLabelText("Item name *");
     expect(name).toHaveValue(item.part_name);
-    expect(screen.getByLabelText("Category")).toHaveValue("Hydraulic");
+    expect(screen.getByLabelText("Category")).toHaveAttribute(
+        "data-value",
+        "Hydraulic",
+    );
     expect(screen.getByLabelText("Category")).toBeEnabled();
     expect(screen.getByLabelText("Current quantity")).toHaveValue("3");
     await user.clear(name);
@@ -204,6 +213,6 @@ it("prefills edit fields and returns to the item after saving supported fields",
     expect(screen.getByRole("heading", { name: item.part_name })).toBeVisible();
     expect(refresh).toHaveBeenCalledOnce();
     expect(success).toHaveBeenCalledWith("Inventory item updated.", {
-        position: "bottom-right",
+        position: "top-right",
     });
 });

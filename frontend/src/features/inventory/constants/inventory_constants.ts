@@ -42,6 +42,11 @@ export const STOCK_FILTER_LABELS = {
     alerts: "Stock alerts",
 } as const;
 
+export const AVAILABLE_STOCK_FILTER_LABELS = {
+    in_stock: STOCK_STATUS_LABELS.in_stock,
+    low_stock: STOCK_STATUS_LABELS.low_stock,
+} as const;
+
 export const STOCK_FILTER_PARAM = "stock";
 export const DECOMMISSIONED_PAGE_SIZE = 10;
 

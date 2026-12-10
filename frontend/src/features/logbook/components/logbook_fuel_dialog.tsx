@@ -1,4 +1,6 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useEffect, useState } from "react";
+import StyledSuggestionInput from "../../../shared/components/ui/styled_suggestion_input";
 import type { FormEvent } from "react";
 import { api } from "../../../shared/api/client";
 import DatePicker from "../../../shared/components/forms/date_picker";
@@ -21,18 +23,32 @@ type FieldName = keyof LogbookFuelDraft;
 type FieldErrors = Partial<Record<FieldName, string>>;
 
 export default function LogbookFuelDialog({
+    transaction_types = [],
     sector_UUID,
     transaction,
     flight_date,
     on_close,
     on_saved,
 }: {
+    transaction_types?: string[];
     sector_UUID: string;
     transaction?: LogbookFuelTransaction;
     flight_date: string;
     on_close: () => void;
     on_saved: () => void;
 }) {
+    const fuel_type_suggestions = [
+        ...new Set(
+            [
+                "Uptake",
+                ...transaction_types,
+                transaction?.transaction_type ?? "",
+            ]
+                .map((value) => value.trim())
+                .filter(Boolean),
+        ),
+    ].sort((a, b) => a.localeCompare(b));
+
     const [employees, set_employees] = useState<LogbookEmployee[]>([]);
     const [loading, set_loading] = useState(true);
     const [saving, set_saving] = useState(false);
@@ -159,41 +175,6 @@ export default function LogbookFuelDialog({
                         </p>
                     )}
                     <FormField
-                        label="Issued to"
-                        required
-                        error={field_errors.issued_to}
-                    >
-                        {(props) => (
-                            <select
-                                {...props}
-                                required
-                                value={values.issued_to}
-                                disabled={loading || saving}
-                                onChange={(event) =>
-                                    change_value(
-                                        "issued_to",
-                                        event.currentTarget.value,
-                                    )
-                                }
-                                className={INVENTORY_FORM_INPUT}
-                            >
-                                <option value="">
-                                    {loading
-                                        ? "Loading active employees…"
-                                        : "Select an employee"}
-                                </option>
-                                {employees.map((row) => (
-                                    <option
-                                        key={row.emp_UUID}
-                                        value={row.emp_UUID}
-                                    >
-                                        {employee_name(row)} ({row.emp_number})
-                                    </option>
-                                ))}
-                            </select>
-                        )}
-                    </FormField>
-                    <FormField
                         label="Transaction date"
                         required
                         error={field_errors.transaction_date}
@@ -219,20 +200,53 @@ export default function LogbookFuelDialog({
                         error={field_errors.transaction_type}
                     >
                         {(props) => (
-                            <input
+                            <StyledSuggestionInput
                                 {...props}
-                                required
+                                options={fuel_type_suggestions}
+                                placeholder={"e.g. Uptake"}
                                 maxLength={50}
                                 value={values.transaction_type}
                                 disabled={saving}
+                                on_change={(value) =>
+                                    change_value("transaction_type", value)
+                                }
+                                className={INVENTORY_FORM_INPUT}
+                            />
+                        )}
+                    </FormField>
+                    <FormField
+                        label="Issued to"
+                        required
+                        error={field_errors.issued_to}
+                    >
+                        {(props) => (
+                            <FormSelect
+                                {...props}
+                                required
+                                value={values.issued_to}
+                                disabled={loading || saving}
                                 onChange={(event) =>
                                     change_value(
-                                        "transaction_type",
+                                        "issued_to",
                                         event.currentTarget.value,
                                     )
                                 }
                                 className={INVENTORY_FORM_INPUT}
-                            />
+                            >
+                                <option value="">
+                                    {loading
+                                        ? "Loading active employees…"
+                                        : "Select an employee"}
+                                </option>
+                                {employees.map((row) => (
+                                    <option
+                                        key={row.emp_UUID}
+                                        value={row.emp_UUID}
+                                    >
+                                        {employee_name(row)} ({row.emp_number})
+                                    </option>
+                                ))}
+                            </FormSelect>
                         )}
                     </FormField>
                     <FormField
@@ -242,6 +256,7 @@ export default function LogbookFuelDialog({
                     >
                         {(props) => (
                             <input
+                                placeholder="0.00"
                                 {...props}
                                 name="quantity_gal"
                                 type="number"
@@ -264,8 +279,11 @@ export default function LogbookFuelDialog({
                         <FormField label="Remarks">
                             {(props) => (
                                 <textarea
+                                    placeholder={
+                                        "e.g. Verified against the work order"
+                                    }
                                     {...props}
-                                    rows={2}
+                                    rows={3}
                                     maxLength={500}
                                     value={values.remarks}
                                     disabled={saving}
@@ -296,7 +314,9 @@ export default function LogbookFuelDialog({
                         is_loading={saving}
                         disabled={loading || !employees.length}
                     >
-                        {transaction ? "Update fuel row" : "Save fuel row"}
+                        {transaction
+                            ? "Update transaction"
+                            : "Save transaction"}
                     </Button>
                 </div>
             </form>

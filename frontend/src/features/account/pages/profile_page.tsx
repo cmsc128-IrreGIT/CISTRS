@@ -1,4 +1,17 @@
-import { Pencil } from "lucide-react";
+import {
+    Bell,
+    BookOpen,
+    CalendarDays,
+    ClipboardList,
+    KeyRound,
+    LayoutDashboard,
+    Package,
+    Pencil,
+    Plane,
+    ShieldCheck,
+    Users,
+    Wrench,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../../auth/hooks/auth_context";
 import type { SessionUser } from "../../auth/hooks/auth_context";
@@ -8,6 +21,7 @@ import FormField from "../../../shared/components/forms/form_field";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
 import Button from "../../../shared/components/ui/button";
 import Card from "../../../shared/components/ui/card";
+import AccountAvatar from "../../../shared/components/ui/account_avatar";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import StatusBadge from "../../../shared/components/ui/status_badge";
 
@@ -45,22 +59,17 @@ function Profile({ user }: { user: SessionUser }) {
         .map((part) => part[0])
         .join("")
         .toUpperCase();
+    const position =
+        user.position?.position_name || record?.position || "Not recorded";
     const sections = [
         {
             title: "Account",
             entries: [
-                { label: "Username", value: user.username },
-                {
-                    label: "Full name",
-                    value: full_name || "Unavailable from the current session",
-                },
+                { label: "Username", value: user.username, muted: false },
                 {
                     label: "Work email",
                     value: record?.email || "Not available",
-                },
-                {
-                    label: "Account status",
-                    value: <StatusBadge tone="success">Active</StatusBadge>,
+                    muted: !record?.email,
                 },
             ],
         },
@@ -69,22 +78,31 @@ function Profile({ user }: { user: SessionUser }) {
             entries: [
                 {
                     label: "Position",
-                    value:
-                        user.position?.position_name ||
-                        record?.position ||
-                        "Not recorded",
+                    value: position,
+                    muted: position === "Not recorded",
                 },
                 {
                     label: "Department",
                     value: record?.department || "Not available",
-                },
-                {
-                    label: "Access",
-                    value: user.features.join(", ") || "Not assigned",
+                    muted: !record?.department,
                 },
             ],
         },
     ];
+    const feature_icons: Record<string, typeof KeyRound> = {
+        Dashboard: LayoutDashboard,
+        Inventory: Package,
+        Aircraft: Plane,
+        Maintenance: Wrench,
+        Logbook: BookOpen,
+        Personnel: Users,
+        Availability: CalendarDays,
+        Notifications: Bell,
+        "User Accounts": ShieldCheck,
+        "Audit Trail": ClipboardList,
+        "Aircraft Compliance Management": ShieldCheck,
+    };
+    const workspace_features = [...new Set(user.features)];
 
     async function copy_request() {
         const correction = draft.trim();
@@ -109,46 +127,60 @@ function Profile({ user }: { user: SessionUser }) {
             <h1 id="page_title" className="sr-only">
                 My profile
             </h1>
-            <Card>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Card className="@container/profile min-w-0 max-w-full">
+                <div className="grid min-w-0 gap-3 border-b border-slate-200 pb-4 @min-[34rem]/profile:grid-cols-[minmax(0,1fr)_auto] @min-[34rem]/profile:items-center">
                     <div className="flex min-w-0 items-center gap-3">
-                        <span
-                            aria-hidden="true"
-                            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-50 font-semibold text-[#0b2238]"
-                        >
-                            {initials}
-                        </span>
-                        <h2 className="wrap-anywhere text-lg font-semibold text-[#0b2238]">
-                            {name}
-                        </h2>
+                        <AccountAvatar
+                            photo_url={user.photo_url}
+                            fallback={initials}
+                            className="flex size-14 shrink-0 items-center justify-center rounded-full bg-blue-50 font-semibold text-[#0b2238] @min-[34rem]/profile:size-16"
+                        />
+                        <div className="min-w-0 space-y-1">
+                            <h2 className="wrap-anywhere text-lg font-semibold text-[#0b2238]">
+                                {name}
+                            </h2>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <p className="min-w-0 wrap-anywhere text-sm text-slate-600">
+                                    {position}
+                                </p>
+                                <StatusBadge tone="success">Active</StatusBadge>
+                            </div>
+                        </div>
                     </div>
                     <Button
                         variant="secondary"
+                        className="w-full max-w-full whitespace-normal text-center @min-[34rem]/profile:w-auto"
                         onClick={() => {
                             set_copy_status("");
                             set_correcting(true);
                         }}
                     >
-                        <Pencil size={16} aria-hidden="true" /> Request
-                        correction
+                        <Pencil
+                            size={16}
+                            aria-hidden="true"
+                            className="shrink-0"
+                        />{" "}
+                        Request correction
                     </Button>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="mt-4 grid min-w-0 gap-4 @min-[40rem]/profile:grid-cols-2">
                     {sections.map(({ title, entries }) => (
                         <section
                             key={title}
-                            className="min-w-0 rounded-lg bg-slate-100 p-4"
+                            className="flex min-w-0 flex-col gap-2"
                         >
-                            <h3 className="mb-3 font-semibold text-[#0b2238]">
+                            <h3 className="font-semibold text-[#0b2238]">
                                 {title}
                             </h3>
-                            <dl className="space-y-3">
-                                {entries.map(({ label, value }) => (
-                                    <div key={label}>
+                            <dl className="min-w-0 flex-1 space-y-3 rounded-lg bg-slate-100 p-4">
+                                {entries.map(({ label, value, muted }) => (
+                                    <div key={label} className="min-w-0">
                                         <dt className="text-sm text-slate-600">
                                             {label}
                                         </dt>
-                                        <dd className="mt-1 wrap-anywhere font-medium text-slate-900">
+                                        <dd
+                                            className={`mt-1 wrap-anywhere ${muted ? "text-slate-600" : "font-medium text-slate-900"}`}
+                                        >
                                             {value}
                                         </dd>
                                     </div>
@@ -157,6 +189,51 @@ function Profile({ user }: { user: SessionUser }) {
                         </section>
                     ))}
                 </div>
+                <section
+                    className="mt-4 min-w-0 space-y-2"
+                    aria-labelledby="profile_workspace_access"
+                >
+                    <h3
+                        id="profile_workspace_access"
+                        className="font-semibold text-[#0b2238]"
+                    >
+                        Workspace access
+                    </h3>
+                    <div className="min-w-0 rounded-lg bg-slate-100 p-4">
+                        {workspace_features.length > 0 ? (
+                            <ul className="flex min-w-0 flex-wrap gap-x-5 gap-y-3">
+                                {workspace_features.map((feature) => {
+                                    const Icon =
+                                        Object.prototype.hasOwnProperty.call(
+                                            feature_icons,
+                                            feature,
+                                        )
+                                            ? feature_icons[feature]
+                                            : KeyRound;
+                                    return (
+                                        <li
+                                            key={feature}
+                                            className="flex min-w-0 max-w-full items-start gap-2 text-sm text-slate-700"
+                                        >
+                                            <Icon
+                                                size={17}
+                                                aria-hidden="true"
+                                                className="mt-0.5 shrink-0 text-slate-600"
+                                            />
+                                            <span className="min-w-0 wrap-anywhere">
+                                                {feature}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        ) : (
+                            <p className="text-sm text-slate-600">
+                                Not assigned
+                            </p>
+                        )}
+                    </div>
+                </section>
             </Card>
             {correcting && (
                 <FormDialog

@@ -6,6 +6,7 @@
 // It calls the API directly and cleans up every record it creates
 // (all test parts start with "ZZTEST-").
 import "dotenv/config";
+import { restock_today } from "../src/services/inventory/restock_date.js";
 import { prisma } from "../src/lib/prisma.js";
 
 const API = process.env.API_URL ?? "http://localhost:5000";
@@ -1285,7 +1286,7 @@ async function main() {
         part_UUID: id,
         location_UUID: SEED_LOCATION,
         quantity: 3,
-        needed_by: "2026-12-10",
+        needed_by: restock_today(),
         reason: "Restock for scheduled maintenance",
     };
     const restockRequest = await call(

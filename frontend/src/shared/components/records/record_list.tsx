@@ -1,3 +1,4 @@
+import FormSelect from "../ui/form_select";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -107,7 +108,7 @@ export default function RecordList({
                     {statuses.length > 0 && (
                         <label className="flex items-center gap-2 text-sm text-slate-600">
                             Status
-                            <select
+                            <FormSelect
                                 value={status}
                                 onChange={(event) =>
                                     set_status(event.currentTarget.value)
@@ -120,7 +121,7 @@ export default function RecordList({
                                         {value}
                                     </option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         </label>
                     )}
                 </div>

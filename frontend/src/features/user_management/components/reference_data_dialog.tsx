@@ -1,3 +1,4 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useRef, useState, type SubmitEvent } from "react";
 import { toast } from "sonner";
 import { api } from "../../../shared/api/client";
@@ -83,7 +84,7 @@ export default function ReferenceDataDialog({
             });
             clear();
             toast.success(`${kinds[kind].label} added`, {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_close();
         } catch (cause) {
@@ -124,7 +125,7 @@ export default function ReferenceDataDialog({
                     <legend className="sr-only">Reference data</legend>
                     <FormField label="Entry type">
                         {(props) => (
-                            <select
+                            <FormSelect
                                 {...props}
                                 value={kind}
                                 className={account_field_style}
@@ -143,7 +144,7 @@ export default function ReferenceDataDialog({
                                         {item.label}
                                     </option>
                                 ))}
-                            </select>
+                            </FormSelect>
                         )}
                     </FormField>
                     {error && (
@@ -163,6 +164,28 @@ export default function ReferenceDataDialog({
                             {(props) => (
                                 <input
                                     {...props}
+                                    placeholder={
+                                        (
+                                            {
+                                                "Organization name":
+                                                    "e.g. Example Aviation Supply",
+                                                "Flight type name":
+                                                    "e.g. Training flight",
+                                                "Flight status name":
+                                                    "e.g. Completed",
+                                                "Delay category name":
+                                                    "e.g. Weather",
+                                                "Personnel category name":
+                                                    "e.g. Flight crew",
+                                                "Inventory location name":
+                                                    "e.g. Main storeroom",
+                                            } as Record<string, string>
+                                        )[
+                                            organization
+                                                ? "Organization name"
+                                                : `${kinds[kind].label} name`
+                                        ]
+                                    }
                                     name="name"
                                     defaultValue={draft.name}
                                     maxLength={organization ? 150 : 100}
@@ -178,6 +201,18 @@ export default function ReferenceDataDialog({
                                 secondary.required ? (
                                     <input
                                         {...props}
+                                        placeholder={
+                                            (
+                                                {
+                                                    "Organization location":
+                                                        "e.g. Bacolod City",
+                                                    "Storage area":
+                                                        "e.g. Shelf A-01",
+                                                    Description:
+                                                        "e.g. Replacement part for scheduled maintenance",
+                                                } as Record<string, string>
+                                            )[secondary.label]
+                                        }
                                         name="secondary"
                                         defaultValue={draft.secondary}
                                         maxLength={secondary.max}
@@ -186,6 +221,18 @@ export default function ReferenceDataDialog({
                                 ) : (
                                     <textarea
                                         {...props}
+                                        placeholder={
+                                            (
+                                                {
+                                                    "Organization location":
+                                                        "e.g. Bacolod City",
+                                                    "Storage area":
+                                                        "e.g. Shelf A-01",
+                                                    Description:
+                                                        "e.g. Replacement part for scheduled maintenance",
+                                                } as Record<string, string>
+                                            )[secondary.label]
+                                        }
                                         name="secondary"
                                         defaultValue={draft.secondary}
                                         maxLength={secondary.max}

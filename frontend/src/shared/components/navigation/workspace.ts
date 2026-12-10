@@ -17,7 +17,30 @@ export function is_pilot_or_captain(user: SessionUser | null) {
     return /\b(pilot|captain|first officer)\b/i.test(labels.join(" "));
 }
 
+const full_workspace_features = [
+    "Dashboard",
+    "Inventory",
+    "Aircraft",
+    "Maintenance",
+    "Logbook",
+    "Personnel",
+    "Availability",
+    "Notifications",
+    "User Accounts",
+] as const;
+
+export function has_full_workspace_access(user: SessionUser | null) {
+    return full_workspace_features.every((feature) =>
+        user?.features.includes(feature),
+    );
+}
+
 export function get_workspace(user: SessionUser | null): Workspace {
+    if (has_full_workspace_access(user)) return "administrator";
+    return get_position_workspace(user);
+}
+
+function get_position_workspace(user: SessionUser | null): Workspace {
     const roles = user?.roles ?? [];
     const identify = (labels: string[]) => {
         const name = labels.join(" ").toLowerCase();
@@ -43,38 +66,27 @@ export function get_workspace(user: SessionUser | null): Workspace {
         : workspace;
 }
 
-const core_workspace_features = [
-    "Inventory",
-    "Maintenance",
-    "Aircraft",
-    "Logbook",
-    "Personnel",
-    "User Accounts",
-];
-
-const full_workspace_features = [
-    ...core_workspace_features,
-    "Dashboard",
-    "Notifications",
-    "Availability",
-];
-const audit_trail_feature = "Audit Trail";
-
 export function workspace_access_label(user: SessionUser | null) {
+    if (has_full_workspace_access(user)) return "Administrator";
     const features = user?.features ?? [];
-    if (
-        full_workspace_features.every((feature) => features.includes(feature))
-    ) {
-        return "Administrator · Full access";
+    const assigned: string[] = [];
+    if (features.includes("Inventory")) {
+        assigned.push(
+            get_inventory_access(user) === "read"
+                ? "Stock availability"
+                : "Inventory",
+        );
     }
-
-    const assigned_features = core_workspace_features.filter((feature) =>
-        features.includes(feature),
-    );
-    if (features.includes(audit_trail_feature))
-        assigned_features.push("Activity Log");
-
-    return assigned_features.join(" · ") || "No core modules assigned";
+    for (const feature of ["Maintenance", "Aircraft", "Logbook", "Personnel"]) {
+        if (features.includes(feature)) assigned.push(feature);
+    }
+    if (
+        features.includes("User Accounts") ||
+        features.includes("Audit Trail")
+    ) {
+        assigned.push("System Management");
+    }
+    return assigned.join(" · ") || "No core modules assigned";
 }
 
 export function position_label(user: SessionUser | null) {
@@ -83,7 +95,7 @@ export function position_label(user: SessionUser | null) {
 
 export function get_inventory_access(user: SessionUser | null) {
     if (!user?.features?.includes("Inventory")) return "none";
-    const workspace = get_workspace(user);
+    const workspace = get_position_workspace(user);
     return workspace === "mechanic" || workspace === "pilot_mechanic"
         ? "read"
         : "manage";

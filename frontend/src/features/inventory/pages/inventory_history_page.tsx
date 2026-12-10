@@ -1,3 +1,5 @@
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
+import FormSelect from "../../../shared/components/ui/form_select";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import FeatureHelp from "../../../shared/components/feedback/feature_help";
@@ -107,7 +109,16 @@ export default function InventoryHistoryPage() {
                     </div>
                 ) : (
                     <>
-                        <div className="filter-toolbar mb-4 rounded-md bg-[#f5f8fa] p-4">
+                        <ResponsiveFilterToolbar
+                            active_count={[action, days].filter(Boolean).length}
+                            search_active={Boolean(search.trim())}
+                            on_clear={() => {
+                                set_search("");
+                                set_action("");
+                                set_days("");
+                            }}
+                            className="filter-toolbar inline-record-toolbar mb-4 rounded-md bg-[#f5f8fa] p-4"
+                        >
                             <div className="filter-toolbar-search grid gap-1.5">
                                 <p
                                     aria-hidden="true"
@@ -128,7 +139,7 @@ export default function InventoryHistoryPage() {
                             </div>
                             <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
                                 Movement
-                                <select
+                                <FormSelect
                                     className={INVENTORY_FILTER_SELECT}
                                     value={action}
                                     onChange={(event) =>
@@ -139,11 +150,11 @@ export default function InventoryHistoryPage() {
                                     {types.map((value) => (
                                         <option key={value}>{value}</option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             </label>
                             <label className="filter-toolbar-field grid gap-1.5 text-sm font-medium">
                                 Date range
-                                <select
+                                <FormSelect
                                     className={INVENTORY_FILTER_SELECT}
                                     value={days}
                                     onChange={(event) =>
@@ -156,7 +167,7 @@ export default function InventoryHistoryPage() {
                                             Last {days} days
                                         </option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             </label>
                             <div className="filter-toolbar-actions">
                                 <Button
@@ -174,7 +185,7 @@ export default function InventoryHistoryPage() {
                                     guide_id="export"
                                 />
                             </div>
-                        </div>
+                        </ResponsiveFilterToolbar>
                         {highlight &&
                             !history.some(
                                 (row) => row.transaction_UUID === highlight.id,

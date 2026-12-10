@@ -1,12 +1,12 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import {
     changedFormField,
     usePersistedForm,
 } from "../../../shared/hooks/use_persist_forms";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { FormEvent, SubmitEvent } from "react";
-import FeatureHelp from "../../../shared/components/feedback/feature_help";
 import FormField from "../../../shared/components/forms/form_field";
 import DatePicker from "../../../shared/components/forms/date_picker";
 import ImagePicker from "../../../shared/components/forms/image_picker";
@@ -28,6 +28,9 @@ import { inventory_today } from "../utils/inventory_workflows";
 import InventoryQuantityField from "./inventory_quantity_field";
 import InventoryUnitField from "./inventory_unit_field";
 import { uniqueReferenceNames } from "../../../shared/utils/reference_option_names";
+
+const steps = ["Item & stock", "Additional information", "Review"];
+type ReviewSection = { title: string; entries: [string, string][] };
 
 const storage_area_help = "Storage areas are listed for the selected location.";
 
@@ -69,6 +72,13 @@ export default function InventoryForm({
     is_saving = false,
     save_error,
 }: InventoryFormProps) {
+    const is_add = !initial_values;
+    const [step, set_step] = useState(0);
+    const [review, set_review] = useState<ReviewSection[]>([]);
+    const step_heading = useRef<HTMLHeadingElement>(null);
+    const previous_step = useRef(0);
+    const pending_focus = useRef<HTMLElement | null>(null);
+    const AdditionalDetails = is_add ? "div" : "details";
     const [errors, set_errors] = useState<FieldErrors>({});
     const [photo_file, set_photo_file] = useState<File | null>(null);
     const [photo_error, set_photo_error] = useState("");
@@ -99,6 +109,14 @@ export default function InventoryForm({
     useEffect(() => {
         if (save_error) save_alert.current?.focus();
     }, [save_error]);
+
+    useEffect(() => {
+        if (!is_add || previous_step.current === step) return;
+        previous_step.current = step;
+        const focus = pending_focus.current ?? step_heading.current;
+        pending_focus.current = null;
+        focus?.focus();
+    }, [is_add, step]);
 
     function clear_error(event: FormEvent<HTMLFormElement>) {
         const field = changedFormField(event);
@@ -145,8 +163,18 @@ export default function InventoryForm({
         const selected_photo_error = photo_file
             ? image_type_error(photo_file)
             : undefined;
-        set_photo_error(selected_photo_error ?? "");
-        if (selected_photo_error) {
+        if (is_add && step !== 0 && (selected_photo_error || photo_error)) {
+            if (selected_photo_error) set_photo_error(selected_photo_error);
+            if (step !== 1) {
+                pending_focus.current = document.getElementById("part_photo");
+                set_step(1);
+            } else {
+                document.getElementById("part_photo")?.focus();
+            }
+            return;
+        }
+        if (!is_add) set_photo_error(selected_photo_error ?? "");
+        if (selected_photo_error && !is_add) {
             document.getElementById("part_photo")?.focus();
             return;
         }
@@ -227,8 +255,76 @@ export default function InventoryForm({
                     field instanceof HTMLButtonElement) &&
                 Boolean(next_errors[field.name as FieldName]),
         );
-        if (first_invalid) {
-            first_invalid.focus();
+        if (Object.keys(next_errors).length) {
+            if (is_add && step !== 0) {
+                pending_focus.current = first_invalid ?? null;
+                set_step(0);
+            } else {
+                first_invalid?.focus();
+            }
+            return;
+        }
+
+        if (is_add && step === 0) {
+            set_step(1);
+            return;
+        }
+        if (is_add && step === 1) {
+            const storage = areas.find(
+                (area) => area.location_UUID === location_UUID,
+            );
+            const organization_names = (
+                name: "supplier_UUIDs" | "manufacturer_UUIDs",
+            ) => {
+                const selected = data.getAll(name).map(String);
+                const options =
+                    name === "supplier_UUIDs"
+                        ? lookups?.suppliers
+                        : lookups?.manufacturers;
+                return selected
+                    .map(
+                        (id) =>
+                            options?.find(
+                                (option) => option.organization_UUID === id,
+                            )?.organization_name ?? "Selected organization",
+                    )
+                    .join(", ");
+            };
+            set_review([
+                {
+                    title: "Item information",
+                    entries: [
+                        ["Item name", values.part_name],
+                        ["Category", category],
+                        ["Part number", values.part_number],
+                        ["Unit", values.unit_of_measure],
+                    ],
+                },
+                {
+                    title: "Stock & storage",
+                    entries: [
+                        ["Location", location_name],
+                        ["Storage area", storage?.storage_area ?? ""],
+                        ["Opening quantity", String(quantity)],
+                        ["Minimum stock level", String(values.min_stock_level)],
+                        ["Expiry date", get_text("expiry_date")],
+                    ],
+                },
+                {
+                    title: "Additional information",
+                    entries: [
+                        ["Item photo", photo_file?.name ?? ""],
+                        ["Description", values.description ?? ""],
+                        ["Serial number", get_text("serial_number")],
+                        [
+                            "Manufacturer",
+                            organization_names("manufacturer_UUIDs"),
+                        ],
+                        ["Supplier", organization_names("supplier_UUIDs")],
+                    ],
+                },
+            ]);
+            set_step(2);
             return;
         }
 
@@ -244,13 +340,86 @@ export default function InventoryForm({
 
     return (
         <form onSubmit={handle_submit} onChange={clear_error} noValidate>
+            {is_add && (
+                <ol
+                    aria-label="Inventory entry steps"
+                    className="isolate grid grid-cols-3 gap-2 bg-slate-50 shadow-[0_3px_6px_-4px_rgba(15,23,42,0.32)] px-2 py-2.5 sm:gap-3 sm:px-3"
+                >
+                    {steps.map((label, index) => {
+                        const Indicator = index < step ? "button" : "div";
+                        return (
+                            <li
+                                key={label}
+                                aria-current={
+                                    index === step ? "step" : undefined
+                                }
+                                className="relative flex min-w-0 flex-col items-center gap-1.5 px-1 text-center after:absolute after:left-1/2 after:top-4 sm:after:top-[18px] after:z-0 after:h-px after:w-[calc(100%_+_0.5rem)] sm:after:w-[calc(100%_+_0.75rem)] after:bg-slate-300 after:content-[''] last:after:hidden"
+                            >
+                                <Indicator
+                                    className={`relative z-10 flex min-h-11 w-full min-w-0 flex-col items-center gap-1.5 rounded-md px-1 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] ${index < step ? "cursor-pointer hover:bg-slate-100" : ""}`}
+                                    {...(index < step
+                                        ? {
+                                              type: "button" as const,
+                                              disabled: is_saving,
+                                              onClick: () => set_step(index),
+                                          }
+                                        : {})}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={`grid size-8 shrink-0 place-items-center rounded-full border text-base font-semibold sm:size-9 ${index === step ? "border-[#0b2238] bg-[#0b2238] text-white" : index < step ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-500"}`}
+                                    >
+                                        {index < step ? (
+                                            <Check
+                                                size={18}
+                                                strokeWidth={2.5}
+                                                aria-hidden="true"
+                                            />
+                                        ) : (
+                                            index + 1
+                                        )}
+                                    </span>
+                                    <span
+                                        className={`text-xs leading-tight font-medium ${index === step ? "text-[#0b2238]" : "text-slate-500"}`}
+                                    >
+                                        {label}
+                                    </span>
+                                    {index < step && (
+                                        <span className="sr-only">
+                                            Completed
+                                        </span>
+                                    )}
+                                </Indicator>
+                            </li>
+                        );
+                    })}
+                </ol>
+            )}
             <div className="space-y-4 px-4 py-3 sm:px-5">
-                <div className="flex items-center gap-1">
-                    <p className="text-xs text-slate-600">
-                        <span className="text-red-700">*</span> indicates a
-                        required field.
-                    </p>
-                    <FeatureHelp title="required fields" guide_id="required" />
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-1">
+                    <h3
+                        ref={step_heading}
+                        tabIndex={-1}
+                        className="text-base font-bold text-[#0b2238] focus:outline-none"
+                    >
+                        {!is_add
+                            ? "Item & stock"
+                            : step === 2
+                              ? "Review inventory item"
+                              : steps[step]}
+                    </h3>
+                    {(!is_add || step === 0) && (
+                        <p
+                            data-inventory-required-indicator
+                            className="text-xs text-slate-500"
+                        >
+                            <span className="text-red-700">*</span> Required
+                            fields
+                        </p>
+                    )}
+                    {is_add && step === 1 && (
+                        <span className="text-xs text-slate-500">Optional</span>
+                    )}
                 </div>
                 {save_error && (
                     <div
@@ -266,10 +435,12 @@ export default function InventoryForm({
                         <p className="mt-1 text-xs">{save_error}</p>
                     </div>
                 )}
-                <fieldset disabled={is_saving} className="min-w-0">
-                    <legend className="mb-3 text-sm font-semibold text-[#0b2238]">
-                        Item &amp; stock
-                    </legend>
+                <fieldset
+                    disabled={is_saving}
+                    hidden={is_add && step !== 0}
+                    className={is_add && step !== 0 ? "hidden" : "min-w-0"}
+                >
+                    <legend className="sr-only">Item &amp; stock</legend>
                     <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 sm:[&>div>div:first-child]:min-h-6">
                         <FormField
                             id="part_name"
@@ -281,7 +452,7 @@ export default function InventoryForm({
                                 <input
                                     {...props}
                                     name="part_name"
-                                    placeholder="Enter item name"
+                                    placeholder={"e.g. Brake pad set"}
                                     maxLength={150}
                                     defaultValue={
                                         draft.part_name ??
@@ -295,10 +466,10 @@ export default function InventoryForm({
                         <FormField
                             id="category"
                             label="Category"
-                            help="Manage available categories in Administration → Reference data."
+                            help="Manage available categories in System Management → Reference data."
                         >
                             {(props) => (
-                                <select
+                                <FormSelect
                                     {...props}
                                     name="category"
                                     value={category}
@@ -316,7 +487,7 @@ export default function InventoryForm({
                                             {name}
                                         </option>
                                     ))}
-                                </select>
+                                </FormSelect>
                             )}
                         </FormField>
                         <FormField
@@ -330,7 +501,7 @@ export default function InventoryForm({
                                 <input
                                     {...props}
                                     name="part_number"
-                                    placeholder="Enter part number"
+                                    placeholder={"e.g. P/N 12345-01"}
                                     maxLength={50}
                                     defaultValue={
                                         draft.part_number ??
@@ -388,7 +559,7 @@ export default function InventoryForm({
                                     error={errors.initial_stock_location}
                                 >
                                     {(props) => (
-                                        <select
+                                        <FormSelect
                                             {...props}
                                             name="initial_stock_location"
                                             value={location_name}
@@ -412,7 +583,7 @@ export default function InventoryForm({
                                                     {name}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </FormSelect>
                                     )}
                                 </FormField>
                                 <FormField
@@ -422,7 +593,7 @@ export default function InventoryForm({
                                     error={errors.initial_stock_area}
                                 >
                                     {(props) => (
-                                        <select
+                                        <FormSelect
                                             {...props}
                                             name="initial_stock_area"
                                             value={selected_area}
@@ -454,7 +625,7 @@ export default function InventoryForm({
                                                     </option>
                                                 ),
                                             )}
-                                        </select>
+                                        </FormSelect>
                                     )}
                                 </FormField>
                                 <InventoryQuantityField
@@ -516,155 +687,209 @@ export default function InventoryForm({
                     </div>
                 </fieldset>
 
-                <fieldset disabled={is_saving} className="min-w-0">
-                    <legend className="mb-2 text-sm font-semibold text-[#0b2238]">
-                        Item photo
-                    </legend>
-                    <p
-                        id="part_photo_help"
-                        className="mb-2 text-xs leading-relaxed text-slate-500"
-                    >
-                        JPG, PNG, WEBP, or GIF · Up to 5 MB
-                    </p>
-                    <ImagePicker
-                        id="part_photo"
-                        name="photo"
-                        file={photo_file}
-                        current_url={api_asset_url(item?.photo_url)}
-                        disabled={is_saving}
-                        allow_clear={Boolean(photo_file)}
-                        described_by={
-                            photo_error
-                                ? "part_photo_help part_photo_error"
-                                : "part_photo_help"
-                        }
-                        invalid={photo_error ? true : undefined}
-                        on_select={(file) => {
-                            const validation_error = file
-                                ? image_type_error(file)
-                                : undefined;
-                            set_photo_file(validation_error ? null : file);
-                            set_photo_error(validation_error ?? "");
-                        }}
-                        on_clear={() => {
-                            set_photo_file(null);
-                            set_photo_error("");
-                        }}
-                    />
-                    {photo_error && (
-                        <p
-                            id="part_photo_error"
-                            role="alert"
-                            className="mt-1 text-sm text-red-700"
-                        >
-                            {photo_error}
-                        </p>
-                    )}
-                </fieldset>
-
-                <details className="group border-t border-slate-200">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded text-sm font-semibold text-[#0b2238] focus-visible:outline-2 focus-visible:outline-[#1d4ed8] [&::-webkit-details-marker]:hidden">
-                        Additional information
-                        <ChevronDown
-                            size={16}
-                            className="group-open:rotate-180"
-                            aria-hidden="true"
-                        />
-                    </summary>
-                    <fieldset
-                        disabled={is_saving}
-                        className="grid min-w-0 gap-3 pb-2 sm:grid-cols-2"
-                    >
-                        <legend className="sr-only">
-                            Additional information
+                <div
+                    hidden={is_add && step !== 1}
+                    className={is_add && step !== 1 ? "hidden" : "space-y-4"}
+                >
+                    <fieldset disabled={is_saving} className="min-w-0">
+                        <legend className="mb-2 text-sm font-semibold text-[#0b2238]">
+                            Item photo
                         </legend>
-                        <div className="sm:col-span-2">
-                            <FormField id="description" label="Description">
+                        <p
+                            id="part_photo_help"
+                            className="mb-2 text-xs leading-relaxed text-slate-500"
+                        >
+                            JPG, PNG, WEBP, or GIF · Up to 5 MB
+                        </p>
+                        <ImagePicker
+                            id="part_photo"
+                            item_photo
+                            name="photo"
+                            file={photo_file}
+                            current_url={api_asset_url(item?.photo_url)}
+                            disabled={is_saving}
+                            allow_clear={Boolean(photo_file)}
+                            described_by={
+                                photo_error
+                                    ? "part_photo_help part_photo_error"
+                                    : "part_photo_help"
+                            }
+                            invalid={photo_error ? true : undefined}
+                            on_select={(file) => {
+                                const validation_error = file
+                                    ? image_type_error(file)
+                                    : undefined;
+                                set_photo_file(validation_error ? null : file);
+                                set_photo_error(validation_error ?? "");
+                            }}
+                            on_clear={() => {
+                                set_photo_file(null);
+                                set_photo_error("");
+                            }}
+                        />
+                        {photo_error && (
+                            <p
+                                id="part_photo_error"
+                                role="alert"
+                                className="mt-1 text-sm text-red-700"
+                            >
+                                {photo_error}
+                                {is_add && (
+                                    <button
+                                        type="button"
+                                        className="ml-2 underline"
+                                        disabled={is_saving}
+                                        onClick={() => set_photo_error("")}
+                                    >
+                                        Continue without photo
+                                    </button>
+                                )}
+                            </p>
+                        )}
+                    </fieldset>
+
+                    <AdditionalDetails className="group border-t border-slate-200">
+                        {!is_add && (
+                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded text-sm font-semibold text-[#0b2238] focus-visible:outline-2 focus-visible:outline-[#1d4ed8] [&::-webkit-details-marker]:hidden">
+                                Additional information
+                                <ChevronDown
+                                    size={16}
+                                    className="group-open:rotate-180"
+                                    aria-hidden="true"
+                                />
+                            </summary>
+                        )}
+                        <fieldset
+                            disabled={is_saving}
+                            className={`grid min-w-0 gap-3 pb-2 sm:grid-cols-2 ${is_add ? "pt-3" : ""}`}
+                        >
+                            <legend className="sr-only">
+                                Additional information
+                            </legend>
+                            <div className="sm:col-span-2">
+                                <FormField id="description" label="Description">
+                                    {(props) => (
+                                        <textarea
+                                            {...props}
+                                            name="description"
+                                            placeholder={
+                                                "e.g. Replacement part for scheduled maintenance"
+                                            }
+                                            maxLength={500}
+                                            rows={2}
+                                            defaultValue={
+                                                draft.description ??
+                                                initial_values?.description ??
+                                                ""
+                                            }
+                                            className={INVENTORY_FORM_INPUT}
+                                        />
+                                    )}
+                                </FormField>
+                            </div>
+                            <FormField label="Serial number">
                                 {(props) => (
-                                    <textarea
+                                    <input
                                         {...props}
-                                        name="description"
-                                        placeholder="Enter a short description (optional)"
-                                        maxLength={500}
-                                        rows={2}
+                                        placeholder={"e.g. SN-004821"}
+                                        name="serial_number"
+                                        type="text"
+                                        maxLength={100}
                                         defaultValue={
-                                            draft.description ??
-                                            initial_values?.description ??
+                                            draft.serial_number ??
+                                            item?.serial_number ??
                                             ""
                                         }
                                         className={INVENTORY_FORM_INPUT}
                                     />
                                 )}
                             </FormField>
-                        </div>
-                        <FormField label="Serial number">
-                            {(props) => (
-                                <input
-                                    {...props}
-                                    name="serial_number"
-                                    type="text"
-                                    maxLength={100}
-                                    defaultValue={
-                                        draft.serial_number ??
-                                        item?.serial_number ??
-                                        ""
+                            {lookups ? (
+                                <InventoryOrganizationField
+                                    label="Manufacturer"
+                                    name="manufacturer_UUIDs"
+                                    options={lookups.manufacturers}
+                                    selected={
+                                        draft.manufacturer_UUIDs
+                                            ? (JSON.parse(
+                                                  draft.manufacturer_UUIDs,
+                                              ) as string[])
+                                            : (item?.manufacturer_UUIDs ?? [])
                                     }
-                                    className={INVENTORY_FORM_INPUT}
+                                    on_selection_change={(selected) =>
+                                        remember(
+                                            "manufacturer_UUIDs",
+                                            JSON.stringify(selected),
+                                        )
+                                    }
+                                />
+                            ) : (
+                                <UnavailableField
+                                    label="Manufacturer"
+                                    value={item?.manufacturers.join(", ")}
                                 />
                             )}
-                        </FormField>
-                        {lookups ? (
-                            <InventoryOrganizationField
-                                label="Manufacturer"
-                                name="manufacturer_UUIDs"
-                                options={lookups.manufacturers}
-                                selected={
-                                    draft.manufacturer_UUIDs
-                                        ? (JSON.parse(
-                                              draft.manufacturer_UUIDs,
-                                          ) as string[])
-                                        : (item?.manufacturer_UUIDs ?? [])
-                                }
-                                on_selection_change={(selected) =>
-                                    remember(
-                                        "manufacturer_UUIDs",
-                                        JSON.stringify(selected),
-                                    )
-                                }
-                            />
-                        ) : (
-                            <UnavailableField
-                                label="Manufacturer"
-                                value={item?.manufacturers.join(", ")}
-                            />
-                        )}
-                        {lookups ? (
-                            <InventoryOrganizationField
-                                label="Supplier"
-                                name="supplier_UUIDs"
-                                options={lookups.suppliers}
-                                selected={
-                                    draft.supplier_UUIDs
-                                        ? (JSON.parse(
-                                              draft.supplier_UUIDs,
-                                          ) as string[])
-                                        : (item?.supplier_UUIDs ?? [])
-                                }
-                                on_selection_change={(selected) =>
-                                    remember(
-                                        "supplier_UUIDs",
-                                        JSON.stringify(selected),
-                                    )
-                                }
-                            />
-                        ) : (
-                            <UnavailableField
-                                label="Supplier"
-                                value={item?.suppliers.join(", ")}
-                            />
-                        )}
-                    </fieldset>
-                </details>
+                            {lookups ? (
+                                <InventoryOrganizationField
+                                    label="Supplier"
+                                    name="supplier_UUIDs"
+                                    options={lookups.suppliers}
+                                    selected={
+                                        draft.supplier_UUIDs
+                                            ? (JSON.parse(
+                                                  draft.supplier_UUIDs,
+                                              ) as string[])
+                                            : (item?.supplier_UUIDs ?? [])
+                                    }
+                                    on_selection_change={(selected) =>
+                                        remember(
+                                            "supplier_UUIDs",
+                                            JSON.stringify(selected),
+                                        )
+                                    }
+                                />
+                            ) : (
+                                <UnavailableField
+                                    label="Supplier"
+                                    value={item?.suppliers.join(", ")}
+                                />
+                            )}
+                        </fieldset>
+                    </AdditionalDetails>
+                </div>
+                {is_add && step === 2 && (
+                    <div className="space-y-4">
+                        <p className="text-xs text-slate-600">
+                            Confirm the details below before saving the
+                            inventory item.
+                        </p>
+                        {review.map((section) => (
+                            <section
+                                key={section.title}
+                                aria-label={`Review ${section.title.toLowerCase()}`}
+                                className="space-y-2"
+                            >
+                                <h4 className="text-sm font-semibold text-[#0b2238]">
+                                    {section.title}
+                                </h4>
+                                <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 sm:p-4">
+                                    {section.entries.map(([label, value]) => (
+                                        <div key={label} className="min-w-0">
+                                            <dt className="text-xs text-slate-600">
+                                                {label}
+                                            </dt>
+                                            <dd
+                                                className={`mt-1 break-words text-sm ${value ? "font-medium text-[#0b2238]" : "text-slate-500"}`}
+                                            >
+                                                {value || "Not recorded"}
+                                            </dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </section>
+                        ))}
+                    </div>
+                )}
             </div>
 
             <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:px-5">
@@ -679,12 +904,28 @@ export default function InventoryForm({
                 >
                     Cancel
                 </Button>
+                {is_add && step > 0 && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => set_step(step - 1)}
+                        disabled={is_saving}
+                    >
+                        Back
+                    </Button>
+                )}
                 <Button
                     type="submit"
                     is_loading={is_saving}
                     className={`min-w-24 ${INVENTORY_PRIMARY_ACTION}`}
                 >
-                    Save
+                    {!is_add
+                        ? "Save"
+                        : step === 0
+                          ? "Next"
+                          : step === 1
+                            ? "Review entry"
+                            : "Save item"}
                 </Button>
             </div>
         </form>

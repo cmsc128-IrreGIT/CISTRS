@@ -14,6 +14,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import * as auth_module from "../../src/features/auth/hooks/auth_context";
+import WorkspaceBreadcrumbs from "../../src/shared/components/navigation/workspace_breadcrumbs";
 import MobileNavbar from "../../src/shared/components/navigation/mobile_navbar";
 import Sidebar from "../../src/shared/components/navigation/sidebar";
 import HelpPage from "../../src/shared/pages/help_page";
@@ -125,18 +126,18 @@ it("summarizes assigned core modules and preserves the Accountable Manager’s p
         screen.getByRole("navigation", { name: "Mobile navigation" }),
     );
     expect(mobile.getAllByRole("link").map((link) => link.textContent)).toEqual(
-        ["Dashboard", "Alerts"],
+        ["Dashboard", "Aircraft", "Personnel", "Alerts"],
     );
 });
 
 it.each([
-    ["User Accounts", "Administrator · Full access"],
+    ["User Accounts", "Administrator"],
     [
         "Another feature",
         "Inventory · Maintenance · Aircraft · Logbook · Personnel",
     ],
 ])(
-    "summarizes full access only when all nine system features are assigned (%s)",
+    "identifies a full core workspace without changing actual position (%s)",
     (last_feature, expected) => {
         const auth = auth_module.useAuth();
         vi.spyOn(auth_module, "useAuth").mockReturnValue({
@@ -174,6 +175,10 @@ it.each([
             screen.getByRole("complementary", { name: "Sidebar" }),
         );
         expect(sidebar.getByText(expected)).toBeInTheDocument();
+        expect(sidebar.queryByText(/Full access/)).not.toBeInTheDocument();
+        expect(
+            Boolean(sidebar.queryByRole("link", { name: "System Management" })),
+        ).toBe(last_feature === "User Accounts");
         expect(screen.getByText("President / CEO")).toBeInTheDocument();
         if (last_feature !== "User Accounts") {
             expect(
@@ -250,4 +255,207 @@ it("opens the workspace quick guide and its directory link", async () => {
     );
     await user.click(form_guide.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it.each([
+    {
+        position: "Accountable Manager",
+        features: [
+            "Dashboard",
+            "Inventory",
+            "Aircraft",
+            "Maintenance",
+            "Personnel",
+            "User Accounts",
+            "Notifications",
+        ],
+        expected: ["Dashboard", "System Management", "Aircraft", "Personnel"],
+    },
+    {
+        position: "Inventory Officer",
+        features: ["Dashboard", "Inventory", "Aircraft", "Notifications"],
+        expected: ["Dashboard", "Inventory", "Aircraft", "Personnel"],
+    },
+    {
+        position: "Chief Aircraft Mechanic",
+        features: [
+            "Dashboard",
+            "Inventory",
+            "Aircraft",
+            "Maintenance",
+            "Notifications",
+        ],
+        expected: [
+            "Dashboard",
+            "Maintenance",
+            "Aircraft",
+            "Stock availability",
+        ],
+    },
+    {
+        position: "First Officer",
+        features: ["Dashboard", "Aircraft", "Logbook", "Notifications"],
+        expected: ["Dashboard", "Logbook", "Aircraft", "Availability"],
+    },
+    {
+        position: "Inventory & Mechanic",
+        features: ["Dashboard", "Inventory", "Aircraft", "Maintenance"],
+        expected: ["Dashboard", "Inventory", "Maintenance", "Aircraft"],
+    },
+    {
+        position: "Pilot & Mechanic",
+        features: [
+            "Dashboard",
+            "Inventory",
+            "Aircraft",
+            "Maintenance",
+            "Logbook",
+        ],
+        expected: ["Dashboard", "Logbook", "Maintenance", "Aircraft"],
+    },
+    {
+        position: "Quality Manager",
+        features: ["Dashboard", "Notifications"],
+        expected: ["Dashboard", "Personnel", "Alerts"],
+    },
+])(
+    "prioritizes permitted mobile modules for $position",
+    ({ position, features, expected }) => {
+        const auth = auth_module.useAuth();
+        vi.spyOn(auth_module, "useAuth").mockReturnValue({
+            ...auth,
+            user: {
+                account_UUID: "test",
+                emp_UUID: "employee",
+                username: "test",
+                position: {
+                    position_UUID: "position",
+                    position_name: position,
+                },
+                features,
+            },
+        });
+        render(
+            <MemoryRouter>
+                <MobileNavbar />
+            </MemoryRouter>,
+        );
+        const mobile = within(
+            screen.getByRole("navigation", { name: "Mobile navigation" }),
+        );
+        expect(
+            mobile
+                .getAllByRole("link")
+                .map((link) => link.getAttribute("aria-label")),
+        ).toEqual(expected);
+        expect(
+            mobile.getByRole("button", { name: "More" }),
+        ).toBeInTheDocument();
+    },
+);
+
+it("keeps alerts and allowed availability reachable from More", async () => {
+    const auth = auth_module.useAuth();
+    vi.spyOn(auth_module, "useAuth").mockReturnValue({
+        ...auth,
+        user: {
+            account_UUID: "test",
+            emp_UUID: "employee",
+            username: "test",
+            position: { position_UUID: "position", position_name: "Captain" },
+            features: ["Dashboard", "Aircraft", "Logbook", "Notifications"],
+        },
+    });
+    const user = userEvent.setup();
+    render(
+        <MemoryRouter initialEntries={["/personnel/availability"]}>
+            <MobileNavbar />
+        </MemoryRouter>,
+    );
+    const mobile = within(
+        screen.getByRole("navigation", { name: "Mobile navigation" }),
+    );
+    expect(mobile.getByRole("link", { name: "Availability" })).toHaveAttribute(
+        "aria-current",
+        "page",
+    );
+    await user.click(mobile.getByRole("button", { name: "More" }));
+    const menu = within(
+        screen.getByRole("dialog", { name: "CISTRS Navigation" }),
+    );
+    expect(menu.getByRole("link", { name: "Alerts" })).toHaveAttribute(
+        "href",
+        "/notifications",
+    );
+    expect(menu.getByRole("link", { name: "Availability" })).toHaveAttribute(
+        "href",
+        "/personnel/availability",
+    );
+    expect(
+        menu.queryByRole("link", { name: "Maintenance" }),
+    ).not.toBeInTheDocument();
+    await user.click(menu.getByRole("link", { name: "Alerts" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("keeps compact back navigation on tablets and uses the nearest parent on direct entry", async () => {
+    const user = userEvent.setup();
+    render(
+        <MemoryRouter initialEntries={["/inventory/part-1"]}>
+            <Routes>
+                <Route
+                    path="/inventory/part-1"
+                    element={
+                        <WorkspaceBreadcrumbs
+                            current="Part"
+                            parents={[{ label: "Inventory", to: "/inventory" }]}
+                        />
+                    }
+                />
+                <Route
+                    path="/inventory"
+                    element={<h1>Inventory destination</h1>}
+                />
+            </Routes>
+        </MemoryRouter>,
+    );
+    const compact = screen.getByRole("navigation", { name: "Back navigation" });
+    expect(compact).toHaveClass("justify-end", "lg:hidden");
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveClass(
+        "hidden",
+        "lg:flex",
+    );
+    await user.click(
+        within(compact).getByRole("link", { name: "Back to Inventory" }),
+    );
+    expect(
+        screen.getByRole("heading", { name: "Inventory destination" }),
+    ).toBeInTheDocument();
+});
+
+it("includes current Settings, reference data and mobile navigation guides", async () => {
+    const user = userEvent.setup();
+    render(
+        <MemoryRouter>
+            <HelpPage />
+        </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(
+        screen.getByRole("dialog", { name: "Settings: quick guide" }),
+    ).toHaveTextContent("Back button position");
+    await user.click(screen.getByRole("button", { name: "Close help" }));
+    await user.click(screen.getByRole("button", { name: "Reference data" }));
+    expect(
+        screen.getByRole("dialog", { name: "Reference data: quick guide" }),
+    ).toHaveTextContent("historical records");
+    await user.click(screen.getByRole("button", { name: "Close help" }));
+    await user.click(
+        screen.getByRole("button", { name: "Mobile and tablet navigation" }),
+    );
+    expect(
+        screen.getByRole("dialog", {
+            name: "Mobile and tablet navigation: quick guide",
+        }),
+    ).toHaveTextContent("More");
 });

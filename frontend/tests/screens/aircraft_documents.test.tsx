@@ -238,6 +238,11 @@ it("edits document metadata without requiring a replacement file", async () => {
     const details = await open_details(person);
     await person.click(details.getByRole("button", { name: "Edit details" }));
     const form = within(screen.getByRole("dialog", { name: "Edit document" }));
+    const date = form.getByLabelText(/Date issued/);
+    expect(date).toHaveAttribute("data-date", "2026-12-01");
+    await person.click(date);
+    await person.click(form.getByRole("button", { name: "2026-12-02" }));
+    expect(date).toHaveAttribute("data-date", "2026-12-02");
     const name = form.getByLabelText(/Document name/);
     expect(name).toHaveValue(record.name);
     await person.clear(name);
@@ -253,7 +258,7 @@ it("edits document metadata without requiring a replacement file", async () => {
             name: updated.name,
             document_type: record.document_type,
             reference: record.reference,
-            date_issued: "2026-12-01",
+            date_issued: "2026-12-02",
         },
         undefined,
     );

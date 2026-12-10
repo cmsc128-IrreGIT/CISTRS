@@ -79,7 +79,8 @@ it("rejects a whitespace route and preserves the other entered fields", async ()
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(route).toHaveAccessibleDescription("Enter a route.");
     expect(save).not.toHaveBeenCalled();
-    expect(screen.getByRole("combobox", { name: /Aircraft/ })).toHaveValue(
+    expect(screen.getByRole("combobox", { name: /Aircraft/ })).toHaveAttribute(
+        "data-value",
         sector.aircraft.aircraft_UUID,
     );
     await user.clear(route);

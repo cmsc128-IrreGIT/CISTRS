@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 
 const storage_key = "cistrs.sidebar.collapsed";
 const position_storage_key = "cistrs.sidebar.position";
+const back_position_storage_key = "cistrs.back-button.position";
 export type SidebarPosition = "left" | "right";
 let memory_position: SidebarPosition = "left";
 let position_memory_only = false;
@@ -24,6 +25,7 @@ function subscribe(callback: () => void) {
         if (
             event.key === storage_key ||
             event.key === position_storage_key ||
+            event.key === back_position_storage_key ||
             event.key === null
         )
             callback();
@@ -77,5 +79,39 @@ export function useSidebarPosition() {
         subscribe,
         position_snapshot,
         (): SidebarPosition => "left",
+    );
+}
+
+export type BackButtonPosition = "left" | "right";
+let memory_back_position: BackButtonPosition = "right";
+let back_position_memory_only = false;
+
+function back_position_snapshot(): BackButtonPosition {
+    if (back_position_memory_only) return memory_back_position;
+    try {
+        return window.localStorage.getItem(back_position_storage_key) === "left"
+            ? "left"
+            : "right";
+    } catch {
+        return memory_back_position;
+    }
+}
+
+export function set_back_button_position(position: BackButtonPosition) {
+    memory_back_position = position;
+    try {
+        window.localStorage.setItem(back_position_storage_key, position);
+        back_position_memory_only = false;
+    } catch {
+        back_position_memory_only = true;
+    }
+    window.dispatchEvent(new Event(change_event));
+}
+
+export function useBackButtonPosition() {
+    return useSyncExternalStore(
+        subscribe,
+        back_position_snapshot,
+        (): BackButtonPosition => "right",
     );
 }

@@ -319,7 +319,7 @@ export default function ReferenceDataPanel() {
                 )
             }
         >
-            <div className="mb-4 grid min-w-0 gap-3 @lg/settings:grid-cols-2 @3xl/settings:grid-cols-[minmax(0,12rem)_minmax(0,16rem)_minmax(0,1fr)]">
+            <div className="cistrs-reference-data-filters mb-4 grid min-w-0 gap-3 rounded-md bg-[#f5f8fa] p-4 @lg/settings:grid-cols-2 @3xl/settings:grid-cols-[minmax(0,12rem)_minmax(0,16rem)_minmax(0,1fr)]">
                 <div className="min-w-0">
                     <FormField
                         id="reference_module"

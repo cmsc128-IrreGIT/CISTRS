@@ -10,6 +10,7 @@
 //   6. Invalid requests are still rejected correctly.
 
 import "dotenv/config";
+import { canManageInventory } from "../src/config/inventory_access.js";
 
 const API = process.env.API_URL ?? "http://localhost:5000";
 const PASSWORD = process.env.SEED_DEFAULT_PASSWORD;
@@ -379,7 +380,15 @@ async function main() {
         for (const route of ROUTES) {
             const hasFeature = me.features.includes(route.feature);
 
-            const expectedStatus = hasFeature ? route.permittedStatus : 403;
+            const managerOnly =
+                route.feature === "Inventory" &&
+                route.method !== "GET" &&
+                route.path.startsWith("/api/inventory/parts");
+            const permitted =
+                hasFeature &&
+                (!managerOnly ||
+                    canManageInventory(me.features, me.position.position_name));
+            const expectedStatus = permitted ? route.permittedStatus : 403;
 
             const { status } = await call(
                 route.method,

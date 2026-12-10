@@ -3,7 +3,7 @@ import { useAuth } from "../hooks/auth_context";
 import ScreenLoading from "../../../shared/components/feedback/screen_loading";
 import AppLayout from "../../../shared/layouts/app_layout";
 export default function RequireSession() {
-    const { user, loading, error, retry } = useAuth();
+    const { user, loading, error, retry, signed_out } = useAuth();
     const location = useLocation();
     if (loading) return <ScreenLoading label="Opening your workspace…" />;
     if (error)
@@ -24,7 +24,11 @@ export default function RequireSession() {
             <Navigate
                 to="/login"
                 replace
-                state={{ from: location.pathname + location.search }}
+                state={
+                    signed_out
+                        ? null
+                        : { from: location.pathname + location.search }
+                }
             />
         );
     return <AppLayout />;

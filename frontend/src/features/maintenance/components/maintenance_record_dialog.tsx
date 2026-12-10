@@ -1,17 +1,16 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import useReferenceOptions from "../../../shared/hooks/use_reference_options";
 import {
     changedFormField,
     usePersistedForm,
 } from "../../../shared/hooks/use_persist_forms";
-import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { SubmitEvent } from "react";
+import type { ReactNode, SubmitEvent } from "react";
 import { toast } from "sonner";
 import DatePicker from "../../../shared/components/forms/date_picker";
 import FormField from "../../../shared/components/forms/form_field";
 import FormDialog from "../../../shared/components/ui/form_dialog";
 import Button from "../../../shared/components/ui/button";
-import DetailsList from "../../../shared/components/ui/details_list";
 import StatusBadge from "../../../shared/components/ui/status_badge";
 import { employee_name } from "../../../shared/utils/employee_name";
 import { api } from "../../../shared/api/client";
@@ -39,6 +38,97 @@ import type {
 const due_date_help = "Due date is based on the maintenance activity schedule.";
 const due_hours_help =
     "Due hours are based on the aircraft's accumulated flight hours.";
+
+const section_surface =
+    "min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4";
+const section_grid = "grid min-w-0 gap-x-5 gap-y-4 sm:grid-cols-2";
+const full_width_fields = new Set<FieldName>([
+    "subject",
+    "compliance_method",
+    "description",
+    "remarks",
+    "pdf_link",
+    "task_reference",
+    "mechanic_license_number",
+]);
+const view_date_format = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+});
+function view_date(value: string) {
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isNaN(date.getTime()) ? value : view_date_format.format(date);
+}
+
+function DetailItem({
+    label,
+    value,
+    full = false,
+    prominent = false,
+    muted = false,
+}: {
+    label: string;
+    value: ReactNode;
+    full?: boolean;
+    prominent?: boolean;
+    muted?: boolean;
+}) {
+    return (
+        <div className={`min-w-0 ${full ? "sm:col-span-2" : ""}`}>
+            <dt className="text-sm text-slate-600">{label}</dt>
+            <dd
+                className={`mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] ${muted ? "text-sm text-slate-600" : prominent ? "text-lg font-semibold text-[#0b2238]" : "text-sm font-medium text-slate-900"}`}
+            >
+                {value}
+            </dd>
+        </div>
+    );
+}
+
+function DetailSection({
+    title,
+    children,
+}: {
+    title: string;
+    children: ReactNode;
+}) {
+    return (
+        <section className="space-y-2 border-t border-slate-200 pt-3">
+            <h3 className="text-sm font-semibold text-[#0b2238]">{title}</h3>
+            <dl className={`${section_surface} ${section_grid}`}>{children}</dl>
+        </section>
+    );
+}
+
+function FormSection({
+    title,
+    disabled,
+    children,
+}: {
+    title: string;
+    disabled: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <section className="space-y-2 border-t border-slate-200 pt-3">
+            <h3
+                aria-hidden="true"
+                className="text-sm font-semibold text-[#0b2238]"
+            >
+                {title}
+            </h3>
+            <fieldset
+                disabled={disabled}
+                className={`${section_surface} ${section_grid}`}
+            >
+                <legend className="sr-only">{title}</legend>
+                {children}
+            </fieldset>
+        </section>
+    );
+}
 
 export default function MaintenanceRecordDialog({
     kind,
@@ -82,11 +172,6 @@ export default function MaintenanceRecordDialog({
         name === due_date_field || name === due_hours_field
             ? "Not scheduled"
             : "Not recorded";
-    const main_form_field = (field: Field) =>
-        kind === "cpcp" ||
-        field.required ||
-        field.name === "next_due_date" ||
-        field.name === "next_due_hours";
     const selected_employee = record
         ? "ad_UUID" in record
             ? record.mechanic
@@ -176,7 +261,7 @@ export default function MaintenanceRecordDialog({
             );
             clear();
             toast.success("Maintenance record saved", {
-                position: "bottom-right",
+                position: "top-right",
             });
             on_saved();
         } catch {
@@ -187,10 +272,22 @@ export default function MaintenanceRecordDialog({
             set_saving(false);
         }
     }
+    const category_value = draft.ad_category ?? current("ad_category");
+    const category_options = [
+        ...new Set([
+            ...ad_categories,
+            ...(category_value ? [category_value] : []),
+        ]),
+    ];
     const field_control = (field: Field) => (
         <div
             key={field.name}
-            className={field.multiline ? "sm:col-span-2" : undefined}
+            className={
+                full_width_fields.has(field.name) &&
+                field.name !== "mechanic_license_number"
+                    ? "min-w-0 sm:col-span-2"
+                    : "min-w-0"
+            }
         >
             <FormField
                 label={field.label}
@@ -199,13 +296,58 @@ export default function MaintenanceRecordDialog({
                 error={field_errors[field.name]}
             >
                 {(props) =>
-                    field.multiline ? (
-                        <textarea
+                    field.name === "ad_category" ? (
+                        <FormSelect
                             {...props}
                             name={field.name}
                             required={field.required}
+                            disabled={saving}
+                            value={category_value}
+                            onChange={(event) =>
+                                update_field(
+                                    field.name,
+                                    event.currentTarget.value,
+                                )
+                            }
+                            className={INVENTORY_FORM_INPUT}
+                        >
+                            <option value="">Select AD category</option>
+                            {category_options.map((name) => (
+                                <option key={name} value={name}>
+                                    {name}
+                                </option>
+                            ))}
+                        </FormSelect>
+                    ) : field.multiline ? (
+                        <textarea
+                            {...props}
+                            placeholder={
+                                (
+                                    {
+                                        "FAA AD number": "e.g. 2026-01-01",
+                                        Subject: "e.g. Landing gear inspection",
+                                        "Compliance method":
+                                            "e.g. Inspection per service bulletin",
+                                        "Mechanic license number":
+                                            "e.g. AMT-12345",
+                                        "Amendment number": "e.g. 39-12345",
+                                        Frequency:
+                                            "e.g. Every 100 flight hours",
+                                        "Next due hours": "e.g. 1500.00",
+                                        "PDF link":
+                                            "e.g. https://example.com/ad.pdf",
+                                        "Task reference": "e.g. CPCP-001",
+                                        Description:
+                                            "e.g. Replacement part for scheduled maintenance",
+                                        Remarks:
+                                            "e.g. Verified against the work order",
+                                    } as Record<string, string>
+                                )[field.label]
+                            }
+                            name={field.name}
+                            required={field.required}
                             maxLength={field.max}
-                            rows={1}
+                            rows={3}
                             defaultValue={
                                 draft[field.name] ?? current(field.name)
                             }
@@ -234,12 +376,31 @@ export default function MaintenanceRecordDialog({
                         <>
                             <input
                                 {...props}
-                                name={field.name}
-                                list={
-                                    field.name === "ad_category"
-                                        ? "ad_category_options"
-                                        : undefined
+                                placeholder={
+                                    (
+                                        {
+                                            "FAA AD number": "e.g. 2026-01-01",
+                                            Subject:
+                                                "e.g. Landing gear inspection",
+                                            "Compliance method":
+                                                "e.g. Inspection per service bulletin",
+                                            "Mechanic license number":
+                                                "e.g. AMT-12345",
+                                            "Amendment number": "e.g. 39-12345",
+                                            Frequency:
+                                                "e.g. Every 100 flight hours",
+                                            "Next due hours": "e.g. 1500.00",
+                                            "PDF link":
+                                                "e.g. https://example.com/ad.pdf",
+                                            "Task reference": "e.g. CPCP-001",
+                                            Description:
+                                                "e.g. Replacement part for scheduled maintenance",
+                                            Remarks:
+                                                "e.g. Verified against the work order",
+                                        } as Record<string, string>
+                                    )[field.label]
                                 }
+                                name={field.name}
                                 required={field.required}
                                 maxLength={field.max}
                                 type={field.type ?? "text"}
@@ -252,18 +413,46 @@ export default function MaintenanceRecordDialog({
                                 }
                                 className={INVENTORY_FORM_INPUT}
                             />
-                            {field.name === "ad_category" && (
-                                <datalist id="ad_category_options">
-                                    {ad_categories.map((name) => (
-                                        <option key={name} value={name} />
-                                    ))}
-                                </datalist>
-                            )}
                         </>
                     )
                 }
             </FormField>
         </div>
+    );
+    const fields_for = (...names: FieldName[]) =>
+        names.flatMap((name) => fields.filter((field) => field.name === name));
+    const detail_field = (field: Field) => {
+        const value = current(field.name);
+        return (
+            <DetailItem
+                key={field.name}
+                label={field.label}
+                value={
+                    value
+                        ? field.type === "date"
+                            ? view_date(value)
+                            : value
+                        : field_placeholder(field.name)
+                }
+                muted={!value}
+                full={full_width_fields.has(field.name)}
+            />
+        );
+    };
+    const render_details = (...names: FieldName[]) =>
+        fields_for(...names).map(detail_field);
+    const render_fields = (...names: FieldName[]) =>
+        fields_for(...names).map(field_control);
+    const employee_detail = (
+        <DetailItem
+            label={kind === "ad" ? "Mechanic" : "Assigned to"}
+            value={
+                selected_employee
+                    ? employee_name(selected_employee)
+                    : "Not recorded"
+            }
+            muted={!selected_employee}
+        />
     );
     function discard() {
         clear();
@@ -274,23 +463,35 @@ export default function MaintenanceRecordDialog({
         <FormDialog
             title={`${editing ? (record ? "Edit" : "Add") : "View"} ${kind === "ad" ? "AD record" : "CPCP task"}`}
             compact
+            max_width="2xl"
             on_close={editing ? discard : on_close}
             is_busy={saving}
         >
             {!editing && record ? (
                 <>
                     <div className="space-y-4 p-4 sm:px-5">
-                        <DetailsList
-                            entries={[
-                                {
-                                    id: "aircraft",
-                                    label: "Aircraft",
-                                    value: record.aircraft.registration,
-                                },
-                                {
-                                    id: "status",
-                                    label: "Due status",
-                                    value: (
+                        <div
+                            className={`maintenance-record-heading space-y-3 ${section_surface}`}
+                        >
+                            <dl className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                                <DetailItem
+                                    label={
+                                        kind === "ad"
+                                            ? "Subject"
+                                            : "Task reference"
+                                    }
+                                    value={
+                                        current(
+                                            kind === "ad"
+                                                ? "subject"
+                                                : "task_reference",
+                                        ) || "Not recorded"
+                                    }
+                                    prominent
+                                />
+                                <DetailItem
+                                    label="Due status"
+                                    value={
                                         <StatusBadge
                                             tone={
                                                 record.overdue
@@ -303,85 +504,100 @@ export default function MaintenanceRecordDialog({
                                         >
                                             {record.due_status}
                                         </StatusBadge>
-                                    ),
-                                },
-                                {
-                                    id: "employee",
-                                    label:
-                                        kind === "ad"
-                                            ? "Mechanic"
-                                            : "Assigned to",
-                                    value: selected_employee
-                                        ? employee_name(selected_employee)
-                                        : "Not recorded",
-                                },
-                                ...fields
-                                    .filter(
-                                        (field) =>
-                                            kind !== "ad" || field.required,
-                                    )
-                                    .map((field) => ({
-                                        id: field.name,
-                                        label: field.label,
-                                        value:
-                                            current(field.name) ||
-                                            field_placeholder(field.name),
-                                    })),
-                            ]}
-                        />
-                        <DetailsList
-                            entries={[
-                                {
-                                    id: "days",
-                                    label: "Days until due",
-                                    value: format_due_interval(
-                                        current(due_date_field)
-                                            ? record.days_until_due
-                                            : null,
-                                        "day",
-                                    ),
-                                },
-                                {
-                                    id: "hours",
-                                    label: "Hours until due",
-                                    value: format_due_interval(
-                                        current(due_hours_field)
-                                            ? record.hours_until_due
-                                            : null,
-                                        "hour",
-                                    ),
-                                },
-                            ]}
-                        />
-                        {kind === "ad" && (
-                            <details className="group border-t border-slate-200">
-                                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                                    Additional Information
-                                    <ChevronDown
-                                        size={16}
-                                        aria-hidden="true"
-                                        className="group-open:rotate-180"
-                                    />
-                                </summary>
-                                <DetailsList
-                                    entries={fields
-                                        .filter((field) => !field.required)
-                                        .map((field) => ({
-                                            id: field.name,
-                                            label: field.label,
-                                            value:
-                                                current(field.name) ||
-                                                field_placeholder(field.name),
-                                        }))}
+                                    }
                                 />
-                            </details>
+                            </dl>
+                            <dl
+                                className={`${section_grid} border-t border-slate-200 pt-3`}
+                            >
+                                <DetailItem
+                                    label="Aircraft"
+                                    value={record.aircraft.registration}
+                                />
+                                {kind === "ad" &&
+                                    render_details("faa_ad_number")}
+                            </dl>
+                        </div>
+                        <DetailSection title="Maintenance schedule">
+                            <DetailItem
+                                label="Days until due"
+                                value={format_due_interval(
+                                    current(due_date_field)
+                                        ? record.days_until_due
+                                        : null,
+                                    "day",
+                                )}
+                                prominent
+                                muted={
+                                    !current(due_date_field) ||
+                                    record.days_until_due == null
+                                }
+                            />
+                            <DetailItem
+                                label="Hours until due"
+                                value={format_due_interval(
+                                    current(due_hours_field)
+                                        ? record.hours_until_due
+                                        : null,
+                                    "hour",
+                                )}
+                                prominent
+                                muted={
+                                    !current(due_hours_field) ||
+                                    record.hours_until_due == null
+                                }
+                            />
+                            {render_details(due_date_field, due_hours_field)}
+                        </DetailSection>
+                        {kind === "ad" ? (
+                            <>
+                                <DetailSection title="Directive information">
+                                    {render_details(
+                                        "ad_category",
+                                        "effective_date",
+                                        "amendment_number",
+                                        "frequency",
+                                        "compliance_method",
+                                    )}
+                                </DetailSection>
+                                <DetailSection title="Accomplishment information">
+                                    {employee_detail}
+                                    {render_details(
+                                        "date_of_compliance",
+                                        "mechanic_license_number",
+                                    )}
+                                </DetailSection>
+                            </>
+                        ) : (
+                            <>
+                                <DetailSection title="Task information">
+                                    {render_details("description")}
+                                </DetailSection>
+                                <DetailSection title="Accomplishment information">
+                                    {employee_detail}
+                                    {render_details("last_accomplished_date")}
+                                </DetailSection>
+                            </>
                         )}
+                        <DetailSection title="Supporting information">
+                            {render_details(
+                                "remarks",
+                                ...(kind === "ad"
+                                    ? (["pdf_link"] as const)
+                                    : []),
+                            )}
+                        </DetailSection>
                     </div>
-                    <div className="flex justify-end gap-2 border-t border-slate-200 p-4">
+                    <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t border-slate-200 bg-white p-4 sm:px-5">
                         <Button variant="secondary" onClick={on_close}>
                             Close
                         </Button>
-                        <Button onClick={() => on_edit(record)}>Edit</Button>
+                        <Button
+                            className="bg-[#0b2238]! hover:bg-[#193951]!"
+                            onClick={() => on_edit(record)}
+                        >
+                            Edit
+                        </Button>
                     </div>
                 </>
             ) : (
@@ -408,13 +624,14 @@ export default function MaintenanceRecordDialog({
                                 {error}
                             </p>
                         )}
-                        <fieldset
+                        <FormSection
+                            title={
+                                kind === "ad"
+                                    ? "Directive information"
+                                    : "Task information"
+                            }
                             disabled={saving}
-                            className="grid min-w-0 gap-3 sm:grid-cols-2"
                         >
-                            <legend className="sr-only">
-                                Maintenance information
-                            </legend>
                             <FormField
                                 label="Aircraft"
                                 required
@@ -430,7 +647,7 @@ export default function MaintenanceRecordDialog({
                                             className={INVENTORY_FORM_INPUT}
                                         />
                                     ) : (
-                                        <select
+                                        <FormSelect
                                             {...props}
                                             required
                                             name="aircraft_UUID"
@@ -454,7 +671,7 @@ export default function MaintenanceRecordDialog({
                                                     {row.registration}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </FormSelect>
                                     )
                                 }
                             </FormField>
@@ -466,7 +683,7 @@ export default function MaintenanceRecordDialog({
                                 error={field_errors.employee}
                             >
                                 {(props) => (
-                                    <select
+                                    <FormSelect
                                         {...props}
                                         required
                                         disabled={loading}
@@ -498,46 +715,54 @@ export default function MaintenanceRecordDialog({
                                                 {row.emp_number})
                                             </option>
                                         ))}
-                                    </select>
+                                    </FormSelect>
                                 )}
                             </FormField>
-                            {fields.filter(main_form_field).map(field_control)}
-                        </fieldset>
-                        {kind === "ad" && (
-                            <details
-                                className="group border-t border-slate-200"
-                                open={
-                                    fields.some(
-                                        (field) =>
-                                            !main_form_field(field) &&
-                                            field_errors[field.name],
-                                    ) || undefined
-                                }
-                            >
-                                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                                    Additional Information
-                                    <ChevronDown
-                                        size={16}
-                                        className="group-open:rotate-180"
-                                    />
-                                </summary>
-                                <fieldset
-                                    disabled={saving}
-                                    className="grid min-w-0 gap-3 sm:grid-cols-2"
-                                >
-                                    <legend className="sr-only">
-                                        Optional information
-                                    </legend>
-                                    {fields
-                                        .filter(
-                                            (field) => !main_form_field(field),
-                                        )
-                                        .map(field_control)}
-                                </fieldset>
-                            </details>
-                        )}
+                            {kind === "ad"
+                                ? render_fields(
+                                      "faa_ad_number",
+                                      "ad_category",
+                                      "subject",
+                                      "effective_date",
+                                      "amendment_number",
+                                      "frequency",
+                                      "compliance_method",
+                                  )
+                                : render_fields(
+                                      "task_reference",
+                                      "description",
+                                  )}
+                        </FormSection>
+                        <FormSection
+                            title="Maintenance schedule"
+                            disabled={saving}
+                        >
+                            {render_fields(due_date_field, due_hours_field)}
+                        </FormSection>
+                        <FormSection
+                            title="Accomplishment information"
+                            disabled={saving}
+                        >
+                            {kind === "ad"
+                                ? render_fields(
+                                      "date_of_compliance",
+                                      "mechanic_license_number",
+                                  )
+                                : render_fields("last_accomplished_date")}
+                        </FormSection>
+                        <FormSection
+                            title="Supporting information"
+                            disabled={saving}
+                        >
+                            {render_fields(
+                                "remarks",
+                                ...(kind === "ad"
+                                    ? (["pdf_link"] as const)
+                                    : []),
+                            )}
+                        </FormSection>
                     </div>
-                    <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-200 bg-white p-4 sm:px-5">
+                    <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t border-slate-200 bg-white p-4 sm:px-5">
                         <Button
                             type="button"
                             variant="secondary"
@@ -549,6 +774,7 @@ export default function MaintenanceRecordDialog({
                         </Button>
                         <Button
                             type="submit"
+                            className="bg-[#0b2238]! hover:bg-[#193951]!"
                             disabled={
                                 loading ||
                                 !employees.length ||

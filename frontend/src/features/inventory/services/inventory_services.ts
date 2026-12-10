@@ -402,6 +402,19 @@ export async function get_restock_requests(signal?: AbortSignal) {
     return records;
 }
 
+// The server counts only requests visible to the authenticated account.
+// Fetch one row at most; use total rather than a paginated list length.
+export async function get_open_restock_request_count(signal?: AbortSignal) {
+    const response = await api<{ total: number }>(
+        "/inventory/requests?status=PENDING&limit=1&offset=0",
+        { signal },
+    );
+    if (!Number.isSafeInteger(response.total) || response.total < 0) {
+        throw new Error("Invalid restock request count");
+    }
+    return response.total;
+}
+
 export function create_restock_request(values: CreateRestockRequest) {
     return api<RestockResponse>("/inventory/requests", {
         method: "POST",

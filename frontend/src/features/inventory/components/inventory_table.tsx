@@ -1,3 +1,4 @@
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
 import { Link } from "react-router";
 import DataTable, {
     type TableColumn,
@@ -16,6 +17,7 @@ import { format_inventory_expiry } from "../utils/inventory_dates";
 
 const location: TableColumn<InventoryItem> = {
     id: "location",
+    width: 220,
     header: "Location / Storage Area",
     render: ({ locations }) =>
         locations?.length ? (
@@ -41,12 +43,36 @@ const location: TableColumn<InventoryItem> = {
 
 const expiry_column: TableColumn<InventoryItem> = {
     id: "expiry",
+    width: 136,
     header: "Expiry",
     render: (item) => format_inventory_expiry(item, "--"),
 };
+const category_column: TableColumn<InventoryItem> = {
+    id: "category",
+    width: 138,
+    header: "Category",
+    render: (row) => row.category?.trim() || "—",
+};
+const status_column: TableColumn<InventoryItem> = {
+    id: "status",
+    width: 138,
+    header: "Stock status",
+    render: (row) => {
+        const status = get_stock_status(row);
+        return (
+            <span
+                className={`inline-block whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${STOCK_STATUS_STYLES[status]}`}
+            >
+                {STOCK_STATUS_LABELS[status]}
+            </span>
+        );
+    },
+};
+
 const columns: TableColumn<InventoryItem>[] = [
     {
         id: "item",
+        width: 210,
         header: "Item / part number",
         render: (row) => (
             <>
@@ -55,35 +81,20 @@ const columns: TableColumn<InventoryItem>[] = [
             </>
         ),
     },
-    {
-        id: "category",
-        header: "Category",
-        render: (row) => row.category?.trim() || "—",
-    },
+    category_column,
     location,
     {
         id: "quantity",
+        width: 100,
         header: "Quantity",
         render: (row) => row.total_quantity,
         cell_class_name: "tabular-nums font-semibold",
     },
-    {
-        id: "status",
-        header: "Stock status",
-        render: (row) => {
-            const status = get_stock_status(row);
-            return (
-                <span
-                    className={`inline-block whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${STOCK_STATUS_STYLES[status]}`}
-                >
-                    {STOCK_STATUS_LABELS[status]}
-                </span>
-            );
-        },
-    },
+    status_column,
     expiry_column,
     {
         id: "actions",
+        width: 128,
         header: "Action",
         render: (row) => (
             <Link
@@ -91,25 +102,29 @@ const columns: TableColumn<InventoryItem>[] = [
                 aria-label={`View ${row.part_name}`}
                 className="inline-flex min-h-8 items-center rounded font-semibold text-link"
             >
-                View details
+                <ViewDetailsLabel />
             </Link>
         ),
     },
 ];
 
 const lookup_columns: TableColumn<InventoryItem>[] = [
-    { id: "name", header: "Item", render: (row) => row.part_name },
+    { id: "name", width: 210, header: "Item", render: (row) => row.part_name },
     {
         id: "part_number",
+        width: 145,
         header: "Part number",
         render: (row) => row.part_number,
     },
+    category_column,
     location,
     {
         id: "available",
-        header: "Available",
+        width: 136,
+        header: "Total available",
         render: (row) => `${row.total_quantity} ${row.unit_of_measure}`,
     },
+    status_column,
     expiry_column,
 ];
 
@@ -154,13 +169,9 @@ export default function InventoryTable({
                     ? "Parts available"
                     : "Inventory: aircraft parts and supplies"
             }
-            columns={
-                read_only
-                    ? lookup_columns
-                    : columns.filter(
-                          (column) => show_category || column.id !== "category",
-                      )
-            }
+            columns={(read_only ? lookup_columns : columns).filter(
+                (column) => show_category || column.id !== "category",
+            )}
             rows={rows}
             get_row_key={(row) => row.part_UUID}
             highlight_row={highlight_row}

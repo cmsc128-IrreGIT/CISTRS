@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { add_inventory_request_preview } from "../../src/features/inventory/hooks/use_inventory_request_previews";
 import DashboardPage from "../../src/features/dashboard/pages/dashboard_page";
 import { availability_service } from "../../src/features/personnel/services/personnel_service";
 import Sidebar from "../../src/shared/components/navigation/sidebar";
@@ -10,6 +9,7 @@ import useInventory from "../../src/features/inventory/hooks/use_inventory";
 import {
     get_inventory,
     get_inventory_history,
+    get_open_restock_request_count,
 } from "../../src/features/inventory/services/inventory_services";
 import { aircraft_compliance_service } from "../../src/features/aircraft/services/aircraft_compliance_service";
 vi.mock(
@@ -80,6 +80,7 @@ vi.mock("../../src/features/inventory/services/inventory_services", () => ({
         ]),
     ),
     get_inventory_history: vi.fn().mockResolvedValue([]),
+    get_open_restock_request_count: vi.fn().mockResolvedValue(0),
 }));
 afterEach(() => {
     localStorage.clear();
@@ -87,6 +88,7 @@ afterEach(() => {
     state.oil_decommissioned = false;
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+    vi.mocked(get_open_restock_request_count).mockReset().mockResolvedValue(0);
 });
 function show() {
     return render(
@@ -234,6 +236,10 @@ it("shows who processed the inventory movement in recent activity", async () => 
         activity.getByRole("row", { name: /Received 2 Brake assembly/ }),
     );
     expect(
+        activity.getByRole("columnheader", { name: "Feature" }),
+    ).toBeInTheDocument();
+    expect(row.getByRole("cell", { name: "Inventory" })).toBeInTheDocument();
+    expect(
         row.getByRole("cell", { name: "Joshua Pascual Garcia" }),
     ).toBeInTheDocument();
 });
@@ -329,6 +335,23 @@ it.each([
             expect(
                 await activity.findByRole("cell", { name }),
             ).toBeInTheDocument();
+            if (position === "Mechanic") {
+                const recent = within(
+                    await screen.findByRole("region", {
+                        name: "Recent maintenance accomplishments",
+                    }),
+                );
+                expect(
+                    recent.getByRole("link", { name: "Inspection" }),
+                ).toHaveAttribute("href", "/maintenance/task-1");
+                expect(recent.getByText("RP-C200B")).toBeInTheDocument();
+                expect(recent.getByText("CPCP")).toBeInTheDocument();
+                expect(recent.getByText("Accomplished")).toBeInTheDocument();
+                expect(recent.getByText("30 Nov 2026")).toHaveAttribute(
+                    "datetime",
+                    "2026-11-30",
+                );
+            }
         } finally {
             view.unmount();
 
@@ -352,38 +375,42 @@ it("does not fetch inventory when the hook is disabled", () => {
 it.each([
     [
         "Accountable Manager",
-        "Pending maintenance",
+        "Active inventory items",
         ["Stock alerts", "Aircraft status", "Pending Maintenance"],
     ],
     [
         "Inventory Staff",
         "Open stock requests",
-        ["Stock alerts", "Stock requests"],
+        ["Stock alerts", "Restock requests"],
     ],
     [
         "Mechanic",
-        "Accomplishment records",
-        ["Recent maintenance", "Aircraft status", "Pending Maintenance"],
+        "Accomplishments",
+        ["Pending Maintenance", "Recent maintenance", "Aircraft status"],
     ],
     [
         "Pilot",
-        "Flight checklists",
+        "Logbook entries",
         [
-            "My availability & reminders",
+            "My availability",
+            "My reminders",
+            "Latest flight",
             "Aircraft status",
             "Pending Maintenance",
         ],
     ],
     [
         "Inventory & Mechanic",
-        "Due soon",
+        "Maintenance due",
         ["Stock alerts", "Aircraft status", "Pending Maintenance"],
     ],
     [
         "Pilot & Mechanic",
         "My availability",
         [
-            "My availability & reminders",
+            "My availability",
+            "My reminders",
+            "Latest flight",
             "Aircraft status",
             "Pending Maintenance",
         ],
@@ -406,13 +433,26 @@ it.each([
         }
         show();
         expect(
-            await screen.findByText(metric, { exact: true }),
+            within(
+                (
+                    await screen.findByRole("heading", { name: "Overview" })
+                ).closest("section")!,
+            ).getByText(metric, { exact: true }),
         ).toBeInTheDocument();
         expect(
             screen
                 .getAllByRole("heading", { level: 2 })
                 .map((heading) => heading.textContent),
         ).toEqual(["Overview", ...panels, "Recent activity"]);
+        if (position === "Accountable Manager") {
+            expect(
+                screen.queryByRole("link", { name: /^Stock alerts/ }),
+            ).not.toBeInTheDocument();
+            expect(
+                screen.queryByRole("link", { name: /^Pending maintenance/ }),
+            ).not.toBeInTheDocument();
+            expect(await screen.findByText("2 alerts")).toBeInTheDocument();
+        }
     },
 );
 
@@ -441,7 +481,7 @@ it("keeps pilot navigation usable and retries failed records", async () => {
             );
         }
 
-        if (url.endsWith("/personnel/employees/e")) {
+        if (url.endsWith("/personnel/record-view/e")) {
             reminder_requests += 1;
             if (reminder_requests === 1) {
                 throw new Error("Network failure");
@@ -458,8 +498,8 @@ it("keeps pilot navigation usable and retries failed records", async () => {
         show();
 
         expect(
-            await screen.findByRole("heading", {
-                name: "We couldn’t load your records",
+            await screen.findByRole("button", {
+                name: "Retry personal reminders",
             }),
         ).toBeInTheDocument();
 
@@ -471,16 +511,17 @@ it("keeps pilot navigation usable and retries failed records", async () => {
             within(nav).getByRole("link", { name: "Aircraft" }),
         ).toHaveAttribute("href", "/aircraft");
 
-        await userEvent
-            .setup()
-            .click(screen.getByRole("button", { name: "Retry" }));
+        await userEvent.setup().click(
+            screen.getByRole("button", {
+                name: "Retry personal reminders",
+            }),
+        );
 
         expect(
-            await screen.findByRole("heading", {
-                name: "My availability & reminders",
-            }),
+            await screen.findByText(
+                "No expired or expiring qualifications recorded within the alert window.",
+            ),
         ).toBeInTheDocument();
-
         expect(reminder_requests).toBe(2);
         expect(get_inventory).not.toHaveBeenCalled();
     } finally {
@@ -521,9 +562,18 @@ it("loads a Captain's own availability with Availability and Logbook access", as
         show();
         expect(
             await screen.findByRole("heading", {
-                name: "My availability & reminders",
+                name: "My availability",
             }),
         ).toBeInTheDocument();
+        expect(
+            screen.getByRole("heading", { name: "My reminders" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole("link", { name: "Manage availability" }),
+        ).toHaveAttribute("href", "/personnel/availability");
+        expect(
+            screen.getByRole("link", { name: "View my records" }),
+        ).toHaveAttribute("href", "/personnel/me");
         expect(list).toHaveBeenCalledWith({
             emp_UUID: "e",
             limit: 200,
@@ -551,11 +601,12 @@ it("excludes decommissioned parts from the Inventory count and stock alerts", as
     show();
     await screen.findByRole("link", { name: "Brake assembly" });
     expect(
-        screen.getByRole("link", { name: /^Inventory items\s*1$/ }),
+        screen.getByRole("link", { name: /^Active inventory items\s*1$/ }),
     ).toBeInTheDocument();
+    expect(screen.getByText("1 alert", { exact: true })).toBeInTheDocument();
     expect(
-        screen.getByRole("link", { name: /^Stock alerts\s*1$/ }),
-    ).toBeInTheDocument();
+        screen.queryByRole("link", { name: /^Stock alerts/ }),
+    ).not.toBeInTheDocument();
     expect(
         screen.queryByRole("link", { name: "Oil filter" }),
     ).not.toBeInTheDocument();
@@ -565,7 +616,9 @@ it("shows today beside Overview and summarizes the mechanic’s workspace", asyn
     state.position = "Chief Aircraft Mechanic";
     state.features = ["Dashboard", "Inventory", "Maintenance"];
     show();
-    expect(screen.getByText("Inventory · Maintenance")).toBeInTheDocument();
+    expect(
+        screen.getByText("Stock availability · Maintenance"),
+    ).toBeInTheDocument();
     const overview = await screen.findByRole("heading", { name: "Overview" });
     const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" }).format(
         new Date(),
@@ -585,7 +638,7 @@ it.each([
         state.features = [...features];
         show();
         const shortcut = screen.queryByRole("link", {
-            name: /^Personnel availability/,
+            name: /^Today's availability/,
         });
         if (allowed)
             expect(shortcut).toHaveAttribute("href", "/personnel/availability");
@@ -593,39 +646,60 @@ it.each([
     },
 );
 
-it("links the dashboard to Restock Requests and counts only open restock previews", async () => {
+it("links the dashboard to the live pending restock request count", async () => {
+    state.position = "Inventory Officer";
+    state.features = ["Dashboard", "Inventory"];
+    vi.mocked(get_open_restock_request_count).mockResolvedValue(3);
+    show();
+    expect(
+        await screen.findByRole("link", { name: /^Open stock requests\s*3$/ }),
+    ).toHaveAttribute("href", "/inventory/requests");
+    expect(get_open_restock_request_count).toHaveBeenCalledWith(
+        expect.any(AbortSignal),
+    );
+});
+
+it("shows a genuine zero pending request count", async () => {
     state.position = "Inventory Officer";
     state.features = ["Dashboard", "Inventory"];
     show();
     expect(
-        screen.getByRole("link", { name: /^Open stock requests\s*0$/ }),
-    ).toHaveAttribute("href", "/inventory/requests");
-    expect(screen.getByRole("link", { name: "View requests" })).toHaveAttribute(
-        "href",
-        "/inventory/requests",
-    );
-    const part = {
-        part_UUID: "test-part",
-        part_number: "P-1",
-        part_name: "Test item",
-        unit_of_measure: "unit",
-    };
-    act(() => {
-        add_inventory_request_preview(
-            { kind: "CORRECTION", part, quantity: 1, reason: "Count" },
-            "Preview reviewer",
-        );
-        add_inventory_request_preview(
-            { kind: "RESTOCK", part, quantity: 3, reason: "Low stock" },
-            "Preview requester",
-        );
-    });
+        await screen.findByRole("link", { name: /^Open stock requests\s*0$/ }),
+    ).toBeInTheDocument();
+});
+
+it("does not report zero when the restock count fails and supports retry", async () => {
+    state.position = "Inventory Officer";
+    state.features = ["Dashboard", "Inventory"];
+    vi.mocked(get_open_restock_request_count)
+        .mockRejectedValueOnce(new Error("Network failure"))
+        .mockResolvedValueOnce(2);
+    show();
     expect(
-        screen.getByRole("link", { name: /^Open stock requests\s*1$/ }),
+        await screen.findByRole("link", {
+            name: /^Open stock requests\s*Unavailable$/,
+        }),
     ).toBeInTheDocument();
     expect(
-        screen.getByText("1 open restock request in this session."),
+        screen.queryByRole("link", { name: /^Open stock requests\s*0$/ }),
+    ).not.toBeInTheDocument();
+    await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Retry stock requests" }));
+    expect(
+        await screen.findByRole("link", { name: /^Open stock requests\s*2$/ }),
     ).toBeInTheDocument();
+});
+
+it("does not fetch the restock count for a pilot without inventory access", async () => {
+    state.position = "Captain";
+    state.features = ["Dashboard", "Aircraft", "Logbook", "Availability"];
+    show();
+    await screen.findByRole("heading", { name: "Overview" });
+    expect(get_open_restock_request_count).not.toHaveBeenCalled();
+    expect(
+        screen.queryByRole("link", { name: /^Open stock requests/ }),
+    ).not.toBeInTheDocument();
 });
 
 function availability_test_date(offset = 0) {
@@ -674,11 +748,68 @@ it.each(["First Officer", "Captain"])(
                 name: /My availability.*Unavailable/,
             });
             expect(card).toHaveAttribute("href", "/personnel/availability");
+            const personal = within(
+                screen
+                    .getByRole("heading", { name: "My availability" })
+                    .closest("section")!,
+            );
+            expect(personal.getByText("Today")).toBeInTheDocument();
+            const calendar = within(
+                await personal.findByRole("region", {
+                    name: "Personal availability calendar",
+                }),
+            );
+            const today_button = calendar.getByRole("button", {
+                name: `${today}: Unavailable`,
+            });
+            expect(today_button).toHaveAttribute("aria-current", "date");
+            expect(
+                calendar.queryByRole("status", {
+                    name: "Selected date availability",
+                }),
+            ).not.toBeInTheDocument();
+            expect(calendar.queryByRole("tooltip")).not.toBeInTheDocument();
+            const ui = userEvent.setup();
+            if (future.slice(0, 7) !== today.slice(0, 7))
+                await ui.click(
+                    calendar.getByRole("button", { name: "Next month" }),
+                );
+            const future_button = calendar.getByRole("button", {
+                name: `${future}: Available`,
+            });
+            await ui.click(future_button);
+            expect(
+                within(future_button).getByRole("tooltip"),
+            ).toHaveTextContent("Available");
+            await ui.keyboard("{Escape}");
+            expect(calendar.queryByRole("tooltip")).not.toBeInTheDocument();
+            await ui.click(
+                calendar.getByRole("button", { name: "Next month" }),
+            );
+            expect(
+                calendar.queryByRole("button", {
+                    name: `${future}: Available`,
+                }),
+            ).not.toBeInTheDocument();
+            await ui.click(
+                calendar.getByRole("button", { name: "Previous month" }),
+            );
+            expect(
+                calendar.getByRole("button", { name: `${future}: Available` }),
+            ).toBeInTheDocument();
+            const reminders = within(
+                screen
+                    .getByRole("heading", { name: "My reminders" })
+                    .closest("section")!,
+            );
+            expect(
+                reminders.queryByText("Upcoming availability"),
+            ).not.toBeInTheDocument();
             expect(list).toHaveBeenCalledWith(
                 expect.objectContaining({ emp_UUID: "e" }),
             );
             expect(
-                screen.queryByRole("link", { name: /^Personnel availability/ }),
+                screen.queryByRole("link", { name: /^Today's availability/ }),
             ).not.toBeInTheDocument();
         } finally {
             list.mockRestore();
@@ -712,7 +843,7 @@ it("shows staff availability counts for today in the administrator Overview", as
     try {
         show();
         const card = await screen.findByRole("link", {
-            name: /Personnel availability.*1 available.*1 unavailable/i,
+            name: /Today's availability.*1 available.*1 unavailable/i,
         });
         expect(card).toHaveAttribute("href", "/personnel/availability");
         expect(list).toHaveBeenCalledWith(
@@ -744,7 +875,7 @@ it.each([
             screen.queryByRole("link", { name: /^My availability/ }),
         ).not.toBeInTheDocument();
         expect(
-            screen.queryByRole("link", { name: /^Personnel availability/ }),
+            screen.queryByRole("link", { name: /^Today's availability/ }),
         ).not.toBeInTheDocument();
         expect(list).not.toHaveBeenCalled();
     } finally {
@@ -764,7 +895,7 @@ it("does not grant availability from User Accounts alone", async () => {
             screen.queryByRole("link", { name: /^My availability/ }),
         ).not.toBeInTheDocument();
         expect(
-            screen.queryByRole("link", { name: /^Personnel availability/ }),
+            screen.queryByRole("link", { name: /^Today's availability/ }),
         ).not.toBeInTheDocument();
         expect(list).not.toHaveBeenCalled();
     } finally {
@@ -828,6 +959,7 @@ it("shows aircraft document activity to the accountable manager without inventor
         table.getByRole("row", { name: /Aircraft document removed/ }),
     );
     expect(row.getByText("RP-C200B")).toBeInTheDocument();
+    expect(row.getByRole("cell", { name: "Aircraft" })).toBeInTheDocument();
     expect(row.getByText("Adrian Reyes")).toBeInTheDocument();
     expect(get_inventory).not.toHaveBeenCalled();
 });
@@ -931,4 +1063,217 @@ it("can retry failed aircraft document activity independently", async () => {
         screen.queryByRole("button", { name: "Retry document activity" }),
     ).not.toBeInTheDocument();
     expect(aircraft_document_service.recent).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the administrator overview compact with a management card", async () => {
+    state.position = "Quality Manager";
+    state.features = [
+        "Dashboard",
+        "Inventory",
+        "Aircraft",
+        "Maintenance",
+        "Personnel",
+        "Logbook",
+        "User Accounts",
+        "Availability",
+        "Notifications",
+    ];
+    show();
+    expect(
+        screen.getByText("Administrator", { exact: true }),
+    ).toBeInTheDocument();
+    const heading = await screen.findByRole("heading", { name: "Overview" });
+    const overview = within(heading.closest("section")!);
+    for (const label of [
+        "Active inventory items",
+        "Maintenance due",
+        "Total personnel",
+        "Today's availability",
+        "System Management",
+    ]) {
+        expect(
+            overview.getByText(label, { exact: true }).closest("a"),
+        ).toBeInTheDocument();
+    }
+    expect(
+        overview.getByRole("link", { name: "System Management" }),
+    ).toHaveAttribute("href", "/administration");
+    expect(overview.getAllByRole("link")).toHaveLength(5);
+    expect(
+        overview.queryByText("Logbook entries", { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(
+        overview.queryByRole("navigation", { name: "Quick access" }),
+    ).not.toBeInTheDocument();
+    expect(
+        overview.queryByText("Active parts and supplies"),
+    ).not.toBeInTheDocument();
+    expect(
+        overview.queryByText("Overdue work and tasks due within 30 days"),
+    ).not.toBeInTheDocument();
+    expect(
+        screen.queryByRole("link", { name: /^Stock alerts/ }),
+    ).not.toBeInTheDocument();
+});
+it.each([
+    [["Dashboard", "User Accounts"], true],
+    [["Dashboard", "Audit Trail"], true],
+    [["Dashboard"], false],
+] as const)(
+    "only exposes the overview management card with permitted tabs (%j)",
+    (features, allowed) => {
+        state.position = "President / CEO";
+        state.features = [...features];
+        show();
+        const overview = within(
+            screen
+                .getByRole("heading", { name: "Overview" })
+                .closest("section")!,
+        );
+        const link = overview.queryByRole("link", {
+            name: "System Management",
+        });
+        if (allowed) expect(link).toHaveAttribute("href", "/administration");
+        else expect(link).not.toBeInTheDocument();
+    },
+);
+it("merges only permitted relevant shortcuts into the mechanic overview", async () => {
+    state.position = "Chief Aircraft Mechanic";
+    state.features = ["Dashboard", "Maintenance", "Inventory"];
+    show();
+    const overview = within(
+        (await screen.findByRole("heading", { name: "Overview" })).closest(
+            "section",
+        )!,
+    );
+    expect(
+        overview.getByRole("link", { name: "Stock availability" }),
+    ).toHaveAttribute("href", "/inventory");
+    expect(
+        overview.getByText("Overdue tasks", { exact: true }).closest("a"),
+    ).toHaveAttribute("href", "/maintenance?view=overdue");
+    expect(
+        overview.getByText("Due soon", { exact: true }).closest("a"),
+    ).toHaveAttribute("href", "/maintenance?view=soon");
+    expect(
+        overview.getByText("Accomplishments", { exact: true }).closest("a"),
+    ).toHaveAttribute("href", "/maintenance?view=month");
+    expect(overview.getByText("This month")).toBeInTheDocument();
+    expect(overview.getByText("30 days / 20 flight hrs")).toBeInTheDocument();
+    expect(
+        overview.queryByRole("link", { name: "Aircraft" }),
+    ).not.toBeInTheDocument();
+    expect(
+        overview.queryByRole("link", { name: "System Management" }),
+    ).not.toBeInTheDocument();
+    expect(
+        overview.queryByRole("navigation", { name: "Quick access" }),
+    ).not.toBeInTheDocument();
+    expect(
+        overview.queryByText("Total personnel", { exact: true }),
+    ).not.toBeInTheDocument();
+});
+it.each([
+    [
+        "Inventory Officer",
+        ["Dashboard", "Inventory", "Aircraft"],
+        ["Active inventory items", "Open stock requests", "Aircraft"],
+    ],
+    [
+        "Chief Aircraft Mechanic",
+        ["Dashboard", "Aircraft", "Maintenance", "Inventory"],
+        ["Overdue tasks", "Due soon", "Accomplishments", "Stock availability"],
+    ],
+    [
+        "Captain",
+        ["Dashboard", "Aircraft", "Logbook", "Availability"],
+        ["My availability", "Logbook entries"],
+    ],
+    [
+        "Inventory & Mechanic",
+        ["Dashboard", "Inventory", "Aircraft", "Maintenance"],
+        ["Active inventory items", "Maintenance due", "Open stock requests"],
+    ],
+    [
+        "Pilot & Mechanic",
+        ["Dashboard", "Aircraft", "Maintenance", "Logbook", "Availability"],
+        ["Maintenance due", "My availability", "Logbook entries"],
+    ],
+    [
+        "Quality Manager",
+        ["Dashboard", "Personnel", "Audit Trail"],
+        ["Total personnel", "System Management"],
+    ],
+] as const)(
+    "keeps %s overview compact and role relevant",
+    async (position, features, labels) => {
+        state.position = position;
+        state.features = [...features];
+        show();
+        const overview = within(
+            (await screen.findByRole("heading", { name: "Overview" })).closest(
+                "section",
+            )!,
+        );
+        for (const label of labels)
+            expect(
+                overview.getByText(label, { exact: true }).closest("a"),
+            ).toBeInTheDocument();
+        expect(overview.getAllByRole("link")).toHaveLength(labels.length);
+        expect(
+            overview.queryByRole("navigation", { name: "Quick access" }),
+        ).not.toBeInTheDocument();
+        if (position === "Captain" || position === "Pilot & Mechanic") {
+            const checklist = overview.getByText("Flight checklists", {
+                exact: true,
+            });
+            expect(checklist).toBeInTheDocument();
+            expect(checklist.closest("a,button")).toBeNull();
+        } else {
+            expect(
+                overview.queryByText("Flight checklists", { exact: true }),
+            ).not.toBeInTheDocument();
+        }
+        expect(
+            overview.queryByText("Active parts and supplies", { exact: true }),
+        ).not.toBeInTheDocument();
+    },
+);
+
+it.each([
+    ["First Officer", ["Dashboard", "Availability", "Logbook"], true],
+    ["Captain", ["Dashboard", "Availability", "Logbook"], true],
+    [
+        "Pilot Mechanic",
+        ["Dashboard", "Availability", "Logbook", "Maintenance"],
+        true,
+    ],
+    ["First Officer", ["Dashboard", "Availability"], false],
+    ["Inventory Officer", ["Dashboard", "Availability", "Logbook"], false],
+] as const)(
+    "shows Latest flight only for eligible pilot dashboards: %s %j",
+    (position, features, expected) => {
+        state.position = position;
+        state.features = [...features];
+        show();
+        expect(
+            Boolean(screen.queryByRole("heading", { name: "Latest flight" })),
+        ).toBe(expected);
+    },
+);
+
+it("uses a compact maintenance pair for mechanics without aircraft access", () => {
+    state.position = "Chief Aircraft Mechanic";
+    state.features = ["Dashboard", "Maintenance", "Inventory"];
+    show();
+    const pending = screen.getByRole("heading", {
+        name: "Pending Maintenance",
+    });
+    const grid = pending.closest(".dashboard-grid")!;
+    expect(grid).toHaveAttribute("data-compact-maintenance", "true");
+    expect(
+        within(grid as HTMLElement)
+            .getAllByRole("heading", { level: 2 })
+            .map((heading) => heading.textContent),
+    ).toEqual(["Pending Maintenance", "Recent maintenance"]);
 });

@@ -1,30 +1,40 @@
 import { ArrowLeft } from "lucide-react";
 import { Fragment } from "react";
 import { Link } from "react-router";
+import { useBackButtonPosition } from "../../hooks/use_sidebar_preference";
 
 export default function WorkspaceBreadcrumbs({
     current,
     parents = [],
+    back,
 }: {
     current: string;
     parents?: { label: string; to?: string }[];
+    back?: { to: string; label: string };
 }) {
     // CISTRS mobile parent navigation: a stable destination also works on direct entry.
+    const back_position = useBackButtonPosition();
     const parent = [...parents].reverse().find((item) => Boolean(item.to));
-    const back_to = parent?.to ?? "/dashboard";
-    const back_label = parent?.label ?? "Dashboard";
+    const back_to = back?.to ?? parent?.to ?? "/dashboard";
+    const back_label = back?.label ?? parent?.label ?? "Dashboard";
     return (
         <>
             <nav
                 aria-label="Back navigation"
-                className="flex justify-end lg:hidden"
+                className={`flex min-w-0 lg:hidden print:hidden ${back_position === "left" ? "justify-start" : "justify-end"}`}
             >
                 <Link
                     to={back_to}
-                    className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-[#526273] transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0b2238] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
+                    className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left text-sm font-medium text-[#526273] transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0b2238] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
                 >
-                    <ArrowLeft size={16} aria-hidden="true" />
-                    Back to {back_label}
+                    <ArrowLeft
+                        size={16}
+                        aria-hidden="true"
+                        className="shrink-0"
+                    />
+                    <span className="min-w-0 wrap-anywhere">
+                        Back to {back_label}
+                    </span>
                 </Link>
             </nav>
             <nav

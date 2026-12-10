@@ -1,5 +1,6 @@
+import FormSelect from "../../../shared/components/ui/form_select";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Settings2 } from "lucide-react";
+import { Check, Settings2 } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import WorkspaceBreadcrumbs from "../../../shared/components/navigation/workspace_breadcrumbs";
@@ -189,7 +190,7 @@ function Inbox({
                         ))}
                     </div>
                     <div className="relative">
-                        <select
+                        <FormSelect
                             aria-label="Filter by feature"
                             value={category}
                             onChange={(event) => {
@@ -199,19 +200,14 @@ function Inbox({
                                 );
                                 if (selected) set_category(selected.key);
                             }}
-                            className="min-h-10 appearance-none rounded-md border border-slate-200 bg-slate-50 py-1 pl-3 pr-9 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
+                            className="min-h-10 appearance-none rounded-md border border-slate-200 bg-slate-50 py-1 pl-3 pr-10 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-[#1d4ed8]"
                         >
                             {categories.map(({ key, label }) => (
                                 <option key={key} value={key}>
                                     {label}
                                 </option>
                             ))}
-                        </select>
-                        <ChevronDown
-                            size={15}
-                            aria-hidden="true"
-                            className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-600"
-                        />
+                        </FormSelect>
                     </div>
                     <Button
                         variant="secondary"

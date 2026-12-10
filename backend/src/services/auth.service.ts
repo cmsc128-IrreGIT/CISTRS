@@ -6,6 +6,13 @@ import { env } from "../config/env.js";
 import { HttpError } from "../lib/httpError.js";
 import { employeeFullName } from "../lib/employeeName.js";
 import { prisma } from "../lib/prisma.js";
+import { getImageUrl, imageFilenameFromUrl } from "../lib/imageUpload.js";
+
+// Only return signed URLs for the employee's stored profile image.
+export function sessionPhotoUrl(photo: string | null | undefined) {
+    const filename = imageFilenameFromUrl("profile", photo);
+    return filename ? getImageUrl("profile", filename) : null;
+}
 
 export interface TokenPayload {
     sub: string; // account_UUID
@@ -30,6 +37,7 @@ const accountWithAccess = {
             m_name: true,
             l_name: true,
             suffix: true,
+            photo: true,
             position: {
                 select: {
                     position_UUID: true,
@@ -151,6 +159,7 @@ export async function login(username: string, password: string) {
             emp_UUID: account.emp_UUID,
             username: account.username,
             full_name: employeeFullName(account.employee),
+            photo_url: sessionPhotoUrl(account.employee.photo),
             position: {
                 position_UUID: position.position_UUID,
                 position_name: position.position_name,

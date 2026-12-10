@@ -1,3 +1,12 @@
+// CISTRS: clean detail navigation v1
+import useRecordDetailNavigation from "../../../shared/hooks/use_record_detail_navigation";
+import {
+    maintenance_readable_reference,
+    maintenance_navigation_label,
+} from "../../../shared/utils/record_route_reference";
+import ViewDetailsLabel from "../../../shared/components/ui/view_details_label";
+import ResponsiveFilterToolbar from "../../../shared/components/forms/responsive_filter_toolbar";
+import FormSelect from "../../../shared/components/ui/form_select";
 import {
     CircleAlert,
     ClipboardCheck,
@@ -27,6 +36,12 @@ import useMaintenanceRecords from "../hooks/use_maintenance_records";
 import MaintenanceRecordDialog from "../components/maintenance_record_dialog";
 import { maintenance_service } from "../services/maintenance_service";
 import { maintenance_id } from "../types/maintenance_types";
+import { maintenance_summary } from "../utils/maintenance_summary";
+import {
+    matches_maintenance_view,
+    maintenance_view_labels,
+    parse_maintenance_view,
+} from "../utils/maintenance_record_view";
 import {
     format_due_date,
     format_due_interval,
@@ -66,6 +81,7 @@ export default function MaintenancePage({
         ? params.get("tab")!
         : "overview";
     const registration = params.get("aircraft") ?? "";
+    const record_view = parse_maintenance_view(params.get("view"));
     const [search, set_search] = useState("");
     const [status, set_status] = useState("");
     const [editor, set_editor] = useState<Editor | null>(null);
@@ -138,9 +154,15 @@ export default function MaintenancePage({
     const summary_error = current_summary?.error ?? "";
     const summary_loading =
         tab === "overview" && Boolean(aircraft_id) && !current_summary;
-    const route_record = route_id
-        ? all_records.find((row) => maintenance_id(row) === route_id)
-        : undefined;
+    const route_record = useRecordDetailNavigation(
+        "maintenance",
+        route_id,
+        all_records,
+        maintenance_id,
+        maintenance_readable_reference,
+        maintenance_navigation_label,
+        !data.loading && !data.error,
+    );
     const active_editor: Editor | null = create_on_load
         ? { kind: params.get("kind") === "ad" ? "ad" : "cpcp" }
         : route_record
@@ -167,6 +189,11 @@ export default function MaintenancePage({
     const rows = overview_records.filter(
         (row) =>
             (!status || row.due_status === status) &&
+            (!record_view ||
+                matches_maintenance_view(
+                    maintenance_summary(row),
+                    record_view,
+                )) &&
             [
                 row.aircraft.registration,
                 "ad_UUID" in row
@@ -176,7 +203,7 @@ export default function MaintenancePage({
     );
     const { visible_rows, footer } = useTablePagination(
         rows,
-        JSON.stringify([tab, registration, search, status]),
+        JSON.stringify([tab, registration, search, status, record_view]),
     );
     function close_editor() {
         set_editor(null);
@@ -216,7 +243,7 @@ export default function MaintenancePage({
                     {tabs.map(({ id, label, icon: Icon }) => (
                         <Link
                             key={id}
-                            to={`/maintenance?${new URLSearchParams({ tab: id, ...(registration ? { aircraft: registration } : {}) })}`}
+                            to={`/maintenance?${new URLSearchParams({ tab: id, ...(registration ? { aircraft: registration } : {}), ...(record_view ? { view: record_view } : {}) })}`}
                             aria-current={tab === id ? "page" : undefined}
                             className={workspace_tab_style(tab === id)}
                         >
@@ -225,7 +252,35 @@ export default function MaintenancePage({
                         </Link>
                     ))}
                 </WorkspaceTabs>
-                <div className="filter-toolbar mb-4 rounded-lg bg-slate-50 p-3">
+                {record_view && (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                        <span>
+                            Showing:{" "}
+                            <strong>
+                                {maintenance_view_labels[record_view]}
+                            </strong>
+                        </span>
+                        <button
+                            type="button"
+                            className="text-link font-medium"
+                            onClick={() => {
+                                const next = new URLSearchParams(params);
+                                next.delete("view");
+                                set_params(next, { replace: true });
+                            }}
+                        >
+                            Remove view filter
+                        </button>
+                    </div>
+                )}
+                <ResponsiveFilterToolbar
+                    active_count={
+                        [registration, status, record_view].filter(Boolean)
+                            .length
+                    }
+                    search_active={Boolean(search.trim())}
+                    className="filter-toolbar inline-record-toolbar mb-4 rounded-lg bg-slate-50 p-3"
+                >
                     <div className="filter-toolbar-search grid gap-1.5">
                         <p
                             aria-hidden="true"
@@ -242,7 +297,7 @@ export default function MaintenancePage({
                     </div>
                     <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         Aircraft
-                        <select
+                        <FormSelect
                             value={registration}
                             onChange={(event) =>
                                 choose_aircraft(event.currentTarget.value)
@@ -255,11 +310,11 @@ export default function MaintenancePage({
                                     {row.registration}
                                 </option>
                             ))}
-                        </select>
+                        </FormSelect>
                     </label>
                     <label className="filter-toolbar-field grid gap-1.5 text-sm text-slate-700">
                         Due status
-                        <select
+                        <FormSelect
                             value={status}
                             onChange={(event) =>
                                 set_status(event.currentTarget.value)
@@ -272,16 +327,20 @@ export default function MaintenancePage({
                                     <option key={value}>{value}</option>
                                 ),
                             )}
-                        </select>
+                        </FormSelect>
                     </label>
                     <div className="filter-toolbar-actions">
-                        {(search || status || registration) && (
+                        {(search || status || registration || record_view) && (
                             <Button
+                                data-compact-filter-clear=""
                                 variant="ghost"
                                 onClick={() => {
                                     set_search("");
                                     set_status("");
-                                    choose_aircraft("");
+                                    const next = new URLSearchParams(params);
+                                    next.delete("aircraft");
+                                    next.delete("view");
+                                    set_params(next, { replace: true });
                                 }}
                             >
                                 Clear filters
@@ -308,7 +367,7 @@ export default function MaintenancePage({
                             </Button>
                         )}
                     </div>
-                </div>
+                </ResponsiveFilterToolbar>
                 {tab === "overview" && !data.loading && !data.error && (
                     <div className="mb-4 space-y-3">
                         {summary_loading ? (
@@ -562,7 +621,7 @@ export default function MaintenancePage({
                                                         })
                                                     }
                                                 >
-                                                    View details
+                                                    <ViewDetailsLabel />
                                                 </button>
                                             </div>
                                         ),
